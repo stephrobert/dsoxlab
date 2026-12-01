@@ -21,6 +21,15 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   `git, kvm, efi, groupes, pool, terraform` à `git, terraform`. Un poste qui a
   `/dev/kvm` garde le socle KVM dans son plan, comme avant.
 
+- **Un lab joue son `setup.yaml` dès `uv tool install dsoxlab`.**
+  `ansible-core` est installé dans l'environnement de l'outil, mais uv n'expose
+  que la commande `dsoxlab` : `ansible-playbook` n'était pas dans le PATH. Un
+  lab shell avec un `setup.yaml` échouait alors au `run`, avec un message qui
+  parlait d'« un lab vm ». dsoxlab prend maintenant l'`ansible-playbook`
+  installé avec lui quand le PATH n'en a pas. Un `ansible-playbook` du PATH
+  reste prioritaire. Le message dit désormais « un lab ». Mesuré le 2026-12-01
+  sur une Ubuntu 24.04 neuve.
+
 ## [0.11.3] - 2026-11-27
 
 ### Corrigé

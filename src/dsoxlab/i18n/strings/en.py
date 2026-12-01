@@ -2068,8 +2068,8 @@ silent.
         "uv tool install --force --with ansible-runner dsoxlab "
         "or: pipx inject dsoxlab ansible-runner",
     "err_ansible_playbook_missing":
-        "ansible-playbook is not on your PATH: a vm lab cannot play its "
-        "setup.yaml without it. ansible-runner drives ansible-core but does "
+        "ansible-playbook was found neither on your PATH nor next to "
+        "dsoxlab: a lab cannot play its setup.yaml without it. ansible-runner drives ansible-core but does "
         "not install it. Run: uv tool install ansible-core",
     "err_ansible_playbook_file_missing": "Playbook not found: {path}",
     "err_credentials_loader_unsupported":

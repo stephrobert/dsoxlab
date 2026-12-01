@@ -2116,8 +2116,8 @@ hors ligne, elle se tait.
         "uv tool install --force --with ansible-runner dsoxlab "
         "ou : pipx inject dsoxlab ansible-runner",
     "err_ansible_playbook_missing":
-        "ansible-playbook est absent du PATH : un lab vm ne peut pas jouer "
-        "son setup.yaml sans lui. ansible-runner pilote ansible-core mais "
+        "ansible-playbook est introuvable, ni dans le PATH ni à côté de "
+        "dsoxlab : un lab ne peut pas jouer son setup.yaml sans lui. ansible-runner pilote ansible-core mais "
         "ne l'installe pas. Lance : uv tool install ansible-core",
     "err_ansible_playbook_file_missing": "Playbook absent : {path}",
     "err_credentials_loader_unsupported":

@@ -375,8 +375,10 @@ def _sudo_sans_mot_de_passe() -> bool:
 
 
 def _ansible_disponible() -> bool:
-    """ansible-playbook est-il joignable, dans le PATH ou là où uv tool le pose ?"""
-    return shutil.which("ansible-playbook") is not None or _playbook_jouable(
+    """ansible-playbook est-il joignable : PATH, venv de dsoxlab, ou là où uv tool le pose ?"""
+    from ..infra.ansible import has_ansible_playbook
+
+    return has_ansible_playbook() or _playbook_jouable(
         str(Path.home() / ".local/bin/ansible-playbook"))
 
 

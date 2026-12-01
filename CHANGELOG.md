@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `git, kvm, efi, groupes, pool, terraform` to `git, terraform`. A workstation
   with `/dev/kvm` keeps the KVM base in the plan, as before.
 
+- **A lab plays its `setup.yaml` right after `uv tool install dsoxlab`.**
+  `ansible-core` is installed in the tool's environment, but uv only exposes the
+  `dsoxlab` command, so `ansible-playbook` was not on the PATH. A shell lab with
+  a `setup.yaml` then failed at `run`, with a message that spoke of "a vm lab".
+  dsoxlab now uses the `ansible-playbook` installed next to it when the PATH has
+  none. An `ansible-playbook` found on the PATH still comes first. The message
+  now says "a lab". Measured on 2026-12-01 on a fresh Ubuntu 24.04.
+
 ## [0.11.3] - 2026-11-27
 
 ### Fixed
