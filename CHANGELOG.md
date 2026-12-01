@@ -7,9 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.4] - 2026-12-01
 
 ### Fixed
+
+- **`doctor --strict` no longer fails when no provider can run on the
+  machine.** On a catalogue that offers only local hypervisors (`kvm`,
+  `incus`), on a machine without `/dev/kvm`, `--strict` exited with 9: it
+  asked for a provider choice that could not work, for Terraform and for the
+  catalogue's Ansible collections, while the catalogue's shell labs were
+  playable. The provider and hardware virtualization lines now go under
+  "Good to know", and nothing specific to VM labs is required. Measured on
+  2026-12-01 in an Incus VM without nested virtualization, on the Kubernetes
+  catalogue: exit code 9 before, 0 after. A provider that is already set, by
+  the catalogue or by `dsoxlab use --provider`, keeps its required failure.
 
 - **`doctor --fix` no longer installs KVM on a workstation that cannot run
   it.** Without `/dev/kvm` (WSL2, a VM without nested virtualization), the

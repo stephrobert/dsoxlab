@@ -119,39 +119,69 @@ def test_le_diagnostic_dit_pourquoi_aucun_provider_ne_convient(
     tmp_path: Path, poste_sans_virtualisation: None
 ) -> None:
     report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus"]))
-    requis = {c.key: c for c in report.required}
+    a_savoir = {c.key: c for c in report.a_savoir}
 
-    # La cause reste en requis, et c'est elle qui donne la consigne.
-    assert "hw_virt" in requis and not requis["hw_virt"].ok
+    # La cause est dite, dans « À savoir » : aucune commande ne la corrige ici.
+    assert "hw_virt" in a_savoir and not a_savoir["hw_virt"].ok
     # Aucune invite à choisir un provider qui ne marcherait pas.
-    assert requis["provider"].hint is None
-    # L'écran sans `-v` ne montre pas les notes : l'étape le dit elle-même.
-    assert "kvm, incus" in requis["provider"].detail
-    assert requis["provider"].detail != doctor._(
+    assert a_savoir["provider"].hint is None
+    # L'écran sans `-v` ne montre pas les notes : la ligne le dit elle-même.
+    assert "kvm, incus" in a_savoir["provider"].detail
+    assert a_savoir["provider"].detail != doctor._(
         "detail_provider_unresolved", candidates="kvm, incus"
     )
-    assert "kvm" not in requis and "incus" not in requis
+    requis = {c.key for c in report.required}
+    assert not requis & {"provider", "hw_virt", "kvm", "incus"}
     assert report.provider == ""
     assert doctor._("doctor_note_aucun_provider_compatible") in report.notes
     assert doctor._("doctor_note_provider_unresolved") not in report.notes
 
 
+def test_strict_ne_bloque_pas_quand_aucun_provider_ne_peut_tourner(
+    tmp_path: Path, poste_sans_virtualisation: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mesuré le 2026-12-01 dans une VM sans virtualisation imbriquée, sur le
+    catalogue kubernetes (kvm, incus) : `--strict` sortait en 9 en réclamant
+    Terraform, les collections et un choix de provider impossible, alors que
+    les labs shell du catalogue étaient jouables. Rien de vm n'est requis."""
+    monkeypatch.setattr(doctor, "_check_terraform", lambda: doctor._check("terraform", False, "absent"))
+    monkeypatch.setattr(doctor, "_check_ansible", lambda: doctor._check("ansible", False, "absent"))
+
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus"]))
+
+    requis = {c.key for c in report.required}
+    assert not requis & {"terraform", "ansible", "collections", "egress", "provider", "hw_virt"}
+    assert not {c.key for c in report.failing()} & {"terraform", "ansible", "provider", "hw_virt"}
+
+
+def test_un_provider_fixe_garde_son_echec_requis(
+    tmp_path: Path, poste_sans_virtualisation: None
+) -> None:
+    """Un provider choisi (catalogue ou `use --provider`) n'est pas une absence
+    de provider : son échec reste requis, et `--strict` le dit."""
+    meta = RepoMetadata(
+        id="demo", category="demo",
+        infra=InfraDefinition(provider="kvm", providers_available=["kvm", "incus"]),
+    )
+
+    report = doctor.collect_checks(tmp_path, meta)
+
+    assert "hw_virt" in {c.key for c in report.failing()}
+    assert not report.a_savoir or "provider" not in {c.key for c in report.a_savoir}
+
+
 def test_fix_ne_lance_rien_quand_aucun_provider_ne_convient(
     tmp_path: Path, poste_sans_virtualisation: None
 ) -> None:
-    """L'étape provider a une action dsoxlab (`use --provider`). Lancée ici,
-    elle écrirait un provider vide dans le contexte : elle reste à faire à la
-    main, avec la virtualisation qui en donne la cause."""
+    """Ni choix de provider, ni virtualisation au plan : aucune commande ne les
+    corrige sur ce poste. Ils sont signalés comme non traités (« À savoir »)."""
     from dsoxlab.services.remediation import planifier
 
     report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus"]))
     plan = planifier(report, actions={"provider": lambda: None})
 
-    # Seules ces deux étapes sont en jeu : le reste du plan dépend du poste
-    # (un runner sans Terraform y ajoute son installation).
-    lancees = {e.cle for e in [*plan.sans_sudo, *plan.root]}
-    assert not lancees & {"provider", "hw_virt"}
-    assert {e.cle for e in plan.manuelles} >= {"provider", "hw_virt"}
+    toutes = {e.cle for e in [*plan.sans_sudo, *plan.root, *plan.manuelles]}
+    assert not toutes & {"provider", "hw_virt", "terraform", "ansible", "collections"}
 
 
 def test_un_provider_distant_declare_reste_la_voie_proposee(

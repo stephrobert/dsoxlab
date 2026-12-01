@@ -1734,8 +1734,8 @@ silent.
     "detail_provider_unresolved": "declared candidates: {candidates}, none selected",
     "detail_provider_aucun_compatible":
         "declared candidates: {candidates}, none can run on this machine "
-        "without hardware virtualization (see the \"Hardware virtualization\" "
-        "step). Shell labs still work.",
+        "without hardware virtualization (see \"Hardware virtualization\" "
+        "below). Shell labs still work.",
     # ── git and docker: two tools nothing declared ──────────────────────────
     "check_git": "git",
     "check_docker": "Docker",
