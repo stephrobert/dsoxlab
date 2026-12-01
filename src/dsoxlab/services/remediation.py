@@ -94,9 +94,26 @@ PROFILS["clients"] = PROFILS["socle"] | {"docker", "incus"}
 PROFILS["tout"] = PROFILS["clients"] | {"terraform", "ansible", "collections"}
 
 
+#: Les contrôles du socle qui n'ont de sens qu'avec KVM : libvirt et QEMU, les
+#: groupes kvm et libvirt, le pool, le firmware EFI.
+_SOCLE_KVM = frozenset({"kvm", "groupes", "libvirt_pool", "efi"})
+
+
 def profil_de(*, clients: bool, tout: bool) -> str:
     """Le profil que demandent les options : ``--all`` contient ``--clients``."""
     return "tout" if tout else ("clients" if clients else "socle")
+
+
+def profil_possible(profil: str, *, kvm_possible: bool = True) -> frozenset[str]:
+    """Les contrôles d'un profil que CE poste peut servir.
+
+    Sans KVM possible (pas de ``/dev/kvm`` : WSL2, VM sans virtualisation
+    imbriquée), le socle KVM sort du profil. Avant, ``--fix`` ajoutait
+    « Installer libvirt et QEMU » à un plan dont le diagnostic, depuis #411, ne
+    demandait plus KVM : la mise en conformité installait ce que le diagnostic
+    venait d'écarter.
+    """
+    return PROFILS[profil] if kvm_possible else PROFILS[profil] - _SOCLE_KVM
 
 
 def planifier(
@@ -106,7 +123,7 @@ def planifier(
     """Partage les étapes du diagnostic entre « à lancer », « au playbook », « à dire »."""
     actions = actions or {}
     nom = profil or profil_de(clients=clients, tout=False)
-    etapes = construire(report, facultatives=PROFILS[nom])
+    etapes = construire(report, facultatives=profil_possible(nom, kvm_possible=report.kvm_possible))
     plan = PlanCorrection()
     toutes = etapes.etapes + etapes.facultatives
     for etape in toutes:
@@ -186,12 +203,15 @@ def _valeur(etapes: list[Etape], cle: str, motif: str) -> str | None:
     return None
 
 
-def composants_du_profil(profil: str) -> list[str]:
+def composants_du_profil(profil: str, *, kvm_possible: bool = True) -> list[str]:
     """Les composants du playbook que couvre un profil, dans l'ordre du playbook."""
-    return [c for c in _ORDRE if c in {_COMPOSANTS[k] for k in PROFILS[profil] if k in _COMPOSANTS}]
+    cles = profil_possible(profil, kvm_possible=kvm_possible)
+    return [c for c in _ORDRE if c in {_COMPOSANTS[k] for k in cles if k in _COMPOSANTS}]
 
 
-def variables_du_poste(etapes: list[Etape], utilisateur: str, profil: str = "socle") -> dict[str, object]:
+def variables_du_poste(
+    etapes: list[Etape], utilisateur: str, profil: str = "socle", *, kvm_possible: bool = True,
+) -> dict[str, object]:
     """Les variables passées au playbook : ses composants, et le compte de l'apprenant.
 
     Les composants sont ceux des étapes à faire PLUS tout le profil : un pool
@@ -206,7 +226,7 @@ def variables_du_poste(etapes: list[Etape], utilisateur: str, profil: str = "soc
     if not _COMPTE.match(utilisateur):
         msg = f"refusing an unusual account name for the workstation playbook: {utilisateur!r}"
         raise ValueError(msg)
-    voulus = set(composants(etapes)) | set(composants_du_profil(profil))
+    voulus = set(composants(etapes)) | set(composants_du_profil(profil, kvm_possible=kvm_possible))
     variables: dict[str, object] = {
         "composants": [c for c in _ORDRE if c in voulus], "utilisateur": utilisateur,
     }

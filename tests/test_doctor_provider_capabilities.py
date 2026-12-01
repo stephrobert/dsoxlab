@@ -163,3 +163,64 @@ def test_un_provider_distant_declare_reste_la_voie_proposee(
     assert provider.hint == "dsoxlab use --provider outscale"
     assert report.provider == "outscale"
     assert doctor._("doctor_note_aucun_provider_compatible") not in report.notes
+
+
+# ── le plan de --fix suit le diagnostic : pas de KVM sans /dev/kvm ─────────
+
+
+@pytest.fixture
+def sondes_avec_remedes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Des sondes virsh et incus rouges, avec le remède qu'elles portent en vrai.
+
+    Sans remède, le contrôle kvm n'entrerait jamais dans le plan, et le test ne
+    verrait pas le défaut : c'est par son remède (« Installer libvirt et
+    QEMU ») que le socle KVM y entrait.
+    """
+    from dsoxlab.services.doctor_controles.remedes import remede, systeme
+
+    sys_ = systeme()
+    monkeypatch.setattr(doctor, "_hypervisor_checks", lambda: {
+        "kvm": doctor._check("kvm", False, "virsh not found", remede=remede("kvm", sys_)),
+        "incus": doctor._check("incus", False, "not found", remede=remede("incus", sys_)),
+    })
+
+
+@pytest.mark.parametrize("candidats", [["kvm", "incus", "outscale"], ["kvm", "incus"]])
+def test_le_fix_n_installe_pas_kvm_sans_dev_kvm(
+    tmp_path: Path, poste_sans_virtualisation: None, sondes_avec_remedes: None,
+    candidats: list[str],
+) -> None:
+    """Mesuré le 2026-12-01 dans une VM Incus sans vmx (dsoxlab 0.11.3, catalogue
+    linux) : le diagnostic listait 4 étapes sans KVM, et le plan de --fix en
+    ajoutait une cinquième, « Install libvirt and QEMU », avec les composants
+    git, kvm, efi, groupes et pool."""
+    from dsoxlab.services.remediation import planifier, variables_du_poste
+
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(candidats))
+    plan = planifier(report, actions={"provider": lambda: None})
+
+    assert not report.kvm_possible
+    etapes = {e.cle for e in [*plan.sans_sudo, *plan.root, *plan.manuelles]}
+    assert not etapes & {"kvm", "groupes", "libvirt_pool", "efi"}
+    composants = variables_du_poste(
+        plan.root, "student", "socle", kvm_possible=report.kvm_possible,
+    )["composants"] if plan.root else []
+    assert not set(composants) & {"kvm", "efi", "groupes", "pool"}
+
+
+def test_avec_dev_kvm_le_socle_kvm_reste_au_plan(
+    tmp_path: Path, poste_linux: Path, sondes_avec_remedes: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le contre-témoin : un poste qui PEUT faire tourner KVM garde le profil
+    socle de --fix, même quand le catalogue recommande un provider distant."""
+    from dsoxlab.services.remediation import planifier, variables_du_poste
+
+    monkeypatch.setattr(doctor, "get_all_labs", lambda root: [_lab_vm()])
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["outscale"]))
+    plan = planifier(report)
+
+    assert report.kvm_possible
+    assert "kvm" in {e.cle for e in plan.root}
+    composants = variables_du_poste(plan.root, "student", "socle", kvm_possible=True)["composants"]
+    assert {"kvm", "efi", "groupes", "pool"} <= set(composants)

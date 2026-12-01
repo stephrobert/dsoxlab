@@ -7,6 +7,20 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+
+- **`doctor --fix` n'installe plus KVM sur un poste qui ne peut pas le faire
+  tourner.** Sans `/dev/kvm` (WSL2, VM sans virtualisation imbriquée), le
+  diagnostic ne demandait plus KVM depuis la 0.11.3, mais le plan de `--fix`
+  ajoutait encore « Installer libvirt et QEMU » et passait les composants
+  `kvm`, `efi`, `groupes` et `pool` au playbook du poste. Le plan suit
+  désormais le diagnostic. Mesuré dans une VM Incus sans vmx, sur le catalogue
+  Linux : le plan passe de 5 à 4 étapes, et les composants du playbook de
+  `git, kvm, efi, groupes, pool, terraform` à `git, terraform`. Un poste qui a
+  `/dev/kvm` garde le socle KVM dans son plan, comme avant.
+
 ## [0.11.3] - 2026-11-27
 
 ### Corrigé

@@ -595,6 +595,7 @@ def collect_checks(
         catalogue=repo_meta.id if repo_meta else None,
         nb_labs=len(labs),
         systeme=_systeme().nom,
+        kvm_possible=bool(_hyperviseurs_possibles(["kvm"])),
     )
     report.required.extend([_check_python(), _check_pytest(root), _check_shell()])
     # git sert au parcours d'accueil (`catalog add` clone), quel que soit le
