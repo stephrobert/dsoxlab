@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable
 from contextlib import suppress
@@ -140,14 +141,37 @@ def is_available() -> bool:
     return has_ansible_playbook()
 
 
+def chemin_ansible_playbook() -> str | None:
+    """Le ``ansible-playbook`` à lancer, ou ``None`` s'il n'y en a aucun.
+
+    Le PATH d'abord : un Ansible installé par l'utilisateur garde la main, avec
+    les bibliothèques Python que ses filtres et lookups demandent peut-être.
+
+    Puis celui du venv de dsoxlab, à côté de l'interpréteur qui exécute ce
+    code. ``ansible-core`` est une dépendance déclarée, donc il y est toujours,
+    mais ``uv tool install dsoxlab`` n'expose que le binaire ``dsoxlab`` dans
+    ``~/.local/bin``. Mesuré le 2026-12-01 sur une Ubuntu 24.04 neuve : tout
+    lab avec un ``setup.yaml`` échouait au ``run`` alors que le binaire était
+    là. ``sys.executable`` n'est pas résolu : dans un venv, ``python`` est un
+    lien vers l'interpréteur système, et le suivre ferait sortir du venv.
+    """
+    trouve = shutil.which("ansible-playbook")
+    if trouve is not None:
+        return trouve
+    voisin = Path(sys.executable).parent / "ansible-playbook"
+    if voisin.is_file() and os.access(voisin, os.X_OK):
+        return str(voisin)
+    return None
+
+
 def has_ansible_playbook() -> bool:
-    """``ansible-playbook`` est-il dans le PATH ?
+    """Un ``ansible-playbook`` est-il joignable (PATH ou venv de dsoxlab) ?
 
     Séparé d'``is_available()`` pour que le diagnostic puisse distinguer les
     deux causes : la bibliothèque absente et l'exécutable absent ne se
     réparent pas de la même façon.
     """
-    return shutil.which("ansible-playbook") is not None
+    return chemin_ansible_playbook() is not None
 
 
 def _identifiants(
@@ -330,7 +354,7 @@ def run_playbook(
                     cmdline=cmdline,
                     quiet=quiet,
                     timeout=timeout_s,
-                    envvars=_env_overrides(),
+                    envvars=_env_overrides(chemin_ansible_playbook()),
                     cancel_callback=relais.is_requested,
                     **kwargs,
                 )
@@ -443,7 +467,7 @@ def _conserver_la_trace(playbook_path: Path, sortie: str) -> Path | None:
     return chemin
 
 
-def _env_overrides() -> dict[str, str]:
+def _env_overrides(binaire: str | None = None) -> dict[str, str]:
     """Variables d'env qu'on force pour cohérence des labs.
 
     - ``ANSIBLE_HOST_KEY_CHECKING=False`` : les VMs lab sont jetables, pas
@@ -451,12 +475,22 @@ def _env_overrides() -> dict[str, str]:
     - ``ANSIBLE_STDOUT_CALLBACK=default`` : sortie stable lisible.
     - ``DSOXLAB_LANG`` : la langue de l'apprenant, que les playbooks lisent pour
       déposer l'énoncé sur la machine du lab.
+    - ``PATH``, préfixé par le dossier de ``binaire`` quand le PATH ne le
+      contient pas : ansible-runner lance ``ansible-playbook`` par son nom, et
+      celui du venv de dsoxlab n'y est pas. L'option ``binary`` d'ansible-runner
+      ne convient pas : elle passe en mode brut et n'ajoute plus le playbook à
+      la commande (« the following arguments are required: playbook »).
     """
     overrides = {
         "ANSIBLE_HOST_KEY_CHECKING": "False",
         "ANSIBLE_STDOUT_CALLBACK": "default",
         "DSOXLAB_LANG": langue_a_transmettre(),
     }
+    if binaire is not None:
+        dossier = str(Path(binaire).parent)
+        chemin = os.environ.get("PATH", "")
+        if dossier not in chemin.split(os.pathsep):
+            overrides["PATH"] = dossier + os.pathsep + chemin if chemin else dossier
     # Conserve les overrides déjà posés dans l'env utilisateur
     for key, value in os.environ.items():
         if key.startswith("ANSIBLE_"):

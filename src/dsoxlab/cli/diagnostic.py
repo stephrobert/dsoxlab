@@ -375,8 +375,10 @@ def _sudo_sans_mot_de_passe() -> bool:
 
 
 def _ansible_disponible() -> bool:
-    """ansible-playbook est-il joignable, dans le PATH ou là où uv tool le pose ?"""
-    return shutil.which("ansible-playbook") is not None or _playbook_jouable(
+    """ansible-playbook est-il joignable : PATH, venv de dsoxlab, ou là où uv tool le pose ?"""
+    from ..infra.ansible import has_ansible_playbook
+
+    return has_ansible_playbook() or _playbook_jouable(
         str(Path.home() / ".local/bin/ansible-playbook"))
 
 
@@ -438,7 +440,10 @@ def _reparer(report: DoctorReport, root: Path, *, oui: bool, profil: str) -> boo
         return False
 
     chemin = playbook_du_poste()
-    variables = variables_du_poste(plan.root, _current_user(), profil) if plan.root else {}
+    variables = (
+        variables_du_poste(plan.root, _current_user(), profil, kvm_possible=report.kvm_possible)
+        if plan.root else {}
+    )
     composants_vises = variables.get("composants", [])
     _afficher_plan(plan, report, chemin,
                    list(composants_vises) if isinstance(composants_vises, list) else [])

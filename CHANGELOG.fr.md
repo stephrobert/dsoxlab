@@ -7,6 +7,40 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.11.4] - 2026-12-01
+
+### Corrigé
+
+- **`doctor --strict` n'échoue plus quand aucun provider ne peut tourner sur
+  le poste.** Sur un catalogue qui ne propose que des hyperviseurs locaux
+  (`kvm`, `incus`), sur un poste sans `/dev/kvm`, `--strict` sortait en 9 : il
+  réclamait un choix de provider impossible, Terraform et les collections
+  Ansible du catalogue, alors que les labs shell du catalogue étaient
+  jouables. Les lignes du provider et de la virtualisation matérielle passent
+  dans « À savoir », et rien de propre aux labs VM n'est requis. Mesuré le
+  2026-12-01 dans une VM Incus sans virtualisation imbriquée, sur le
+  catalogue Kubernetes : code 9 avant, 0 après. Un provider déjà fixé, par le
+  catalogue ou par `dsoxlab use --provider`, garde son échec requis.
+
+- **`doctor --fix` n'installe plus KVM sur un poste qui ne peut pas le faire
+  tourner.** Sans `/dev/kvm` (WSL2, VM sans virtualisation imbriquée), le
+  diagnostic ne demandait plus KVM depuis la 0.11.3, mais le plan de `--fix`
+  ajoutait encore « Installer libvirt et QEMU » et passait les composants
+  `kvm`, `efi`, `groupes` et `pool` au playbook du poste. Le plan suit
+  désormais le diagnostic. Mesuré dans une VM Incus sans vmx, sur le catalogue
+  Linux : le plan passe de 5 à 4 étapes, et les composants du playbook de
+  `git, kvm, efi, groupes, pool, terraform` à `git, terraform`. Un poste qui a
+  `/dev/kvm` garde le socle KVM dans son plan, comme avant.
+
+- **Un lab joue son `setup.yaml` dès `uv tool install dsoxlab`.**
+  `ansible-core` est installé dans l'environnement de l'outil, mais uv n'expose
+  que la commande `dsoxlab` : `ansible-playbook` n'était pas dans le PATH. Un
+  lab shell avec un `setup.yaml` échouait alors au `run`, avec un message qui
+  parlait d'« un lab vm ». dsoxlab prend maintenant l'`ansible-playbook`
+  installé avec lui quand le PATH n'en a pas. Un `ansible-playbook` du PATH
+  reste prioritaire. Le message dit désormais « un lab ». Mesuré le 2026-12-01
+  sur une Ubuntu 24.04 neuve.
+
 ## [0.11.3] - 2026-11-27
 
 ### Corrigé

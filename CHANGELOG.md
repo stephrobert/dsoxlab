@@ -7,6 +7,39 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.4] - 2026-12-01
+
+### Fixed
+
+- **`doctor --strict` no longer fails when no provider can run on the
+  machine.** On a catalogue that offers only local hypervisors (`kvm`,
+  `incus`), on a machine without `/dev/kvm`, `--strict` exited with 9: it
+  asked for a provider choice that could not work, for Terraform and for the
+  catalogue's Ansible collections, while the catalogue's shell labs were
+  playable. The provider and hardware virtualization lines now go under
+  "Good to know", and nothing specific to VM labs is required. Measured on
+  2026-12-01 in an Incus VM without nested virtualization, on the Kubernetes
+  catalogue: exit code 9 before, 0 after. A provider that is already set, by
+  the catalogue or by `dsoxlab use --provider`, keeps its required failure.
+
+- **`doctor --fix` no longer installs KVM on a workstation that cannot run
+  it.** Without `/dev/kvm` (WSL2, a VM without nested virtualization), the
+  diagnostic stopped asking for KVM in 0.11.3, but the `--fix` plan still added
+  "Install libvirt and QEMU" and passed the `kvm`, `efi`, `groupes` and `pool`
+  components to the workstation playbook. The plan now follows the diagnostic.
+  Measured in an Incus VM without vmx, on the Linux catalogue: the plan went
+  from 5 steps to 4, and the playbook components from
+  `git, kvm, efi, groupes, pool, terraform` to `git, terraform`. A workstation
+  with `/dev/kvm` keeps the KVM base in the plan, as before.
+
+- **A lab plays its `setup.yaml` right after `uv tool install dsoxlab`.**
+  `ansible-core` is installed in the tool's environment, but uv only exposes the
+  `dsoxlab` command, so `ansible-playbook` was not on the PATH. A shell lab with
+  a `setup.yaml` then failed at `run`, with a message that spoke of "a vm lab".
+  dsoxlab now uses the `ansible-playbook` installed next to it when the PATH has
+  none. An `ansible-playbook` found on the PATH still comes first. The message
+  now says "a lab". Measured on 2026-12-01 on a fresh Ubuntu 24.04.
+
 ## [0.11.3] - 2026-11-27
 
 ### Fixed

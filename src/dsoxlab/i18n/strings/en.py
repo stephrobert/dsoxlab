@@ -1734,8 +1734,8 @@ silent.
     "detail_provider_unresolved": "declared candidates: {candidates}, none selected",
     "detail_provider_aucun_compatible":
         "declared candidates: {candidates}, none can run on this machine "
-        "without hardware virtualization (see the \"Hardware virtualization\" "
-        "step). Shell labs still work.",
+        "without hardware virtualization (see \"Hardware virtualization\" "
+        "below). Shell labs still work.",
     # ── git and docker: two tools nothing declared ──────────────────────────
     "check_git": "git",
     "check_docker": "Docker",
@@ -2068,8 +2068,8 @@ silent.
         "uv tool install --force --with ansible-runner dsoxlab "
         "or: pipx inject dsoxlab ansible-runner",
     "err_ansible_playbook_missing":
-        "ansible-playbook is not on your PATH: a vm lab cannot play its "
-        "setup.yaml without it. ansible-runner drives ansible-core but does "
+        "ansible-playbook was found neither on your PATH nor next to "
+        "dsoxlab: a lab cannot play its setup.yaml without it. ansible-runner drives ansible-core but does "
         "not install it. Run: uv tool install ansible-core",
     "err_ansible_playbook_file_missing": "Playbook not found: {path}",
     "err_credentials_loader_unsupported":

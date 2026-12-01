@@ -449,6 +449,63 @@ def _ranger_hyperviseurs(
     report.notes.append(_("doctor_note_provider_unresolved"))
 
 
+def _aucun_provider_possible(ctx: _CeQueLeDepotDemande) -> bool:
+    """Aucun provider n'est choisi, et aucun candidat ne peut tourner ici.
+
+    Vrai quand le catalogue propose plusieurs providers, tous des hyperviseurs
+    locaux, et que ce poste n'en fait tourner aucun (pas de ``/dev/kvm`` :
+    WSL2, VM sans virtualisation imbriquée). Un provider distant parmi les
+    candidats rend la réponse fausse : il reste un choix qui marche. Un
+    provider déjà fixé, par le catalogue ou par ``use --provider``, aussi :
+    son échec reste un échec requis.
+    """
+    if ctx.active or not ctx.candidates:
+        return False
+    if any(nom not in _LOCAL_HYPERVISORS for nom in ctx.candidates):
+        return False
+    return not _hyperviseurs_possibles(ctx.candidates)
+
+
+def _ranger_providers(
+    report: DoctorReport, ctx: _CeQueLeDepotDemande, hypervisors: dict[str, Check],
+) -> _CeQueLeDepotDemande:
+    """Accès sortant et hyperviseurs, et les faits que la suite doit juger.
+
+    Quand aucun provider ne peut tourner ici, rien de ce que les labs vm
+    exigent ne peut servir : la suite juge le catalogue comme un catalogue
+    shell, et ``--strict`` ne bloque plus sur Terraform ou des collections que
+    personne n'utilisera sur ce poste.
+    """
+    if ctx.needs_vm and _aucun_provider_possible(ctx):
+        _ranger_sans_provider(report, ctx)
+        return replace(ctx, needs_vm=False)
+    _ranger_sortie_reseau(report, ctx)
+    _ranger_hyperviseurs(report, ctx, hypervisors)
+    return ctx
+
+
+def _ranger_sans_provider(report: DoctorReport, ctx: _CeQueLeDepotDemande) -> None:
+    """Le catalogue a des labs vm, mais aucun de ses providers ne tourne ici.
+
+    Mesuré le 2026-12-01 dans une VM sans virtualisation imbriquée, sur le
+    catalogue kubernetes (kvm, incus) : ``--strict`` sortait en 9 en réclamant
+    un choix de provider impossible, Terraform et des collections Ansible,
+    alors que les labs shell du catalogue étaient jouables. Aucune commande ne
+    corrige cela sur ce poste : la cause va dans « À savoir », avec la
+    virtualisation matérielle qui l'explique, et rien de vm n'est requis.
+    """
+    candidats = ", ".join(ctx.candidates)
+    report.a_savoir.append(_check(
+        "provider", False, _("detail_provider_aucun_compatible", candidates=candidats),
+    ))
+    virtualisation = _check_hw_virt()
+    if not virtualisation.ok:
+        report.a_savoir.append(virtualisation)
+    report.optional.append(_check_egress())
+    report.optional.extend(_sort_hypervisors(list(_LOCAL_HYPERVISORS)))
+    report.notes.append(_("doctor_note_aucun_provider_compatible"))
+
+
 def _ranger_materiel_local(report: DoctorReport, ctx: _CeQueLeDepotDemande) -> None:
     """Prérequis matériels d'un hyperviseur local : virtualisation, architecture,
     ressources, nom du pont.
@@ -595,14 +652,14 @@ def collect_checks(
         catalogue=repo_meta.id if repo_meta else None,
         nb_labs=len(labs),
         systeme=_systeme().nom,
+        kvm_possible=bool(_hyperviseurs_possibles(["kvm"])),
     )
     report.required.extend([_check_python(), _check_pytest(root), _check_shell()])
     # git sert au parcours d'accueil (`catalog add` clone), quel que soit le
     # domaine du dépôt : il est requis partout.
     report.required.append(_check_git())
     _ranger_docker(report, juges)
-    _ranger_sortie_reseau(report, ctx)
-    _ranger_hyperviseurs(report, ctx, hypervisors)
+    ctx = _ranger_providers(report, ctx, hypervisors)
     if ctx.needs_vm and not ctx.active and report.provider_a_confirmer:
         ctx = replace(ctx, active=provider_recommande(ctx.candidates, hypervisors))
     # Un catalogue sans machine n'a pas de provider à annoncer.

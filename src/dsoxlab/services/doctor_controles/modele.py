@@ -280,6 +280,12 @@ class DoctorReport:
     """Le provider n'est pas choisi : le diagnostic a pris celui qu'il
     recommande, pour ne cacher aucun contrôle, sans l'enregistrer."""
 
+    kvm_possible: bool = True
+    """Ce poste peut-il faire tourner KVM : Linux, ``/dev/kvm`` présent, et une
+    architecture que ses images servent. Sans cela, ``doctor --fix`` n'a aucune
+    raison d'installer libvirt et QEMU : le diagnostic ne les demande pas, et
+    ils ne serviraient à rien (WSL2, VM sans virtualisation imbriquée)."""
+
     def failing(self) -> list[Check]:
         # Un contrôle ``unknown`` n'a rien prouvé : il ne peut pas peindre le
         # verdict en rouge. Son jeton suffit à dire qu'il n'est pas vert.
