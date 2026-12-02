@@ -435,3 +435,24 @@ def test_un_parametre_illisible_ne_casse_rien(catalogue: Path) -> None:
 
     json.dumps(rendu)  # lève si un objet Python a survécu
     assert rendu["params"]["error"] == "réseau coupé"
+
+
+def test_next_distingue_un_contexte_trop_etroit_d_un_catalogue_vide(
+    catalogue: Path,
+) -> None:
+    """Un contexte périmé qui vide tout n'est pas un catalogue vide.
+
+    `next` répondait « Ce catalogue ne contient aucun lab » et renvoyait vers
+    `doctor`, alors que `use --reset` suffisait. Trouvé par le test de
+    livraison le 2026-12-02. Le contexte est écrit à la main : `use` refuse
+    désormais une section qu'aucun lab ne porte, mais un contexte posé avant
+    cette correction reste sur le disque.
+    """
+    from dsoxlab.config import write_context
+
+    write_context(catalogue, "disparue", None)
+    resultat = runner.invoke(app, ["next"], env={"DSOXLAB_LANG": "fr"})
+
+    assert resultat.exit_code == 1
+    assert "use --reset" in resultat.output
+    assert "doctor" not in resultat.output

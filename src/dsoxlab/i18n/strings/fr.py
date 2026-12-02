@@ -709,7 +709,11 @@ STRINGS: dict[str, str] = {
     "provider_none_declared": "Aucun provider d'infrastructure déclaré dans meta.yml (infra.provider). Cette commande en exige un.",
     "section_unknown":
         "Section inconnue : « {name} ». Le catalogue serait vide.\n"
-        "Sections déclarées dans meta.yml : {sections}.\n"
+        "Sections des labs de ce catalogue : {sections}.\n"
+        "Pour tout voir : dsoxlab use --reset",
+    "level_unknown":
+        "Aucun lab de la section « {section} » n'a le niveau « {name} ». Le catalogue serait vide.\n"
+        "Niveaux de cette section : {levels}.\n"
         "Pour tout voir : dsoxlab use --reset",
     "provider_not_a_section": "'{name}' est un provider d'infrastructure, pas une section du catalogue.\nPour l'activer :\n  dsoxlab use --provider {name}",
     "provider_unknown":       "Provider '{name}' inconnu pour ce dépôt. Candidats : {candidates}",
@@ -857,14 +861,16 @@ STRINGS: dict[str, str] = {
         "sudo virsh console {domain}",
     "status_cause_booting":
         "le domaine « {domain} » tourne et détient son adresse, mais SSH n'est "
-        "pas encore ouvert : cloud-init n'a pas fini. Attends une minute, puis "
-        "relance dsoxlab status.",
+        "pas encore ouvert : la machine démarre encore (au premier démarrage, "
+        "cloud-init doit aussi finir). Attends une minute, puis relance "
+        "dsoxlab infra status.",
     "status_cause_ssh_refused":
         "quelque chose répond en {ip} et refuse la connexion : la machine est "
-        "debout, sshd n'écoute pas encore. Attends, puis relance dsoxlab status.",
+        "debout, sshd n'écoute pas encore. Attends, puis relance dsoxlab infra status.",
     "status_cause_unreachable":
-        "rien ne répond en {ip} : aucune machine ne porte cette adresse sur le "
-        "réseau.",
+        "rien ne répond en {ip} : aucune machine ne porte cette adresse en ce "
+        "moment. Une machine qui vient de démarrer ne l'a pas encore prise : "
+        "attends une minute, puis relance dsoxlab infra status.",
     "status_cause_ssh_timeout":
         "{ip} ne répond pas dans le délai : les paquets sont jetés (pare-feu) ou "
         "la machine est figée.",
@@ -1870,7 +1876,7 @@ hors ligne, elle se tait.
         "aujourd'hui. Regarde ce qu'il reste, puis libère de la place ou détruis "
         "une infrastructure de lab que tu n'utilises plus :",
     "detail_resources_disk":
-        "pool {pool} {avail} Go libres / {need} Go déclarés (qcow2)",
+        "pool {pool} {avail} Go libres / {need} Go déclarés (tailles nominales)",
     "detail_resources_disk_unknown":
         "pool {pool} : muet, espace disque non mesuré",
     "detail_resources_disk_unprobed":
@@ -2018,6 +2024,7 @@ hors ligne, elle se tait.
     "aucun_catalogue_actif":
         "Aucun catalogue actif. Essaie dsoxlab demo pour un premier lab, ou "
         "dsoxlab catalog add linux pour une formation complète.",
+    "next_contexte_vide": "Aucun lab ne correspond au contexte actif « {label} », alors que le catalogue en contient.\nPour tout voir : dsoxlab use --reset",
     "next_catalogue_vide":
         "Ce catalogue ne contient aucun lab. Vérifie son installation : dsoxlab doctor",
     # ── console — détail lab ──────────────────────────────────────────────────

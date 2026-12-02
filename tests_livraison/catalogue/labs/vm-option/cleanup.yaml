@@ -1,0 +1,12 @@
+---
+- name: Défaire le lab vm-option
+  hosts: lab_option
+  become: true
+  tasks:
+    - name: Retirer le témoin et la réponse
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/dsoxlab-e2e/option
+        - /srv/e2e

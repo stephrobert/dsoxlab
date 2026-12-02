@@ -1,0 +1,7 @@
+sections:
+  - id: preparer
+    title: What the setup prepared
+    file: course/01-preparer.md
+  - id: repondre
+    title: Writing the answer
+    file: course/02-repondre.md

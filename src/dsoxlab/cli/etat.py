@@ -222,7 +222,12 @@ def infra_origin(
 
     if as_json:
         machine.emit(machine.document_de_provenance(origines))
-        if not origines:
+        # Même règle que la sortie texte : avec --all, ne rien trouver de
+        # consigné n'est pas un échec, c'est l'état d'une machine neuve. Seule
+        # une ressource NOMMÉE et inconnue en est un. La sortie JSON sortait en
+        # 1 sur une machine neuve, là où la sortie texte sortait en 0 (trouvé
+        # par le test de livraison, 2026-12-02).
+        if not origines and not toutes:
             raise typer.Exit(ExitCode.ECHEC)
         return
 

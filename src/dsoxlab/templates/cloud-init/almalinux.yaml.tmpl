@@ -3,7 +3,14 @@
 # Variables Terraform substituées via templatefile() : hostname, ssh_pubkey.
 
 hostname: ${hostname}
+# Les noms du meta.yml portent déjà leur domaine (alma-rhcsa-1.lab) : kvm et
+# incus les passent tels quels. Seul outscale passe un nom court, qui reçoit
+# alors .lab. Sans ce test, le fqdn valait alma-rhcsa-1.lab.lab (issue #413).
+%{ if strcontains(hostname, ".") ~}
+fqdn: ${hostname}
+%{ else ~}
 fqdn: ${hostname}.lab
+%{ endif ~}
 manage_etc_hosts: true
 preserve_hostname: false
 

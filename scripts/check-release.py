@@ -468,6 +468,62 @@ def _verifier_ci(r: Rapport, *, ci_verifiee: bool = False) -> None:
 
 # ── après le tag : la version est-elle réellement arrivée ? ──────────────────
 
+def dossier_livraison() -> Path:
+    """Où `scripts/e2e-livraison.py` dépose ses verdicts, sur cette machine."""
+    import os
+
+    etat = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(etat) / "dsoxlab" / "livraison"
+
+
+def _verifier_livraison(r: Rapport, version: str, commit: str | None = None) -> None:
+    """Le test de livraison a-t-il été joué, vert, sur le commit à taguer ?
+
+    La CI ne provisionne rien : les défauts des 0.11.x (ansible-playbook puis
+    ansible-galaxy absents du PATH, FQDN doublé, provision rejoué en échec)
+    ont tous été trouvés après la publication. Le test de livraison joue toutes
+    les commandes, machines comprises ; ce contrôle refuse un tag qu'il n'a
+    pas couvert. Un verdict d'un autre commit ne compte pas : il parlerait
+    d'un autre code.
+    """
+    chemin = dossier_livraison() / f"verdict-{version}.json"
+    rejouer = "Lance « python3 scripts/e2e-livraison.py » sur ce commit."
+    if not chemin.is_file():
+        r.ko(f"aucun test de livraison pour la version {version}", rejouer)
+        return
+    try:
+        verdict = json.loads(chemin.read_text(encoding="utf-8"))
+    except ValueError:
+        r.ko("le verdict du test de livraison est illisible", rejouer)
+        return
+    tete = commit or git("rev-parse", "HEAD")
+    if verdict.get("commit") != tete:
+        r.ko(
+            f"le test de livraison porte sur {str(verdict.get('commit'))[:12]}, "
+            f"pas sur {tete[:12]}",
+            rejouer,
+        )
+        return
+    raisons = []
+    if not verdict.get("arbre_propre"):
+        raisons.append("arbre modifié pendant le test")
+    if not verdict.get("providers"):
+        raisons.append("aucune machine jouée")
+    raisons += [f"en échec : {nom}" for nom in verdict.get("echecs") or []]
+    raisons += [f"non jouée : {nom}" for nom in verdict.get("commandes_non_jouees") or []]
+    if raisons or not verdict.get("ok"):
+        r.ko(
+            "le test de livraison n'est pas vert",
+            "; ".join(raisons[:6] or ["verdict négatif"]) + f". Journal : {verdict.get('journal')}",
+        )
+        return
+    r.ok(
+        "test de livraison vert sur ce commit",
+        f"({len(verdict.get('etapes') or [])} étapes, providers "
+        f"{', '.join(verdict.get('providers') or [])}, {verdict.get('date')})",
+    )
+
+
 def _index_simple() -> str | None:
     """Le contenu de l'index simple de PyPI, ou None s'il est injoignable.
 
@@ -633,6 +689,7 @@ def main() -> int:
     _verifier_pypi(r, version)
     _verifier_versions_annoncees(r, version)
     _verifier_ci(r, ci_verifiee=ci_verifiee)
+    _verifier_livraison(r, version)
 
     print()
     if r.echecs:

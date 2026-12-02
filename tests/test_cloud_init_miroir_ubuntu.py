@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dsoxlab.templates import cloud_init_template
+from ._rendu_cloud_init import rendre
 
 _SOURCES = """\
 Types: deb
@@ -38,8 +38,7 @@ Components: main universe restricted multiverse
 
 
 def _cloud_config() -> dict[str, object]:
-    texte = cloud_init_template("ubuntu").read_text(encoding="utf-8")
-    rendu = texte.replace("${hostname}", "essai").replace("${ssh_pubkey}", "ssh-ed25519 AAAA")
+    rendu = rendre("ubuntu", "essai", "ssh-ed25519 AAAA")
     doc = yaml.safe_load(rendu)
     assert isinstance(doc, dict)
     return doc

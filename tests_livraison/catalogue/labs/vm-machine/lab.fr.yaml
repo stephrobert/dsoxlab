@@ -1,0 +1,7 @@
+title: "Laisser une trace sur la machine du lab"
+description: "Lire ce que le setup a préparé, puis écrire une réponse sur la machine."
+criteria:
+  - id: machine
+    label: La machine est préparée
+  - id: travail
+    label: La réponse est écrite

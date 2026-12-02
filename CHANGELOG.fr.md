@@ -7,6 +7,83 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.11.5] - 2026-12-02
+
+### Corrigé
+
+- **Le FQDN d'une machine ne double plus son domaine sur `kvm` et `incus`**
+  (#413). Les noms du `meta.yml` portent déjà leur domaine
+  (`alma-rhcsa-1.lab`), et les templates cloud-init ajoutaient `.lab` une
+  seconde fois : `hostname -f` répondait `alma-rhcsa-1.lab.lab`, `/etc/hosts`
+  portait ce nom, et sur AlmaLinux `hostname` lui-même. Le FQDN vaut désormais
+  le nom déclaré ; `outscale`, qui passe un nom court, reçoit toujours `.lab`.
+  Une machine existante garde son nom jusqu'à sa recréation (`dsoxlab destroy`
+  puis `dsoxlab provision`). Mesuré le 2026-12-02 avec Debian 13 et
+  AlmaLinux 10, sur kvm et sur incus.
+- **`provision` n'échoue plus sur une pile `kvm` montée avant un changement de
+  cloud-init.** La copie du disque cloud-init dans le pool ne pouvait pas être
+  mise à jour (`Update Not Supported: storage volumes cannot be updated`) :
+  après toute modification d'un template, 0.9.12 comprise, chaque
+  `provision` rejoué sortait en 4. Une machine en place garde désormais le
+  seed de sa création, que cloud-init ne lit qu'au premier démarrage. Mesuré
+  le 2026-12-02 : code 4 avant, 0 après, sur une pile provisionnée en 0.11.3.
+- **`ansible-galaxy` se trouve aussi à côté de dsoxlab.** `uv tool install
+  dsoxlab` ne met que `dsoxlab` dans le PATH, et la 0.11.4 cherchait déjà
+  `ansible-playbook` dans l'environnement de l'outil, mais pas
+  `ansible-galaxy`. Sur un poste sans autre Ansible, `doctor` marquait les
+  collections du catalogue « non mesurées », et la commande qu'il proposait
+  n'existait pas. `doctor` les mesure désormais, et `--fix` comme la commande
+  affichée passent par l'`ansible-galaxy` installé avec dsoxlab. Mesuré le
+  2026-12-02 sur Ubuntu 24.04 sans Ansible dans le PATH : trois collections
+  manquantes trouvées sur le catalogue Linux, là où la 0.11.4 ne mesurait rien.
+- **`dsoxlab use` accepte les sections que portent les labs, et refuse les
+  autres.** Il comparait la valeur aux identifiants des sections du
+  `meta.yml`, alors que `list-labs`, `progress` et `next` filtrent sur le
+  champ `section` du lab (par défaut `repo.category`) et sur son `level`.
+  Dans un catalogue dont les labs ne déclarent pas `section`,
+  `dsoxlab use <catégorie>` était refusé alors que c'est la seule valeur qui
+  filtre, et un identifiant de section du `meta.yml` était accepté puis
+  vidait le catalogue. Un niveau qu'aucun lab de la section ne porte est
+  désormais refusé lui aussi, avec la liste des vrais niveaux. Trouvé par le
+  test de livraison le 2026-12-02.
+- **`next` distingue un contexte trop étroit d'un catalogue vide.** Avec un
+  contexte actif qu'aucun lab ne satisfait, il répondait « Ce catalogue ne
+  contient aucun lab » et renvoyait vers `doctor`. Il nomme maintenant le
+  contexte et propose `dsoxlab use --reset`.
+- **`doctor --strict` ne sort plus en 10 sur toute machine `incus`.** Le
+  disque du pool de stockage Incus n'était jamais mesuré : le contrôle des
+  ressources restait « non mesuré » quoi qu'on fasse. Il se lit désormais
+  dans `incus storage info --bytes`, comme le pool libvirt sur `kvm`. Mesuré
+  le 2026-12-02 avec incus 7.2 (pool zfs) : `doctor --strict` sort en 0.
+- **Un HOME long ne rend plus toutes les machines injoignables.** Ansible
+  place ses sockets SSH dans `~/.ansible/cp`. Au-delà d'environ 70 caractères
+  de HOME, le chemin dépasse les 107 octets d'un socket Unix, et chaque hôte
+  sortait en `UNREACHABLE`, ce qui se lit comme une panne réseau. dsoxlab
+  prend alors un dossier court et privé (`$XDG_RUNTIME_DIR/dsoxlab-cp`), sauf
+  si `ANSIBLE_SSH_CONTROL_PATH_DIR` ou `ANSIBLE_SSH_CONTROL_PATH` est posé.
+- **`infra origin --json` sort en 1 quand il ne trouve rien**, comme la
+  sortie texte. Un appelant automatisé lisait un résultat vide comme un
+  succès.
+- **Un hôte qui démarre encore renvoie vers `dsoxlab infra status`.** Le
+  conseil citait `dsoxlab status`, qui donne l'état d'un lab, et accusait
+  cloud-init même après un `infra stop` puis un `infra start`, bien après la
+  fin de cloud-init. Sur incus, où dsoxlab ne lit pas l'état de la machine,
+  il affirmait qu'aucune machine ne portait l'adresse, comme si elle
+  n'existait pas.
+
+### Ajouté
+
+- **Un test de livraison, exigé avant chaque version.**
+  `scripts/e2e-livraison.py` installe la roue comme un apprenant (HOME neuf,
+  aucun Ansible dans le PATH) et joue toutes les commandes de dsoxlab sur un
+  catalogue de test (`tests_livraison/`), machines comprises, sur kvm et
+  incus. Une commande qu'aucune étape ne joue le fait échouer. Deux verrous
+  l'imposent : le workflow de release ne construit rien si le commit tagué ne
+  porte pas le statut vert `dsoxlab/livraison` que pose le test, et un garde
+  local avant push (`python3 scripts/garde-tag.py --installer`) refuse un tag
+  de version plus tôt, en donnant la commande à lancer. La plupart des corrections
+  ci-dessus viennent de ses premières exécutions.
+
 ## [0.11.4] - 2026-12-01
 
 ### Corrigé

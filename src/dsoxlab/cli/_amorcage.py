@@ -12,6 +12,7 @@ Trois moments encadrent chaque invocation, et rien d'autre ne vit ici :
 from __future__ import annotations
 
 import atexit
+import os
 import sys
 from typing import Annotated
 
@@ -67,6 +68,14 @@ def _bootstrap(
         _accueil()
         return
     _choisir_la_langue()
+
+    # Pour TOUS les enfants, pas seulement ansible-runner : `check` lance
+    # testinfra, qui passe aussi par ssh et ses sockets de multiplexage.
+    from ..infra.ansible import _dossier_de_controle_court
+
+    dossier_court = _dossier_de_controle_court()
+    if dossier_court is not None:
+        os.environ["ANSIBLE_SSH_CONTROL_PATH_DIR"] = dossier_court
 
     # L'avis de mise à jour est posé ici, mais affiché à la toute fin par
     # atexit : c'est le seul moyen qu'il soit le dernier message, y compris

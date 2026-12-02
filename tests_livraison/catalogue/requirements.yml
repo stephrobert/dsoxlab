@@ -1,0 +1,5 @@
+# Collection employée par vm-machine/setup.yaml. Sa présence fait passer
+# `doctor --fix` par ansible-galaxy, le chemin que la 0.11.5 a corrigé.
+collections:
+  - name: ansible.posix
+    version: "2.1.0"

@@ -1,0 +1,17 @@
+---
+# Socle du catalogue : joué par `provision` sur chaque machine, avant tout lab,
+# et rejoué par `provision --bootstrap`.
+- name: Poser le socle du catalogue de test
+  hosts: labenv
+  become: true
+  tasks:
+    - name: Répertoire du socle
+      ansible.builtin.file:
+        path: /etc/dsoxlab-e2e
+        state: directory
+        mode: "0755"
+    - name: Témoin du socle
+      ansible.builtin.copy:
+        dest: /etc/dsoxlab-e2e/socle
+        content: "socle\n"
+        mode: "0644"

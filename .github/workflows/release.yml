@@ -27,8 +27,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The delivery test (scripts/e2e-livraison.py) runs every dsoxlab command,
+  # VMs included, on a machine with KVM, Incus and Docker: CI provisions
+  # nothing, and the 0.11.x defects were all found after publishing. When it
+  # is green, the script sets the `dsoxlab/livraison` commit status. No status,
+  # or a status that is not `success`, on the tagged commit: nothing is built
+  # and nothing reaches PyPI. A local pre-push hook refuses the tag earlier;
+  # this job is the lock that `git push --no-verify` cannot skip.
+  delivery-test:
+    name: Delivery test is green on this commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: read
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Read the dsoxlab/livraison status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          state="$(gh api "repos/${REPO}/commits/${SHA}/status" \
+            --jq '[.statuses[] | select(.context == "dsoxlab/livraison")][0].state // "absent"')"
+          echo "dsoxlab/livraison on ${SHA}: ${state}"
+          if [ "${state}" != "success" ]; then
+            echo "::error::No green delivery test on ${SHA} (status: ${state}). Run python3 scripts/e2e-livraison.py on this commit, then push the tag again."
+            exit 1
+          fi
+
   build:
     name: Build distribution
+    needs: delivery-test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

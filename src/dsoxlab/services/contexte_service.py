@@ -11,6 +11,13 @@ règle de principe :
 3. **Un provider inconnu** était enregistré dans le contexte, et n'échouait
    qu'au `provision` suivant, loin de la commande fautive.
 
+**Une section se valide contre les labs, pas contre `meta.yml: sections[].id`.**
+Le filtre de `list-labs`, `progress` et `next` compare `lab.section` (défaut :
+`repo.category`) et `lab.level`. Valider contre les identifiants des sections
+du `meta.yml`, comme avant la 0.11.5, refusait `dsoxlab use linux` dans le
+catalogue Linux, la seule valeur qui filtre, et acceptait `dsoxlab use l1`, qui
+vidait le catalogue. Trouvé par le test de livraison le 2026-12-02.
+
 La lecture est volontairement **brute** : on relit le `meta.yml` plutôt que de
 passer par la résolution standard, parce qu'il faut pouvoir valider un provider
 alors même que la résolution le laisse indéterminé, ce qui est le cas normal
@@ -44,7 +51,10 @@ class Declarations:
     """Ce que le `meta.yml` déclare, et contre quoi `use` se valide."""
 
     providers: tuple[str, ...] = ()
+    #: Les valeurs de `lab.section` des labs découverts : ce que le filtre compare.
     sections: tuple[str, ...] = ()
+    #: Pour chaque section, les valeurs de `lab.level` qu'elle porte.
+    niveaux: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -73,10 +83,22 @@ def lire_declarations(root: Path) -> Declarations:
     else:
         providers = ()
 
-    sections = tuple(
-        str(s.get("id")) for s in (brut.get("sections") or []) if s.get("id")
+    from ..discovery.repo import read_repo_metadata
+    from ..discovery.scanner import discover_labs
+
+    try:
+        repo_meta = read_repo_metadata(root)
+    except (KeyError, ValueError):
+        repo_meta = None
+    par_section: dict[str, set[str]] = {}
+    for lab in discover_labs(root, repo_meta=repo_meta):
+        if lab.section:
+            par_section.setdefault(lab.section, set()).add(str(lab.level))
+    return Declarations(
+        providers=providers,
+        sections=tuple(sorted(par_section)),
+        niveaux={s: tuple(sorted(n)) for s, n in par_section.items()},
     )
-    return Declarations(providers=providers, sections=sections)
 
 
 def decouper(context: str) -> tuple[str | None, str | None]:
@@ -95,18 +117,23 @@ def refus_eventuel(
 ) -> Refus | None:
     """Le premier refus qui s'applique, dans l'ordre où l'erreur est probable."""
     if context is not None:
-        demandee, _niveau = decouper(context)
+        demandee, niveau = decouper(context)
         if (
             context in declarations.providers
             and context not in declarations.sections
         ):
             return Refus("provider_not_a_section", {"name": context})
-        # Un `meta.yml` sans bloc « sections » ne déclare rien : on ne filtre
-        # pas, faute de quoi tout dépôt sans sections refuserait tout.
+        # Un dépôt sans aucun lab ne permet de rien juger : on ne filtre pas.
         if declarations.sections and demandee and demandee not in declarations.sections:
             return Refus(
                 "section_unknown",
                 {"name": demandee, "sections": ", ".join(declarations.sections)},
+            )
+        niveaux = declarations.niveaux.get(demandee or "", ())
+        if niveaux and niveau and niveau not in niveaux:
+            return Refus(
+                "level_unknown",
+                {"section": demandee, "name": niveau, "levels": ", ".join(niveaux)},
             )
 
     if (

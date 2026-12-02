@@ -141,8 +141,8 @@ def is_available() -> bool:
     return has_ansible_playbook()
 
 
-def chemin_ansible_playbook() -> str | None:
-    """Le ``ansible-playbook`` à lancer, ou ``None`` s'il n'y en a aucun.
+def chemin_outil_ansible(nom: str) -> str | None:
+    """Le binaire Ansible ``nom`` à lancer, ou ``None`` s'il n'y en a aucun.
 
     Le PATH d'abord : un Ansible installé par l'utilisateur garde la main, avec
     les bibliothèques Python que ses filtres et lookups demandent peut-être.
@@ -155,13 +155,37 @@ def chemin_ansible_playbook() -> str | None:
     là. ``sys.executable`` n'est pas résolu : dans un venv, ``python`` est un
     lien vers l'interpréteur système, et le suivre ferait sortir du venv.
     """
-    trouve = shutil.which("ansible-playbook")
+    trouve = shutil.which(nom)
     if trouve is not None:
         return trouve
-    voisin = Path(sys.executable).parent / "ansible-playbook"
+    voisin = Path(sys.executable).parent / nom
     if voisin.is_file() and os.access(voisin, os.X_OK):
         return str(voisin)
     return None
+
+
+def chemin_ansible_playbook() -> str | None:
+    """Le ``ansible-playbook`` à lancer, ou ``None`` s'il n'y en a aucun."""
+    return chemin_outil_ansible("ansible-playbook")
+
+
+def commande_ansible_galaxy() -> str:
+    """Le ``ansible-galaxy`` à lancer et à afficher dans une commande.
+
+    Même recherche qu'``ansible-playbook``, pour la même raison : ``uv tool
+    install dsoxlab`` ne l'expose pas dans le PATH. Mesuré le 2026-12-02 sur
+    une Ubuntu 24.04 sans autre Ansible que celui de dsoxlab : ``doctor``
+    marquait les collections « non mesurées », et ``--fix`` n'aurait pas pu
+    les installer.
+
+    Le nom nu quand le PATH le trouve, pour que la commande affichée reste
+    celle qu'on tape ; le chemin complet quand seul le venv le porte, sans quoi
+    elle échouerait recopiée telle quelle. Le nom nu aussi quand il n'y en a
+    aucun : l'erreur dit alors ce qui manque.
+    """
+    if shutil.which("ansible-galaxy") is not None:
+        return "ansible-galaxy"
+    return chemin_outil_ansible("ansible-galaxy") or "ansible-galaxy"
 
 
 def has_ansible_playbook() -> bool:
@@ -467,6 +491,56 @@ def _conserver_la_trace(playbook_path: Path, sortie: str) -> Path | None:
     return chemin
 
 
+#: Longueur maximale d'un chemin de socket Unix sous Linux, NUL exclu
+#: (``sun_path`` fait 108 octets).
+_SOCKET_MAX = 107
+#: Ce qu'ajoute ssh au dossier de contrôle d'Ansible : ``/``, l'empreinte de
+#: 10 caractères (``%C`` tronqué), puis ``.`` et 16 caractères aléatoires pour
+#: le socket temporaire. Mesuré : « 99b410e3ce.BszzJ0JwtZ3biepn ».
+_SUFFIXE_SOCKET = 1 + 10 + 1 + 16
+
+
+def _dossier_de_controle_court() -> str | None:
+    """Un dossier de sockets SSH assez court, quand celui d'Ansible ne l'est pas.
+
+    Ansible place ses sockets de multiplexage dans ``~/.ansible/cp``. Avec un
+    HOME de plus de 70 caractères environ, le chemin dépasse 107 octets, ssh
+    refuse (« unix_listener: path … too long for Unix domain socket ») et
+    **toutes** les machines sortent en UNREACHABLE, ce qui se lit comme une
+    panne réseau. Trouvé par le test de livraison le 2026-12-02, dont le HOME
+    jetable fait 90 caractères.
+
+    Rend ``None`` quand le défaut convient, ou quand l'utilisateur a choisi
+    lui-même (``ANSIBLE_SSH_CONTROL_PATH_DIR`` ou ``ANSIBLE_SSH_CONTROL_PATH``).
+    Sinon, ``$XDG_RUNTIME_DIR/dsoxlab-cp`` (privé, propre à l'utilisateur), ou à
+    défaut un dossier du répertoire temporaire créé en 0700 et vérifié.
+    """
+    if os.environ.get("ANSIBLE_SSH_CONTROL_PATH_DIR") or os.environ.get(
+        "ANSIBLE_SSH_CONTROL_PATH"
+    ):
+        return None
+    defaut = Path.home() / ".ansible" / "cp"
+    if len(str(defaut)) + _SUFFIXE_SOCKET <= _SOCKET_MAX:
+        return None
+    candidats: list[Path] = []
+    if os.environ.get("XDG_RUNTIME_DIR"):
+        candidats.append(Path(os.environ["XDG_RUNTIME_DIR"]) / "dsoxlab-cp")
+    candidats.append(Path(tempfile.gettempdir()) / f"dsoxlab-cp-{os.getuid()}")
+    for dossier in candidats:
+        if len(str(dossier)) + _SUFFIXE_SOCKET > _SOCKET_MAX:
+            continue
+        try:
+            dossier.mkdir(mode=0o700, exist_ok=True)
+            etat = dossier.stat()
+        except OSError:
+            continue
+        # Un dossier partagé posé par un autre compte ne reçoit pas nos sockets.
+        if etat.st_uid == os.getuid() and not etat.st_mode & 0o077:
+            return str(dossier)
+    logger.warning("ansible control path too long and no short directory available")
+    return None
+
+
 def _env_overrides(binaire: str | None = None) -> dict[str, str]:
     """Variables d'env qu'on force pour cohérence des labs.
 
@@ -486,6 +560,9 @@ def _env_overrides(binaire: str | None = None) -> dict[str, str]:
         "ANSIBLE_STDOUT_CALLBACK": "default",
         "DSOXLAB_LANG": langue_a_transmettre(),
     }
+    dossier_court = _dossier_de_controle_court()
+    if dossier_court is not None:
+        overrides["ANSIBLE_SSH_CONTROL_PATH_DIR"] = dossier_court
     if binaire is not None:
         dossier = str(Path(binaire).parent)
         chemin = os.environ.get("PATH", "")

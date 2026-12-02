@@ -303,6 +303,24 @@ resource "libvirt_volume" "cloudinit" {
       url = libvirt_cloudinit_disk.host[each.key].path
     }
   }
+
+  # Une machine existante garde le seed de sa création (issue #413).
+  #
+  # Quand un template cloud-init change, `libvirt_cloudinit_disk` est bien
+  # remplacé, grâce au hachage de son nom, mais ce volume-ci, qui en est la
+  # copie dans le pool et que la VM monte, verrait sa source changer : le
+  # provider veut alors le mettre à jour et refuse (« Update Not Supported:
+  # storage volumes cannot be updated »). Mesuré le 2026-12-02 avec
+  # dmacvicar/libvirt 0.9.7 : tout `provision` rejoué sur une pile montée
+  # avant le changement sortait en 4, quel que soit le dépôt.
+  #
+  # Ne rien perdre en l'ignorant : cloud-init ne joue sa configuration qu'au
+  # premier démarrage, et la VM ne relit plus ce disque ensuite. Une nouvelle
+  # machine reçoit le nouveau contenu ; une machine existante se recrée pour
+  # en profiter (`dsoxlab destroy` puis `dsoxlab provision`).
+  lifecycle {
+    ignore_changes = [create]
+  }
 }
 
 # ── Domains libvirt (les VMs) ──────────────────────────────────────────────

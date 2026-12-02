@@ -36,18 +36,50 @@ OIDC) : aucun token d'API n'est jamais stocké dans le dépôt.
 4. **Attendez que la CI soit verte sur `main`.** Le tag construit depuis ce
    commit, et PyPI est définitif : un numéro de version ne peut jamais être
    republié.
-5. **Lancez le contrôle local** avant de taguer :
+5. **Jouez le test de livraison, puis le contrôle local**, sur `main` à jour :
 
    ```bash
+   python3 scripts/e2e-livraison.py
    python3 scripts/check-release.py
    ```
 
-   Il rejoue à froid les étapes ci-dessus : arbre propre, `main` à jour, tag
-   cohérent avec `pyproject.toml`, section de CHANGELOG présente dans les deux
-   langues, `uv.lock` aligné, version encore libre sur PyPI, CI verte. Il
-   affiche la commande exacte à lancer quand tout est bon. Le garde-fou du
-   workflow, lui, ne parle qu'une fois le tag poussé : il faut alors le
-   supprimer des deux côtés.
+   Le test de livraison se joue sur une machine qui a KVM, Incus et Docker,
+   et dure de 30 à 60 minutes. Il installe la roue comme un apprenant, dans
+   un HOME neuf et sans Ansible dans le PATH, puis lance **toutes** les
+   commandes de dsoxlab sur un catalogue de test (`tests_livraison/`) :
+   provisionnement, labs `vm` et `shell` du `run` au `clean`, hôte
+   optionnel, snapshot, service Docker, VM jetable, destruction. Une commande
+   qu'aucune étape ne lance le fait échouer. La CI ne peut pas le faire : elle
+   ne provisionne aucune machine.
+
+   Le contrôle local rejoue ensuite les étapes ci-dessus : arbre propre,
+   `main` à jour, tag cohérent avec `pyproject.toml`, section de CHANGELOG
+   présente dans les deux langues, `uv.lock` aligné, version encore libre sur
+   PyPI, CI verte, et un test de livraison vert sur ce commit précis. Il
+   affiche la commande exacte à lancer quand tout est bon.
+
+   Deux verrous empêchent de sauter le test de livraison :
+
+   - **dans GitHub** : un verdict vert pose le statut `dsoxlab/livraison` sur
+     le commit (il faut donc que ce commit soit déjà poussé). Le premier job
+     de `release.yml` le lit, et sans lui rien n'est construit ni publié sur
+     PyPI. `git push --no-verify` ne le contourne pas ;
+   - **sur le poste** : un garde avant push refuse un tag `vX.Y.Z` dont le
+     commit n'a pas de verdict vert local, et donne la commande à lancer. Il
+     s'installe une fois par clone :
+
+     ```bash
+     python3 scripts/garde-tag.py --installer
+     ```
+
+     Il est posé en `.git/hooks/pre-push.legacy`, que pre-commit lance
+     avant ses propres hooks. Un hook déclaré dans `.pre-commit-config.yaml`
+     ne verrait jamais le tag : pre-commit ne lance rien quand le commit
+     poussé est déjà sur le remote, ce qui est le cas d'un tag posé sur
+     `main`.
+
+   Sans le garde local, l'erreur ne se voit qu'une fois le tag poussé : il
+   faut alors le supprimer des deux côtés.
 
 6. Taguez la version et poussez le tag :
 

@@ -1,0 +1,18 @@
+---
+- name: Défaire le lab vm-machine
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Rendre le paramètre noyau
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "60"
+        state: present
+        reload: true
+    - name: Retirer le témoin du setup et la réponse
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/dsoxlab-e2e/setup
+        - /srv/e2e
