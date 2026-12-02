@@ -68,6 +68,8 @@ ETAT = (
 CATALOGUE = "e2e-livraison"
 CIBLE = "e2e-cible.lab"
 OPTION = "e2e-option.lab"
+#: Un hôte commun qu'aucun lab ne cite : seul un `provision` complet le monte.
+TEMOIN = "e2e-temoin.lab"
 JETABLE = "e2e-jetable"
 JETON = "e2e-livraison"
 #: Les labs du catalogue de test, dans l'ordre du parcours.
@@ -410,7 +412,7 @@ def prealables(providers: list[str]) -> list[str]:
     if CIDR.rsplit(".", 1)[0] + "." in routes:
         manques.append(f"le réseau {CIDR} est déjà routé sur cette machine")
     for provider in providers:
-        restes = {nom_de_ressource(provider, h) for h in (CIBLE, OPTION, f"{JETABLE}.lab")}
+        restes = {nom_de_ressource(provider, h) for h in (CIBLE, TEMOIN, OPTION, f"{JETABLE}.lab")}
         deja = restes & domaines_presents(provider)
         if deja:
             manques.append(f"{provider} porte déjà {sorted(deja)} : un essai précédent n'a pas été nettoyé")
@@ -540,6 +542,9 @@ infra:
     - name: {CIBLE}
       distro: alma10
       ram_mb: 1536
+    - name: {TEMOIN}
+      distro: debian13
+      ram_mb: 1024
   optional_hosts:
     - name: {OPTION}
       distro: debian13
@@ -597,6 +602,7 @@ def phase_contrat(p: Poste) -> None:
     p.dx("use", "e2e/l1", cwd=c)
     p.dx("use", "e2e", cwd=c)
     p.dx("use", "--lang", "fr", cwd=c)
+    _refus_et_erreurs(p)
     p.dx("guide", "vm-machine", "--print", cwd=c, verifier=contient("https://"))
     p.dx("course", "vm-machine", "--no-pager", cwd=c)
     p.dx("course", "vm-machine", "--section", "repondre", "--no-pager", cwd=c,
@@ -609,6 +615,71 @@ def phase_contrat(p: Poste) -> None:
     p.dx("next", cwd=c)
     for commande in (("list-labs",), ("show", "vm-machine"), ("doctor",), ("progress",)):
         p.dx(*commande, cwd=c, langue="en", nom="dsoxlab " + " ".join(commande) + " (en)")
+
+
+def _refus_et_erreurs(p: Poste) -> None:
+    """Les saisies fausses : chacune sort en erreur et nomme le bon geste.
+
+    Un refus qui ne dit pas quoi faire, ou un contexte écrit malgré le refus,
+    laisse l'apprenant devant un catalogue qui a l'air vide.
+    """
+    c = p.clone
+    contexte = c / ".dsoxlab-context.json"
+    avant = contexte.read_text(encoding="utf-8") if contexte.is_file() else ""
+    # L'identifiant d'une section du meta.yml n'est pas une section de labs.
+    p.dx("use", "premiers-pas", cwd=c, codes=(1,), verifier=contient("e2e"),
+         nom="use d'une section inconnue refusé")
+    p.dx("use", "e2e/l9", cwd=c, codes=(1,), verifier=contient("l1"),
+         nom="use d'un niveau inconnu refusé")
+    p.dx("use", "incus", cwd=c, codes=(1,), verifier=contient("--provider incus"),
+         nom="use d'un provider à la place d'une section refusé")
+    p.dx("use", "--provider", "aws", cwd=c, codes=(1,), verifier=contient("kvm", "incus"),
+         nom="use --provider inconnu refusé")
+    apres = contexte.read_text(encoding="utf-8") if contexte.is_file() else ""
+    p.campagne.noter(Resultat(
+        nom="les refus de use n'écrivent pas le contexte", commande=str(contexte), code=0,
+        attendu=[0], ok=apres == avant, duree=0, journal="",
+        raison="" if apres == avant else f"contexte modifié : {apres!r}",
+    ))
+    # Un contexte devenu faux (le catalogue a renommé sa section) : `next`
+    # doit renvoyer vers `use --reset`, pas vers une réinstallation.
+    try:
+        document = json.loads(avant) if avant else {}
+    except ValueError:
+        document = {}
+    contexte.write_text(json.dumps({**document, "section": "ancienne"}), encoding="utf-8")
+    p.dx("next", cwd=c, codes=(1,), verifier=lambda s: None if "use --reset" in a_plat(s)
+         else "le message ne propose pas dsoxlab use --reset",
+         nom="next sur un contexte périmé renvoie vers use --reset")
+    p.dx("use", "--reset", cwd=c, nom="use --reset efface le contexte périmé")
+    p.dx("next", cwd=c, nom="next après use --reset")
+    p.dx("use", "e2e", cwd=c, nom="use e2e (après reset)")
+
+    p.dx("show", "inexistant", cwd=c, codes=(1,), nom="show d'un lab inexistant refusé")
+    p.dx("check", "inexistant", cwd=c, codes=(1,), nom="check d'un lab inexistant refusé")
+    p.dx("run", "inexistant", cwd=c, codes=(1,), nom="run d'un lab inexistant refusé")
+
+    # Un catalogue cassé doit faire échouer validate-structure, sinon la CI
+    # d'un catalogue ne protège rien.
+    casse = p.campagne.dossier / "catalogue-casse"
+    shutil.copytree(c, casse, ignore=shutil.ignore_patterns(".git", ".dsoxlab*"))
+    (casse / "labs" / "shell-variante" / "Makefile").write_text("all:\n", encoding="utf-8")
+    (casse / "labs" / "vm-machine" / "challenge" / "tests" / "test_functional.py").unlink()
+    p.dx("validate-structure", cwd=casse, codes=(1,),
+         verifier=contient("Makefile", "test_functional.py"),
+         nom="validate-structure refuse un catalogue cassé")
+
+    # Le verrou : une commande qui écrit sort en 7 quand une autre le tient.
+    import fcntl
+
+    verrou = p.home / ".local" / "state" / "dsoxlab" / CATALOGUE / "dsoxlab.lock"
+    verrou.parent.mkdir(parents=True, exist_ok=True)
+    with verrou.open("a+") as tenu:
+        fcntl.flock(tenu.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        p.dx("clean", "shell-variante", "--yes", cwd=c, codes=(7,),
+             nom="une commande qui écrit sort en 7 sous un verrou tenu")
+        p.dx("list-labs", cwd=c, nom="une commande qui lit passe sous un verrou tenu")
+        fcntl.flock(tenu.fileno(), fcntl.LOCK_UN)
 
 
 def phase_shell(p: Poste) -> None:
@@ -654,8 +725,15 @@ def phase_vm(p: Poste, provider: str, premier: bool = True) -> None:
     p.dx("doctor", "--strict", cwd=c, nom=f"doctor --strict après --fix ({provider})")
     p.dx("instructor", "bootstrap", cwd=c, nom=f"instructor bootstrap, clé déjà posée ({provider})")
     p.dx("doctor", "--json", cwd=c, verifier=json_ou(lambda d: None))
+    _demarrage_a_froid(p, provider)
     if not p.dx("provision", cwd=c, delai=DELAI_INFRA, nom=f"provision ({provider})").ok:
         return
+    # Le provision complet monte enfin le témoin, et lui pose le socle.
+    machines(p, provider, f"provision a monté le témoin ({provider})",
+             presentes=(CIBLE, TEMOIN), absentes=(OPTION,))
+    for hote in (CIBLE, TEMOIN):
+        p.sur(hote, "test -e /etc/dsoxlab-e2e/socle",
+              f"le socle est posé sur {hote} après provision ({provider})")
     p.dx("infra", "status", cwd=c)
     p.dx("infra", "status", "--json", cwd=c, verifier=json_ou(lambda d: None))
     p.dx("status", cwd=c)
@@ -696,13 +774,65 @@ def phase_vm(p: Poste, provider: str, premier: bool = True) -> None:
     print(f"\n== Destruction ({provider})", flush=True)
     p.dx("destroy", "--host", CIBLE, "--yes", cwd=c, delai=DELAI_INFRA)
     p.dx("destroy", "--yes", cwd=c, delai=DELAI_INFRA, nom=f"destroy ({provider})")
-    restes = {nom_de_ressource(provider, h) for h in (CIBLE, OPTION, f"{JETABLE}.lab")}
+    restes = {nom_de_ressource(provider, h) for h in (CIBLE, TEMOIN, OPTION, f"{JETABLE}.lab")}
     deja = restes & domaines_presents(provider)
     p.campagne.noter(Resultat(
         nom=f"plus aucune machine du test sur {provider}", commande="liste des machines",
         code=0, attendu=[0], ok=not deja, duree=0, journal="",
         raison=f"restent : {sorted(deja)}" if deja else "",
     ))
+
+
+def machines(
+    p: Poste, provider: str, nom: str, *,
+    presentes: tuple[str, ...] = (), absentes: tuple[str, ...] = (),
+) -> bool:
+    """Note une étape qui compare les machines réelles à celles attendues."""
+    sur_place = domaines_presents(provider)
+    manquent = [h for h in presentes if nom_de_ressource(provider, h) not in sur_place]
+    en_trop = [h for h in absentes if nom_de_ressource(provider, h) in sur_place]
+    raison = "; ".join(
+        x for x in (f"absentes : {manquent}" if manquent else "",
+                    f"présentes à tort : {en_trop}" if en_trop else "") if x
+    )
+    p.campagne.noter(Resultat(
+        nom=nom, commande="liste des machines", code=0, attendu=[0], ok=not raison,
+        duree=0, journal="", raison=raison,
+    ))
+    return not raison
+
+
+def _demarrage_a_froid(p: Poste, provider: str) -> None:
+    """`start` d'un lab à hôte optionnel sur une infrastructure vierge.
+
+    Le parcours d'un apprenant qui suit l'énoncé sans jamais taper
+    `provision` : `start` ne monte que les hôtes du lab. Deux défauts vivaient
+    là sans qu'aucun test les voie : le socle visait aussi les hôtes communs
+    jamais montés, et `destroy --optional-hosts` créait ces mêmes hôtes au
+    lieu de ne rien toucher (vus par un catalogue le 2026-12-02).
+    """
+    print(f"\n== start sur une infrastructure vierge ({provider})", flush=True)
+    c = p.clone
+    if not p.dx("start", "vm-option", cwd=c, delai=DELAI_INFRA,
+                nom=f"start vm-option sur une infra vierge ({provider})").ok:
+        return
+    machines(p, provider, f"start n'a monté que les hôtes du lab ({provider})",
+             presentes=(CIBLE, OPTION), absentes=(TEMOIN,))
+    for hote in (CIBLE, OPTION):
+        p.sur(hote, "test -e /etc/dsoxlab-e2e/socle",
+              f"le socle est posé sur {hote} par start ({provider})")
+    p.sur(OPTION, "test -e /etc/dsoxlab-e2e/option",
+          f"le setup a joué sur l'hôte optionnel ({provider})")
+    p.dx("check", "vm-option", cwd=c, codes=(1,), nom=f"check vm-option à froid, non résolu ({provider})")
+    p.sur(OPTION, "sudo sh -c 'mkdir -p /srv/e2e && echo option > /srv/e2e/option'",
+          f"l'apprenant écrit sur l'hôte optionnel, à froid ({provider})")
+    p.dx("check", "vm-option", cwd=c, nom=f"check vm-option à froid, résolu ({provider})")
+    p.dx("clean", "vm-option", "--yes", cwd=c, delai=DELAI_INFRA,
+         nom=f"clean vm-option à froid ({provider})")
+    p.dx("destroy", "--optional-hosts", "--yes", cwd=c, delai=DELAI_INFRA,
+         nom=f"destroy --optional-hosts à froid ({provider})")
+    machines(p, provider, f"destroy --optional-hosts n'a créé aucun hôte commun ({provider})",
+             presentes=(CIBLE,), absentes=(OPTION, TEMOIN))
 
 
 def _lab_machine(p: Poste, provider: str) -> None:
@@ -747,17 +877,15 @@ def _lab_machine(p: Poste, provider: str) -> None:
 
 
 def _lab_option(p: Poste, provider: str) -> None:
-    print(f"\n== Lab vm-option : hôte optionnel ({provider})", flush=True)
+    print(f"\n== Lab vm-option : hôte optionnel sur une infra montée ({provider})", flush=True)
     c = p.clone
-    if not p.dx("start", "vm-option", cwd=c, delai=DELAI_INFRA).ok:
+    # `run`, ici, et pas `start` : le démarrage à froid a déjà joué `start`.
+    if not p.dx("run", "vm-option", cwd=c, delai=DELAI_INFRA).ok:
         return
-    p.campagne.noter(Resultat(
-        nom=f"start a monté l'hôte optionnel ({provider})", commande="liste des machines",
-        code=0, attendu=[0], duree=0, journal="",
-        ok=nom_de_ressource(provider, OPTION) in domaines_presents(provider),
-        raison="" if nom_de_ressource(provider, OPTION) in domaines_presents(provider)
-        else f"{OPTION} absent",
-    ))
+    machines(p, provider, f"run a monté l'hôte optionnel ({provider})",
+             presentes=(CIBLE, TEMOIN, OPTION))
+    p.sur(OPTION, "test -e /etc/dsoxlab-e2e/socle",
+          f"le socle est posé sur l'hôte optionnel monté par run ({provider})")
     p.sur(OPTION, "hostname -f", f"le FQDN de {OPTION} n'est pas doublé ({provider})",
           verifier=lambda s: None if s.strip() == OPTION else f"hostname -f : {s.strip()}")
     p.dx("check", "vm-option", cwd=c, codes=(1,))
@@ -766,13 +894,8 @@ def _lab_option(p: Poste, provider: str) -> None:
     p.dx("check", "vm-option", cwd=c)
     p.dx("clean", "vm-option", "--yes", cwd=c, delai=DELAI_INFRA)
     p.dx("destroy", "--optional-hosts", "--yes", cwd=c, delai=DELAI_INFRA)
-    presents = domaines_presents(provider)
-    ok = nom_de_ressource(provider, OPTION) not in presents and nom_de_ressource(provider, CIBLE) in presents
-    p.campagne.noter(Resultat(
-        nom=f"destroy --optional-hosts n'a retiré que l'hôte optionnel ({provider})",
-        commande="liste des machines", code=0, attendu=[0], ok=ok, duree=0, journal="",
-        raison="" if ok else f"machines présentes : {sorted(presents)}",
-    ))
+    machines(p, provider, f"destroy --optional-hosts n'a retiré que l'hôte optionnel ({provider})",
+             presentes=(CIBLE, TEMOIN), absentes=(OPTION,))
 
 
 def phase_menage(p: Poste) -> None:
