@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`start` no longer fails on the catalogue baseline for a host the lab does
+  not use.** `start` only provisions the hosts of the lab, but the baseline
+  (`infra.bootstrap`) ran on the inventory of the whole repository. A host's
+  address follows from its position in `meta.yml`, so a declared host that was
+  never created was in that inventory: the baseline came out `UNREACHABLE`
+  and `start docker-premier-conteneur` stopped at step 3/4 on
+  `docker-client.lab`. The baseline now runs only on the hosts this
+  provisioning made ready, the same ones it records as served.
+
 ## [0.11.5] - 2026-12-02
 
 ### Fixed

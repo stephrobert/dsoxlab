@@ -305,3 +305,47 @@ def test_le_code_de_sortie_du_socle_est_stable() -> None:
     from dsoxlab.exit_codes import ExitCode
 
     assert ExitCode.BOOTSTRAP_ECHOUE == 11
+
+
+# ── le socle ne vise que les hôtes montés ────────────────────────────────────
+
+
+def test_le_socle_ne_vise_que_les_hotes_rendus_prets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un hôte déclaré mais jamais créé a une adresse et pas de machine.
+
+    `start docker-premier-conteneur` ne monte que `docker.lab`, mais le socle
+    se jouait sur l'inventaire du dépôt entier, donc aussi sur
+    `docker-client.lab`, qui n'existait pas : UNREACHABLE, et `start`
+    échouait à l'étape 3/4. Le socle ne vise plus que les hôtes passés.
+    """
+    from dsoxlab.cli import infrastructure
+    from dsoxlab.infra import ansible, inventory
+    from dsoxlab.infra.ansible import PlaybookResult
+
+    meta = tmp_path / "meta.yml"
+    meta.write_text(
+        _META.format(bootstrap="  bootstrap: bootstrap.yaml\n")
+        + "    - name: n2.lab\n      distro: debian13\n",
+        encoding="utf-8",
+    )
+    repo = RepoMetadata.from_yaml(meta)
+    _playbook(tmp_path)
+    monkeypatch.setattr(
+        inventory, "read_terraform_outputs",
+        lambda m: {"hosts": {"n1.lab": "10.10.90.11", "n2.lab": "10.10.90.12"}},
+    )
+    vus: list[dict[str, object]] = []
+
+    def _jouer(playbook: Path, inv: dict[str, object], **_k: object) -> PlaybookResult:
+        vus.append(inv)
+        return PlaybookResult(rc=0, status="successful")
+
+    monkeypatch.setattr(ansible, "run_playbook", _jouer)
+
+    infrastructure._poser_le_socle(repo, ["n1.lab"], force=False)
+
+    assert len(vus) == 1, "le chemin réel n'a pas été parcouru"
+    labenv = vus[0]["all"]["children"]["labenv"]["hosts"]  # type: ignore[index]
+    assert set(labenv) == {"n1.lab"}

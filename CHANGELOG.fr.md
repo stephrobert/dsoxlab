@@ -7,6 +7,19 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+
+- **`start` n'échoue plus sur le socle du catalogue pour un hôte que le lab
+  n'utilise pas.** `start` ne provisionne que les hôtes du lab, mais le socle
+  (`infra.bootstrap`) se jouait sur l'inventaire du dépôt entier. L'adresse
+  d'un hôte se déduit de sa position dans le `meta.yml` : un hôte déclaré et
+  jamais créé figurait donc dans cet inventaire, le socle sortait en
+  `UNREACHABLE`, et `start docker-premier-conteneur` s'arrêtait à l'étape 3/4
+  sur `docker-client.lab`. Le socle ne se joue plus que sur les hôtes que ce
+  provisionnement a rendus prêts, ceux-là mêmes qu'il retient comme servis.
+
 ## [0.11.5] - 2026-12-02
 
 ### Corrigé
