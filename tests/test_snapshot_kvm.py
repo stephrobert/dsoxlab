@@ -891,14 +891,23 @@ class PlaybooksJoues:
 def runtime_vm(monkeypatch: pytest.MonkeyPatch, meta: RepoMetadata) -> Any:
     """Un VmRuntime dont le meta.yml et l'inventaire sont neutralisés."""
     from dsoxlab.infra import ansible as ansible_infra
+    from dsoxlab.infra import inventory as inventory_infra
     from dsoxlab.runtimes.vm import VmRuntime
 
     joues = PlaybooksJoues()
     monkeypatch.setattr(ansible_infra, "run_playbook", joues)
+    # Chaque attente note les playbooks déjà joués à cet instant : l'ordre
+    # entre l'attente et le setup est ce qui compte.
+    attentes: list[tuple[list[str], list[str]]] = []
+    monkeypatch.setattr(
+        inventory_infra, "wait_for_hosts_ready",
+        lambda repo_meta, hosts, **_: attentes.append((list(hosts), list(joues.joues))) or [],
+    )
     runtime = VmRuntime()
     monkeypatch.setattr(runtime, "_repo_meta", lambda lab: meta)
     monkeypatch.setattr(runtime, "_inventory", lambda repo_meta, target: {})
     runtime.playbooks = joues  # type: ignore[attr-defined]
+    runtime.attentes = attentes  # type: ignore[attr-defined]
     return runtime
 
 
@@ -982,6 +991,43 @@ def test_reset_revient_au_point_de_reprise_au_lieu_du_cleanup(
     assert runtime_vm.playbooks.joues == ["setup.yaml", "setup.yaml"]
 
 
+def test_reset_attend_ssh_entre_le_retour_arriere_et_le_setup(
+    hyperviseur: Hyperviseur, tmp_path: Path, runtime_vm: Any
+) -> None:
+    """Le retour arrière redémarre la machine : rejouer le setup aussitôt
+    échouait en UNREACHABLE (test de livraison sur main, 2026-12-02)."""
+    lab = _lab_vm(tmp_path, filet=True)
+    runtime_vm.start(lab)
+
+    runtime_vm.reset(lab)
+
+    # Une seule attente, sur la cible, après le premier setup et avant le second.
+    assert runtime_vm.attentes == [(["web1.lab"], ["setup.yaml"])]
+    assert runtime_vm.playbooks.joues == ["setup.yaml", "setup.yaml"]
+
+
+def test_reset_sur_une_machine_muette_echoue_sans_rejouer_le_setup(
+    hyperviseur: Hyperviseur, tmp_path: Path, runtime_vm: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Une machine qui ne revient pas se dit, avec le geste suivant."""
+    from dsoxlab.infra import inventory as inventory_infra
+
+    lab = _lab_vm(tmp_path, filet=True)
+    runtime_vm.start(lab)
+
+    def muette(repo_meta: Any, hosts: list[str], **_: Any) -> list[str]:
+        raise inventory_infra.HostReadyTimeout("web1.lab : délai dépassé")
+
+    monkeypatch.setattr(inventory_infra, "wait_for_hosts_ready", muette)
+    with pytest.raises(RuntimeError) as leve:
+        runtime_vm.reset(lab)
+
+    assert "web1.lab" in str(leve.value)
+    assert "dsoxlab reset demo-vm" in str(leve.value)
+    assert runtime_vm.playbooks.joues == ["setup.yaml"]
+
+
 def test_reset_sans_filet_declare_rejoue_le_cleanup_comme_avant(
     hyperviseur: Hyperviseur, tmp_path: Path, runtime_vm: Any
 ) -> None:
@@ -992,3 +1038,5 @@ def test_reset_sans_filet_declare_rejoue_le_cleanup_comme_avant(
 
     assert runtime_vm.playbooks.joues == ["cleanup.yaml", "setup.yaml"]
     assert hyperviseur.commandes == []
+    # Sans retour arrière, la machine n'a pas redémarré : rien à attendre.
+    assert runtime_vm.attentes == []

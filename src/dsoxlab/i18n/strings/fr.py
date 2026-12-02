@@ -2214,6 +2214,10 @@ hors ligne, elle se tait.
     "err_vm_setup_missing":
         "Le lab {lab_id} doit fournir setup.yaml à la racine (contrat dsoxlab "
         "pour runtime: vm). Fichier attendu : {path}",
+    "err_vm_reset_hote_muet":
+        "{host} ne répond pas en SSH après le retour au point de reprise de {lab_id} : {error}\n"
+        "La machine a redémarré, mais setup.yaml n'a pas été rejoué. "
+        "Vérifiez-la avec dsoxlab infra status, puis relancez dsoxlab reset {lab_id}.",
     "err_vm_setup_failed":
         "setup.yaml a échoué pour {lab_id} sur la target « {target} » (rc={rc}, status={status}).{detail}",
     "ansible_sans_message": "(aucun message)",

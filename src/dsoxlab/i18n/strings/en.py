@@ -2163,6 +2163,10 @@ silent.
     "err_vm_setup_missing":
         "Lab {lab_id} must ship setup.yaml at its root (dsoxlab contract for "
         "runtime: vm). Expected file: {path}",
+    "err_vm_reset_hote_muet":
+        "{host} did not answer over SSH after returning to the restore point of {lab_id}: {error}\n"
+        "The machine was restarted but setup.yaml was not replayed. "
+        "Check it with dsoxlab infra status, then run dsoxlab reset {lab_id} again.",
     "err_vm_setup_failed":
         "setup.yaml failed for {lab_id} on target '{target}' (rc={rc}, status={status}).{detail}",
     "ansible_sans_message": "(no message)",

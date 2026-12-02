@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machines and 10 GB of RAM on the Kubernetes catalogue). It now keeps only the
   common hosts present in the Terraform state. An unreadable state keeps the
   previous behaviour, because nothing tells what exists.
+- **`reset` waits for the machine before replaying the setup on a lab with
+  `snapshot_required`.** Returning to the restore point stops the machine and
+  starts it again, and `virsh start` returns before sshd listens. `setup.yaml`
+  ran right away and failed in `UNREACHABLE` ("Connection refused"), depending
+  on timing: the delivery test passed on a branch and failed on `main`.
+  `reset` now waits for SSH as `provision` does, and says which host stayed
+  silent if it never answers.
 
 ### Tests
 
