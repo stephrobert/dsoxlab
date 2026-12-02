@@ -312,9 +312,20 @@ def _commande_couverte(args: tuple[str, ...]) -> str:
 # ── Vérifications ─────────────────────────────────────────────────────────────
 
 
+def a_plat(texte: str) -> str:
+    """Le texte sans ses retours à la ligne ni ses espaces répétés.
+
+    Rich coupe les lignes à la largeur du terminal : « dsoxlab infra status »
+    peut arriver en deux morceaux, et une recherche brute conclut alors à
+    l'absence d'une phrase bien affichée (vu sur main le 2026-12-02).
+    """
+    return " ".join(texte.split())
+
+
 def contient(*fragments: str) -> Callable[[str], str | None]:
     def verifier(sortie: str) -> str | None:
-        manquants = [f for f in fragments if f not in sortie]
+        plat = a_plat(sortie)
+        manquants = [f for f in fragments if a_plat(f) not in plat]
         return f"la sortie ne contient pas : {manquants}" if manquants else None
 
     return verifier
@@ -670,7 +681,7 @@ def phase_vm(p: Poste, provider: str, premier: bool = True) -> None:
     # réponse tant qu'elle ne répond pas, et le conseil doit alors nommer
     # `infra status`, pas `status` (défaut trouvé le 2026-12-02).
     p.dx("infra", "status", cwd=c, codes=(0, 1),
-         verifier=lambda s: None if "Seulement" not in s or "dsoxlab infra status" in s
+         verifier=lambda s: None if "Seulement" not in s or "dsoxlab infra status" in a_plat(s)
          else "l'hôte ne répond pas et le conseil ne nomme pas dsoxlab infra status",
          nom=f"infra status juste après la reprise ({provider})")
     p.attendre_ssh(CIBLE, f"{CIBLE} répond après la reprise ({provider})")
