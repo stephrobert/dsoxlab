@@ -7,6 +7,35 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.11.6] - 2026-12-02
+
+### Corrigé
+
+- **`start` n'échoue plus sur le socle du catalogue pour un hôte que le lab
+  n'utilise pas.** `start` ne provisionne que les hôtes du lab, mais le socle
+  (`infra.bootstrap`) se jouait sur l'inventaire du dépôt entier. L'adresse
+  d'un hôte se déduit de sa position dans le `meta.yml` : un hôte déclaré et
+  jamais créé figurait donc dans cet inventaire, le socle sortait en
+  `UNREACHABLE`, et `start docker-premier-conteneur` s'arrêtait à l'étape 3/4
+  sur `docker-client.lab`. Le socle ne se joue plus que sur les hôtes que ce
+  provisionnement a rendus prêts, ceux-là mêmes qu'il retient comme servis.
+- **`destroy --optional-hosts` ne crée plus les hôtes communs jamais
+  provisionnés** (#407). Il retire les hôtes optionnels par un `apply` sans
+  cible, et cet `apply` listait toujours tous les hôtes communs : après un
+  `start` qui n'avait monté que les hôtes d'un lab, il créait les autres (trois
+  machines et 10 Go de RAM sur le catalogue Kubernetes). Il ne garde plus que
+  les hôtes communs présents dans le state Terraform. Un state illisible garde
+  l'ancien comportement, faute de savoir ce qui existe.
+
+### Tests
+
+- **Le test de livraison joue des situations, plus seulement des commandes.**
+  Un second hôte commun qu'aucun lab n'utilise, `start` sur une infrastructure
+  jamais provisionnée, `destroy --optional-hosts` juste après, `run` qui monte
+  un hôte optionnel sur une infrastructure déjà debout, les refus de `use` sans
+  contexte modifié, un contexte périmé, des labs inconnus, un catalogue cassé
+  pour `validate-structure`, et le verrou tenu par une autre commande (code 7).
+
 ## [0.11.5] - 2026-12-02
 
 ### Corrigé

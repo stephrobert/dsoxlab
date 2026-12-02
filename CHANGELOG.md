@@ -7,6 +7,35 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.6] - 2026-12-02
+
+### Fixed
+
+- **`start` no longer fails on the catalogue baseline for a host the lab does
+  not use.** `start` only provisions the hosts of the lab, but the baseline
+  (`infra.bootstrap`) ran on the inventory of the whole repository. A host's
+  address follows from its position in `meta.yml`, so a declared host that was
+  never created was in that inventory: the baseline came out `UNREACHABLE`
+  and `start docker-premier-conteneur` stopped at step 3/4 on
+  `docker-client.lab`. The baseline now runs only on the hosts this
+  provisioning made ready, the same ones it records as served.
+- **`destroy --optional-hosts` no longer creates the common hosts that were
+  never provisioned** (#407). It removes the optional hosts with an untargeted
+  `apply`, and that `apply` still listed every common host: after a `start`
+  that only brought up the hosts of one lab, it created the others (three
+  machines and 10 GB of RAM on the Kubernetes catalogue). It now keeps only the
+  common hosts present in the Terraform state. An unreadable state keeps the
+  previous behaviour, because nothing tells what exists.
+
+### Tests
+
+- **The delivery test plays situations, not only commands.** A second common
+  host that no lab uses, `start` on an infrastructure that was never
+  provisioned, `destroy --optional-hosts` right after it, `run` mounting an
+  optional host on an infrastructure already up, the refusals of `use` with
+  the context left untouched, a stale context, unknown labs, a broken catalogue
+  for `validate-structure`, and the lock held by another command (exit 7).
+
 ## [0.11.5] - 2026-12-02
 
 ### Fixed

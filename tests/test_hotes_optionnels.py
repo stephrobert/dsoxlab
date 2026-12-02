@@ -138,6 +138,58 @@ def test_un_hote_commun_ne_se_retire_jamais(depot: Path) -> None:
     assert ("cp.lab") in [h.name for _, h in actifs]
 
 
+def test_retirer_les_optionnels_ne_cree_pas_les_communs_absents(
+    depot: Path, tmp_path: Path
+) -> None:
+    """Après un `start` ciblé, seul cp.lab (commun) et lb.lab (optionnel) existent.
+
+    Le retrait des optionnels joue un `apply` sans cible : si w1.lab, commun
+    mais jamais monté, restait dans var.hosts, cet apply le CRÉERAIT. Vu sur
+    le catalogue kubernetes (trois machines, 10 Go de RAM) le 2026-12-02.
+    """
+    _poser_le_state(tmp_path, ["cp.lab", "lb.lab"])
+    actifs = terraform.hotes_actifs(
+        _meta(depot), retires=["lb.lab"], existants_seulement=True
+    )
+    assert _noms(actifs) == [(0, "cp.lab")]
+
+
+def test_le_retrait_ecrit_un_tfvars_sans_le_commun_absent(
+    depot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le chemin réel : `retirer_hotes_optionnels` transmet bien le filtre."""
+    _poser_le_state(tmp_path, ["cp.lab", "lb.lab"])
+    meta = _meta(depot)
+    monkeypatch.setattr(terraform, "is_available", lambda: True)
+    monkeypatch.setattr(terraform, "run_command", lambda *a, **k: None)
+    monkeypatch.setattr(terraform, "_read_outputs", lambda *a, **k: None)
+    terraform.workdir(meta).mkdir(parents=True, exist_ok=True)
+
+    terraform.retirer_hotes_optionnels(meta, ["lb.lab"])
+
+    tfvars = json.loads(
+        (terraform.workdir(meta) / ".dsoxlab.auto.tfvars.json").read_text(encoding="utf-8")
+    )
+    assert [h["name"] for h in tfvars["hosts"]] == ["cp.lab"]
+
+
+def test_sans_existants_seulement_un_provision_monte_tous_les_communs(
+    depot: Path, tmp_path: Path
+) -> None:
+    """Le contre-témoin : un `provision` ordinaire doit, lui, créer w1.lab."""
+    _poser_le_state(tmp_path, ["cp.lab"])
+    assert [h.name for _, h in terraform.hotes_actifs(_meta(depot))][:2] == ["cp.lab", "w1.lab"]
+
+
+def test_existants_seulement_sur_un_state_illisible_garde_les_communs(
+    depot: Path, tmp_path: Path
+) -> None:
+    """On ne sait pas ce qui existe : on ne retire rien de la configuration."""
+    _poser_le_state(tmp_path, [], contenu="{ tronqué")
+    noms = [h.name for _, h in terraform.hotes_actifs(_meta(depot), existants_seulement=True)]
+    assert {"cp.lab", "w1.lab"} <= set(noms)
+
+
 def test_un_state_illisible_retient_tous_les_optionnels(depot: Path, tmp_path: Path) -> None:
     """Au pire on crée une machine de trop ; les écarter en détruirait."""
     _poser_le_state(tmp_path, [], contenu="{ tronqué")

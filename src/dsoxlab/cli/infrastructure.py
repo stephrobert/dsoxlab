@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
@@ -507,6 +507,30 @@ def _cibles_terraform(
     return targets
 
 
+def _restreindre_aux_hotes(
+    inventaire: dict[str, Any], hosts: list[str]
+) -> dict[str, Any]:
+    """L'inventaire réduit aux hôtes que ce provisionnement vient de rendre prêts.
+
+    Une adresse se déduit de la position de l'hôte dans le ``meta.yml`` : un
+    hôte déclaré mais jamais créé a donc une IP dans l'inventaire. Joué sur
+    l'inventaire entier, le socle le visait, sortait en UNREACHABLE, et ``start``
+    échouait à l'étape 3/4 sur un lab qui n'en avait pas besoin (constaté sur
+    ``docker-premier-conteneur`` : le lab ne monte que ``docker.lab``, et le
+    socle visait aussi ``docker-client.lab``).
+    """
+    gardes = set(hosts)
+    enfants: dict[str, Any] = {}
+    for groupe, contenu in inventaire.get("all", {}).get("children", {}).items():
+        membres = {
+            nom: variables
+            for nom, variables in (contenu.get("hosts") or {}).items()
+            if nom in gardes
+        }
+        enfants[groupe] = {**contenu, "hosts": membres}
+    return {"all": {"children": enfants}}
+
+
 def _poser_le_socle(
     repo_meta: RepoMetadata, hosts: list[str], *, force: bool
 ) -> None:
@@ -543,12 +567,16 @@ def _poser_le_socle(
     info(_("bootstrap_starting", playbook=playbook.name, count=len(hosts)))
 
     try:
-        # L'inventaire du socle est celui du dépôt entier, sans réduction : un
-        # socle vise le CATALOGUE, pas un lab, donc il n'y a pas de groupe
-        # `lab_target` à respecter ici. Les playbooks de socle ciblent `all` ou
-        # `labenv`, les deux groupes que l'inventaire porte déjà.
-        inventaire = build_inventory(
-            repo_meta, terraform_outputs=read_terraform_outputs(repo_meta)
+        # Un socle vise le CATALOGUE, pas un lab : il n'y a pas de groupe
+        # `lab_target` à respecter ici, et les playbooks de socle ciblent `all`
+        # ou `labenv`. Mais il ne se joue que sur les hôtes que ce
+        # provisionnement a rendus prêts, ceux-là mêmes qu'`enregistrer` retient
+        # plus bas : un hôte déclaré et jamais créé a une adresse sans machine.
+        inventaire = _restreindre_aux_hotes(
+            build_inventory(
+                repo_meta, terraform_outputs=read_terraform_outputs(repo_meta)
+            ),
+            hosts,
         )
         with interruptible(Stage.BOOTSTRAP):
             resultat = run_playbook(playbook, inventaire, quiet=False)

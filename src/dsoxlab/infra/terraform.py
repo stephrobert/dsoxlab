@@ -253,6 +253,7 @@ def hotes_actifs(
     *,
     demandes: Iterable[str] | None = None,
     retires: Iterable[str] = (),
+    existants_seulement: bool = False,
 ) -> list[tuple[int, HostDefinition]]:
     """Les hôtes que Terraform doit connaître, chacun avec son index stable.
 
@@ -270,15 +271,26 @@ def hotes_actifs(
     Un state illisible fait retenir tous les hôtes optionnels : au pire on en
     crée un de trop, alors que les écarter en détruirait.
 
+    ``existants_seulement`` écarte aussi les hôtes COMMUNS absents du state. Il
+    sert au retrait des hôtes optionnels, qui joue un ``apply`` sans cible :
+    après un ``start`` qui n'a monté que les hôtes d'un lab, cet ``apply``
+    créait les hôtes communs jamais provisionnés (vu sur le catalogue
+    kubernetes, trois machines et 10 Go de RAM). Un state illisible garde
+    l'ancien comportement : on ne sait pas ce qui existe.
+
     L'index est la position dans la liste COMPLÈTE du ``meta.yml``, jamais dans
     la liste rendue, pour qu'aucune adresse ne bouge d'un provisionnement au
     suivant. Voir docs/decisions/0012-optional-hosts-stable-index.md
     """
     voulus = set(demandes or ())
     sortis = set(retires)
-    presents = hotes_au_state(repo_meta) if repo_meta.infra.optional_hosts else set()
+    besoin_du_state = repo_meta.infra.optional_hosts or existants_seulement
+    presents = hotes_au_state(repo_meta) if besoin_du_state else set()
     actifs: list[tuple[int, HostDefinition]] = []
     for index, h in enumerate(repo_meta.infra.hosts):
+        if (existants_seulement and not h.optional and presents is not None
+                and h.name not in presents):
+            continue
         if h.optional:
             if h.name in sortis:
                 continue
@@ -332,28 +344,8 @@ def _variables_du_provider(repo_meta: RepoMetadata) -> dict[str, Any]:
     return variables
 
 
-def write_tfvars(
-    repo_meta: RepoMetadata, *,
-    demandes: Iterable[str] | None = None, retires: Iterable[str] = (),
-) -> Path:
-    """Génère ``<work-dir>/.dsoxlab.auto.tfvars.json``.
-
-    Variables exposées à Terraform :
-
-    - ``network_name``   : nom du réseau (libvirt, VPC, Net Outscale...)
-    - ``network_cidr``   : CIDR
-    - ``hosts``          : les VMs que dit :func:`hotes_actifs`, avec leur index.
-    - ``provider_config``: dict d'overrides du provider, enrichi
-      automatiquement avec :
-      - ``ssh_pubkey`` (lue depuis ``<repo>/ssh/id_ed25519.pub``)
-      - ``region`` (lue depuis le profil cloud du provider —
-        ``~/.osc/config.json`` pour outscale, ``~/.aws/config`` pour
-        aws, etc.) si non déjà déclarée dans meta.yml
-    """
-    work = workdir(repo_meta)
-    tfvars_path = work / ".dsoxlab.auto.tfvars.json"
-    actifs = hotes_actifs(repo_meta, demandes=demandes, retires=retires)
-
+def _provider_config_enrichi(repo_meta: RepoMetadata) -> dict[str, Any]:
+    """Le ``provider_config`` du meta.yml, complété de la clé SSH et de la région."""
     # Charge la clé SSH publique du repo training pour la propager aux
     # templates cloud-init via provider_config.ssh_pubkey.
     pub_key = repo_meta.path / "ssh" / "id_ed25519.pub"
@@ -378,6 +370,36 @@ def write_tfvars(
     )
     if region_from_profile:
         provider_cfg.setdefault("region", region_from_profile)
+    return provider_cfg
+
+
+def write_tfvars(
+    repo_meta: RepoMetadata, *,
+    demandes: Iterable[str] | None = None, retires: Iterable[str] = (),
+    existants_seulement: bool = False,
+) -> Path:
+    """Génère ``<work-dir>/.dsoxlab.auto.tfvars.json``.
+
+    Variables exposées à Terraform :
+
+    - ``network_name``   : nom du réseau (libvirt, VPC, Net Outscale...)
+    - ``network_cidr``   : CIDR
+    - ``hosts``          : les VMs que dit :func:`hotes_actifs`, avec leur index.
+    - ``provider_config``: dict d'overrides du provider, enrichi
+      automatiquement avec :
+      - ``ssh_pubkey`` (lue depuis ``<repo>/ssh/id_ed25519.pub``)
+      - ``region`` (lue depuis le profil cloud du provider —
+        ``~/.osc/config.json`` pour outscale, ``~/.aws/config`` pour
+        aws, etc.) si non déjà déclarée dans meta.yml
+    """
+    work = workdir(repo_meta)
+    tfvars_path = work / ".dsoxlab.auto.tfvars.json"
+    actifs = hotes_actifs(
+        repo_meta, demandes=demandes, retires=retires,
+        existants_seulement=existants_seulement,
+    )
+
+    provider_cfg = _provider_config_enrichi(repo_meta)
 
     # Le CIDR du Net peut etre surcharge par provider — utile quand un
     # provider exige une plage plus large (Outscale: /22 pour 2 subnets
@@ -1059,7 +1081,9 @@ def retirer_hotes_optionnels(
         raise TerraformNotInstalled(_("err_terraform_missing"))
 
     tf_dir = workdir(repo_meta)
-    write_tfvars(repo_meta, retires=noms)
+    # Sans `existants_seulement`, cet apply sans cible créerait les hôtes
+    # communs qu'aucun provisionnement n'a encore montés.
+    write_tfvars(repo_meta, retires=noms, existants_seulement=True)
     cmd = ["terraform", f"-chdir={tf_dir}", "apply", "-input=false", "-auto-approve"]
     if on_event is not None:
         cmd.append("-json")
