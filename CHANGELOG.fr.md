@@ -26,6 +26,13 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   machines et 10 Go de RAM sur le catalogue Kubernetes). Il ne garde plus que
   les hôtes communs présents dans le state Terraform. Un state illisible garde
   l'ancien comportement, faute de savoir ce qui existe.
+- **`reset` attend la machine avant de rejouer le setup d'un lab
+  `snapshot_required`.** Le retour au point de reprise arrête la machine puis
+  la redémarre, et `virsh start` rend la main avant que sshd écoute.
+  `setup.yaml` partait aussitôt et échouait en `UNREACHABLE` (« Connection
+  refused »), selon le minutage : le test de livraison passait sur une branche
+  et échouait sur `main`. `reset` attend désormais SSH comme `provision`, et
+  nomme l'hôte resté muet s'il ne répond jamais.
 
 ### Tests
 

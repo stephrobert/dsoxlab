@@ -214,10 +214,33 @@ class VmRuntime(BaseRuntime):
             target = self._resolve_target(lab, target_name)
             repo_meta = self._repo_meta(lab)
             snapshot_infra.revert(repo_meta, [target.host], self._snap_name(lab))
+            self._attendre_le_redemarrage(repo_meta, lab, target)
             self.start(lab, target_name, on_event=on_event)
             return
         self.clean(lab, target_name, on_event=on_event)
         self.start(lab, target_name, on_event=on_event)
+
+    def _attendre_le_redemarrage(
+        self, repo_meta: RepoMetadata, lab: LabDefinition, target: Target,
+    ) -> None:
+        """Attend que la machine réponde en SSH après le retour au point de reprise.
+
+        Le retour arrière arrête la machine puis la redémarre, et ``virsh
+        start`` rend la main dès que le domaine est lancé, bien avant sshd.
+        Rejouer le ``setup.yaml`` aussitôt le faisait échouer en
+        ``UNREACHABLE`` (« Connection refused ») : une course que le test de
+        livraison a gagnée sur une branche et perdue sur ``main`` le
+        2026-12-02. On attend donc comme après un ``provision``.
+        """
+        from ..infra import inventory as inventory_infra
+
+        try:
+            inventory_infra.wait_for_hosts_ready(repo_meta, [target.host])
+        except inventory_infra.HostReadyTimeout as exc:
+            raise RuntimeError(_(
+                "err_vm_reset_hote_muet",
+                lab_id=lab.id, host=target.host, error=str(exc),
+            )) from exc
 
     def clean(
         self,
