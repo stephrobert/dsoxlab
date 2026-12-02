@@ -103,9 +103,8 @@ s'active à l'extérieur, invité éteint.
 | Hôte | Où elle s'active |
 | --- | --- |
 | **KVM / libvirt / Incus** | `/sys/module/kvm_intel/parameters/nested` (ou `kvm_amd`) doit valoir `Y`. Un `options kvm_intel nested=1` dans `/etc/modprobe.d/` le rend permanent. |
-| **VMware Workstation / Fusion** | *Virtualize Intel VT-x/EPT*, dans les réglages processeur de la VM, machine éteinte. |
+| **VMware Workstation** | *Virtualize Intel VT-x/EPT*, dans les réglages processeur de la VM, machine éteinte. |
 | **VirtualBox** | L'imbrication VT-x/AMD-V, qui dépend du processeur — et qui est indisponible sur un Windows où Hyper-V ou WSL2 tient déjà l'hyperviseur. |
-| **macOS sur Apple Silicon** | Ni VirtualBox ni KVM n'y existent, et les images packagées sont en x86_64 : c'est une voie distincte (UTM/QEMU), pas une case à cocher. |
 
 `dsoxlab doctor` nomme ce cas au lieu de le laisser deviner. Quand `/dev/kvm`
 manque, il commence par regarder où il tourne, via `systemd-detect-virt` puis, à

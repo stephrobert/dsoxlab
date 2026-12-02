@@ -22,7 +22,8 @@ dit ce que c'est en trente secondes ; ces pages disent comment cela fonctionne.
 
 Il existe une quatrième porte pour qui préfère ne rien installer :
 **[l'appliance](./appliance.fr.md)**, une machine virtuelle prête à jouer, pour
-Windows et macOS.
+Windows. dsoxlab ne fonctionne pas sous macOS pour le moment : ni l'outil, ni
+l'appliance.
 
 ## Références
 
