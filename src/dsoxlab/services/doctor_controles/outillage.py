@@ -151,7 +151,8 @@ def _check_collections(root: Path) -> Check:
                 # `manquantes` est vide quand rien n'est mesuré : on installe
                 # alors tout ce que le catalogue exige, ou son requirements.yml.
                 fix=_fix(geste_d_installation(besoins) if besoins.declaration else
-                         ["ansible-galaxy", "collection", "install", *sorted(besoins.exigees)]),
+                         [ansible_infra.commande_ansible_galaxy(), "collection", "install",
+                          *sorted(besoins.exigees)]),
             )
         return _check(
             "collections", False, _("detail_collections_non_mesure"),

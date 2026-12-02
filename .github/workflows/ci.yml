@@ -212,6 +212,31 @@ jobs:
           fi
           echo "All three packaged providers are valid."
 
+      # The unit test tests/test_cloud_init_fqdn.py renders the cloud-init
+      # templates through Terraform's own templatefile(), and is skipped where
+      # no terraform binary exists, which is the case of the pytest job. This
+      # step replays it here, where the binary is. Issue #413: a name that
+      # already carries its domain must not get a second `.lab`.
+      - name: Render the cloud-init templates (fqdn)
+        run: |
+          set -euo pipefail
+          workdir="$(mktemp -d)"
+          for stem in almalinux debian ubuntu; do
+            tmpl="${PWD}/src/dsoxlab/templates/cloud-init/${stem}.yaml.tmpl"
+            for pair in "alma-rhcsa-1.lab=alma-rhcsa-1.lab" "web1=web1.lab"; do
+              name="${pair%%=*}"
+              want="${pair#*=}"
+              expr="templatefile(\"${tmpl}\", { hostname = \"${name}\", ssh_pubkey = \"k\" })"
+              got="$(cd "${workdir}" && echo "${expr}" | terraform console \
+                | grep -E '^fqdn: ' | sed -E 's/^fqdn: //')"
+              if [ "${got}" != "${want}" ]; then
+                echo "::error::${stem}: hostname ${name} gives fqdn '${got}', expected '${want}'"
+                exit 1
+              fi
+              echo "${stem}: ${name} -> ${got}"
+            done
+          done
+
   quality:
     name: Lint, type-check and test (py${{ matrix.python-version }})
     needs: [zizmor, actionlint, poutine]

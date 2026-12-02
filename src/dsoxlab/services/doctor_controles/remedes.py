@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from ...infra.ansible import commande_ansible_galaxy
+
 OS_RELEASE = Path("/etc/os-release")
 
 
@@ -262,7 +264,7 @@ TABLE: dict[str, _Fabrique] = {
     "ansible": lambda s, v: Remede("ansible", ("uv tool install ansible-core",), root=False),
     "collections": lambda s, v: Remede(
         "collections",
-        (f"ansible-galaxy collection install -r {v.get('fichier', 'requirements.yml')}",),
+        (f"{commande_ansible_galaxy()} collection install -r {v.get('fichier', 'requirements.yml')}",),
         root=False),
     "cle_ssh": _cle_ssh,
     "ssh_include": lambda s, v: Remede("ssh_include", (_INCLUDE_SSH,), root=False),

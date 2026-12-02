@@ -42,6 +42,21 @@ def _poser(racine: Path, contenu: str) -> Path:
     return racine
 
 
+def _catalogue_linux(racine: Path) -> Path:
+    """Un catalogue au format réel : sections du meta `l1`/`l2`, catégorie `linux`."""
+    _poser(racine, (
+        "repo:\n  id: linux\n  category: linux\n"
+        "sections:\n  - id: l1\n    labs: [a]\n  - id: l2\n    labs: [b]\n"
+    ))
+    for nom, niveau in (("a", "l1"), ("b", "l2")):
+        dossier = racine / "labs" / nom
+        dossier.mkdir(parents=True)
+        (dossier / "lab.yaml").write_text(
+            f"id: {nom}\ntitle: {nom}\nlevel: {niveau}\n", encoding="utf-8"
+        )
+    return racine
+
+
 class TestCeQueLeMetaDeclare:
     def test_un_depot_sans_meta_ne_declare_rien(self, tmp_path: Path) -> None:
         """Ce n'est pas une erreur : un `meta.yml` absent ne filtre rien."""
@@ -50,7 +65,29 @@ class TestCeQueLeMetaDeclare:
     def test_une_liste_de_providers_est_lue_en_entier(self, tmp_path: Path) -> None:
         declarations = lire_declarations(_poser(tmp_path, META))
         assert declarations.providers == ("kvm", "incus")
-        assert declarations.sections == ("linux", "reseau")
+
+    def test_les_sections_sont_celles_des_labs_pas_celles_du_meta(
+        self, tmp_path: Path
+    ) -> None:
+        """Le filtre compare `lab.section` (défaut `repo.category`), jamais
+        `meta.yml: sections[].id`. Valider contre ces derniers refusait
+        `use linux` dans le catalogue Linux et acceptait `use l1`, qui vidait
+        tout : trouvé par le test de livraison le 2026-12-02."""
+        racine = _catalogue_linux(tmp_path)
+        declarations = lire_declarations(racine)
+        assert declarations.sections == ("linux",)
+        assert declarations.niveaux == {"linux": ("l1", "l2")}
+        assert refus_eventuel(declarations, context="linux") is None
+        assert refus_eventuel(declarations, context="linux/l2") is None
+        refus = refus_eventuel(declarations, context="l1")
+        assert refus is not None and refus.cle == "section_unknown"
+
+    def test_un_niveau_qu_aucun_lab_ne_porte_est_refuse(self, tmp_path: Path) -> None:
+        declarations = lire_declarations(_catalogue_linux(tmp_path))
+        refus = refus_eventuel(declarations, context="linux/l9")
+        assert refus is not None
+        assert refus.cle == "level_unknown"
+        assert refus.params == {"section": "linux", "name": "l9", "levels": "l1, l2"}
 
     def test_un_provider_unique_ecrit_en_chaine_est_lu(self, tmp_path: Path) -> None:
         contenu = "repo:\n  id: demo\ninfra:\n  provider: kvm\n"

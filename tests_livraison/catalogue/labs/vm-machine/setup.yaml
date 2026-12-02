@@ -1,0 +1,16 @@
+---
+- name: Préparer le lab vm-machine
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Régler un paramètre noyau par une collection
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "17"
+        state: present
+        reload: true
+    - name: Témoin du setup
+      ansible.builtin.copy:
+        dest: /etc/dsoxlab-e2e/setup
+        content: "setup\n"
+        mode: "0644"

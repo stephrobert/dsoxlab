@@ -30,6 +30,7 @@ from typing import Annotated, Any
 import typer
 
 from ..config import (
+    ActiveContext,
     read_context,
     set_active_lab,
 )
@@ -679,7 +680,30 @@ def progress(
 
 # ── next ──────────────────────────────────────────────────────────────────────
 
-# ── next ──────────────────────────────────────────────────────────────────────
+def _dire_qu_il_n_y_a_pas_de_suite(
+    labs: list[LabDefinition], catalogue: list[LabDefinition], ctx: ActiveContext,
+) -> None:
+    """Le message de `next` quand aucun lab n'est à proposer.
+
+    Trois cas, qui appellent trois gestes différents.
+    """
+    if labs:
+        success(_("next_all_done"))
+        return
+    # « Tout est fait » sur un catalogue vide serait une félicitation
+    # mensongère, et c'est le cas qu'on rencontre juste après une
+    # installation qui a échoué.
+    #
+    # Un catalogue plein que le contexte actif vide entièrement n'est pas un
+    # catalogue vide : le dire envoyait l'apprenant chercher une installation
+    # cassée, alors que `use --reset` suffit. Trouvé par le test de livraison
+    # le 2026-12-02.
+    if catalogue and (ctx.section or ctx.level):
+        error(_("next_contexte_vide", label=texte_affichable(ctx.label())))
+    else:
+        error(_("next_catalogue_vide"))
+    raise typer.Exit(1)
+
 
 @app.command("next", help=_("cmd_next_help"))
 def next_lab(
@@ -700,7 +724,8 @@ def next_lab(
     # Le défaut se voyait en jouant le parcours : `catalog add` affiche
     # « dsoxlab next » parmi les deux gestes suivants, et `next` sortait en 1.
     # Un brouillon n'est l'étape suivante de personne, ni un lab « restant ».
-    labs = [lab for lab in _catalogue(root, lang, quiet=as_json) if not lab.is_draft]
+    catalogue = [lab for lab in _catalogue(root, lang, quiet=as_json) if not lab.is_draft]
+    labs = catalogue
     if ctx.section:
         labs = [lab for lab in labs if lab.section == ctx.section]
     if ctx.level:
@@ -728,19 +753,11 @@ def next_lab(
         })
         return
     if upcoming is None:
-        if not labs:
-            # « Tout est fait » sur un catalogue vide serait une félicitation
-            # mensongère, et c'est le cas qu'on rencontre juste après une
-            # installation qui a échoué.
-            error(_("next_catalogue_vide"))
-            raise typer.Exit(1)
-        success(_("next_all_done"))
+        _dire_qu_il_n_y_a_pas_de_suite(labs, catalogue, ctx)
         return
     success(_("next_suggestion", lab_id=texte_affichable(upcoming.id),
                 title=texte_affichable(upcoming.title)))
 
-
-# ── reset ─────────────────────────────────────────────────────────────────────
 
 # ── reset ─────────────────────────────────────────────────────────────────────
 

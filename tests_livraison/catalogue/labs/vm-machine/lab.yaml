@@ -1,0 +1,29 @@
+id: vm-machine
+title: "Leave a mark on the lab machine"
+level: l1
+description: "Read what the setup prepared, then write an answer on the machine."
+skills:
+  - e2e-vm
+distros:
+  - alma10
+doc_url: https://github.com/stephrobert/dsoxlab
+lab_type: lab
+estimated_time: 5m
+runtime:
+  type: vm
+  targets:
+    - name: cible
+      host: e2e-cible.lab
+      label_en: "AlmaLinux 10"
+      label_fr: "AlmaLinux 10"
+  default: cible
+  snapshot_required: true
+validation:
+  functional: true
+criteria:
+  - id: machine
+    tests: [test_nom_complet, test_socle_et_setup]
+    label: The machine is prepared
+  - id: travail
+    tests: [test_reponse_ecrite]
+    label: The answer is written

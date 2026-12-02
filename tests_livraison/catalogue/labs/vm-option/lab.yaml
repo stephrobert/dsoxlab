@@ -1,0 +1,21 @@
+id: vm-option
+title: "Work on an optional machine"
+level: l1
+description: "A lab that mounts an optional host, then writes on it."
+skills:
+  - e2e-vm
+distros:
+  - debian13
+doc_url: https://github.com/stephrobert/dsoxlab
+lab_type: lab
+estimated_time: 5m
+runtime:
+  type: vm
+  targets:
+    - name: cible
+      host: e2e-cible.lab
+      roles:
+        option: e2e-option.lab
+  default: cible
+validation:
+  functional: true

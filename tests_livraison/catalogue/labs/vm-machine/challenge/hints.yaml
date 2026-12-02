@@ -1,0 +1,5 @@
+points: 100
+hints:
+  - text_en: "VGhlIGZpbGUgaXMgL3Nydi9lMmUvcmVwb25zZSBhbmQgaG9sZHMgb25lIHdvcmQ6IGxpdnJhaXNvbi4="
+    text_fr: "TGUgZmljaGllciBlc3QgL3Nydi9lMmUvcmVwb25zZSBldCBjb250aWVudCB1biBzZXVsIG1vdCA6IGxpdnJhaXNvbi4="
+    cost: 20

@@ -24,15 +24,14 @@ import subprocess
 import pytest
 import yaml
 
-from dsoxlab.templates import cloud_init_template, template_root
+from dsoxlab.templates import template_root
+
+from ._rendu_cloud_init import rendre
 
 
 def _runcmd(stem: str) -> list[object]:
     """Rend le ``runcmd`` d'un template cloud-init, variables substituées."""
-    brut = cloud_init_template(stem).read_text(encoding="utf-8")
-    rendu = brut.replace("${hostname}", "alma-rhcsa-1.lab").replace(
-        "${ssh_pubkey}", "ssh-ed25519 AAAAC3Nz factice"
-    )
+    rendu = rendre(stem, "alma-rhcsa-1.lab", "ssh-ed25519 AAAAC3Nz factice")
     # Une interpolation Terraform oubliée lèverait à l'apply, jamais en test.
     restes = re.findall(r"\$\{[^}]*\}|%\{[^}]*\}", rendu)
     assert not restes, f"interpolations non résolues dans {stem} : {restes}"

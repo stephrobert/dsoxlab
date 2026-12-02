@@ -15,6 +15,9 @@ from ...models import RepoMetadata
 from ...models.repo import HostDefinition, InfraDefinition
 from .modele import STATE_UNKNOWN, Check, _check, _doctor
 
+#: Le pool que le template Incus écrit en dur dans chaque volume.
+POOL_INCUS = "default"
+
 
 def _mem_available_mb() -> int | None:
     """``MemAvailable`` de ``/proc/meminfo``, en MiB, ou ``None`` si illisible.
@@ -54,6 +57,29 @@ def _pool_available_gb(pool: str) -> int | None:
             if len(champs) >= 2 and champs[1].isdigit():
                 return int(champs[1]) // 2**30
     return None
+
+
+def _incus_pool_available_gb(pool: str) -> int | None:
+    """L'espace libre du pool de stockage Incus, en GiB, ou ``None`` si non mesuré.
+
+    ``incus storage info --bytes`` rend ``space used`` et ``total space`` en
+    octets (mesuré sur incus 7.2, pool zfs, le 2026-12-02). Avant la 0.11.5,
+    l'outil ne mesurait pas ce pool : le contrôle sortait en ``unknown`` sur
+    toute machine incus, donc ``doctor --strict`` en 10, sans aucun geste
+    possible pour le faire passer au vert.
+    """
+    probe = _doctor()._sonder(["incus", "storage", "info", pool, "--bytes"])
+    if probe is None or probe.returncode != 0:
+        return None
+    valeurs: dict[str, int] = {}
+    for ligne in probe.stdout.splitlines():
+        cle, _sep, valeur = ligne.strip().partition(":")
+        valeur = valeur.strip().strip('"')
+        if cle in ("space used", "total space") and valeur.isdigit():
+            valeurs[cle] = int(valeur)
+    if "space used" not in valeurs or not valeurs.get("total space"):
+        return None
+    return (valeurs["total space"] - valeurs["space used"]) // 2**30
 
 
 def _check_bridge_name(repo_meta: RepoMetadata, provider: str) -> Check:
@@ -143,6 +169,43 @@ def _hotes_a_compter(infra: InfraDefinition, hosts: list[str] | None) -> list[Ho
     return retenus or infra.common_hosts
 
 
+def _portion_disque(
+    infra: InfraDefinition, provider: str, besoin_disk: int,
+) -> tuple[str, bool]:
+    """La portion disque du détail, et si elle est restée non mesurée."""
+    if provider == "kvm":
+        pool = nom_du_pool(infra)
+        dispo_disk = _doctor()._pool_available_gb(pool)
+    elif provider == "incus":
+        pool = POOL_INCUS
+        dispo_disk = _doctor()._incus_pool_available_gb(pool)
+    else:
+        # L'outil ne sait pas mesurer le stockage de ce provider : le dire
+        # vaut mieux qu'un vert conclu sur la seule RAM.
+        return _("detail_resources_disk_unprobed", provider=provider), True
+    if dispo_disk is None:
+        # Pool absent, inactif ou sonde muette : le contrôle du pool porte
+        # déjà ce rouge-là, le redire ici empilerait deux échecs pour une
+        # seule cause. Mais rien n'est mesuré, donc rien n'est vert.
+        return _("detail_resources_disk_unknown", pool=pool), True
+    # La portion disque INFORME, elle ne conclut pas (issue #209).
+    #
+    # `besoin_disk` est la somme des tailles NOMINALES déclarées, et les
+    # disques s'allouent à la demande : le catalogue Linux annonce 65 Go pour
+    # 3,2 Go réellement occupés, mesurés par un utilisateur. Le comparer à
+    # l'espace libre revient à opposer un maximum théorique à une mesure, et
+    # cela peignait en rouge, en contrôle **requis**, des installations qui
+    # provisionnent parfaitement.
+    #
+    # On garde le chiffre, qui dit quelque chose de vrai sur le pire cas, en
+    # l'annonçant comme tel. Un manque d'espace RÉEL, lui, se dit au moment
+    # où il se produit : `explique_echec_provision` reconnaît « no space left
+    # on device » et nomme le pool.
+    return _(
+        "detail_resources_disk", pool=pool, avail=dispo_disk, need=besoin_disk,
+    ), False
+
+
 def _check_resources(infra: InfraDefinition, provider: str,
                      hosts: list[str] | None = None) -> Check:
     """Ce que le poste offre, face à ce que le ``meta.yml`` déclare.
@@ -178,40 +241,9 @@ def _check_resources(infra: InfraDefinition, provider: str,
             _("detail_resources_ram", avail=dispo_ram, need=besoin_ram)
         )
 
-    if provider == "kvm":
-        pool = nom_du_pool(infra)
-        dispo_disk = _doctor()._pool_available_gb(pool)
-        if dispo_disk is None:
-            # Pool absent, inactif ou virsh muet : le contrôle du pool porte
-            # déjà ce rouge-là, le redire ici empilerait deux échecs pour une
-            # seule cause. Mais rien n'est mesuré, donc rien n'est vert.
-            inconnu = True
-            portions.append(_("detail_resources_disk_unknown", pool=pool))
-        else:
-            # La portion disque INFORME, elle ne conclut pas (issue #209).
-            #
-            # `besoin_disk` est la somme des tailles NOMINALES déclarées, et les
-            # qcow2 s'allouent à la demande : le catalogue Linux annonce 65 Go
-            # pour 3,2 Go réellement occupés, mesurés par un utilisateur. Le
-            # comparer à l'espace libre revient à opposer un maximum théorique à
-            # une mesure, et cela peignait en rouge — en contrôle **requis** —
-            # des installations qui provisionnent parfaitement.
-            #
-            # On garde le chiffre, qui dit quelque chose de vrai sur le pire cas,
-            # en l'annonçant comme tel. Un manque d'espace RÉEL, lui, se dit au
-            # moment où il se produit : `explique_echec_provision` reconnaît
-            # désormais « no space left on device » et nomme le pool.
-            portions.append(
-                _(
-                    "detail_resources_disk",
-                    pool=pool, avail=dispo_disk, need=besoin_disk,
-                )
-            )
-    else:
-        # L'outil ne sait pas mesurer le stockage de ce provider : le dire
-        # vaut mieux qu'un vert conclu sur la seule RAM.
-        inconnu = True
-        portions.append(_("detail_resources_disk_unprobed", provider=provider))
+    portion, disque_inconnu = _portion_disque(infra, provider, besoin_disk)
+    inconnu = inconnu or disque_inconnu
+    portions.append(portion)
 
     # Le joint se traduit : la typographie française met une espace avant le
     # point-virgule, l'anglaise non.

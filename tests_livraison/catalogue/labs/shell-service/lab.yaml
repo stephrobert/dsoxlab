@@ -1,0 +1,28 @@
+id: shell-service
+title: "Read a token from a lab service"
+level: l1
+description: "A graded challenge: a container serves a token, write it down."
+skills:
+  - e2e-shell
+distros:
+  - any
+doc_url: https://github.com/stephrobert/dsoxlab
+lab_type: challenge
+exam_passing_score: 70
+estimated_time: 5m
+runtime:
+  type: shell
+  workdir: challenge/work
+  fixtures:
+    - consigne.txt
+  services:
+    - name: web
+      image: nginx:1.30.5-alpine
+      ports: ["18380:80"]
+      ready_tcp: 18380
+      ready_exec: wget -q -O /dev/null http://127.0.0.1/
+      ready_timeout: 90
+      post_start:
+        - ["sh", "-c", "echo e2e-livraison > /usr/share/nginx/html/jeton.txt"]
+validation:
+  functional: true

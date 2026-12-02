@@ -13,6 +13,7 @@ import shutil
 from ...i18n import _
 from .modele import STATE_UNKNOWN, Check, FixKind, _check, _doctor, _fix
 from .remedes import Remede, remede
+from .ressources import POOL_INCUS
 
 
 def _current_user() -> str:
@@ -113,7 +114,7 @@ def _check_groupe_incus(version: str) -> Check:
 #: Le pool que le template Incus écrit en dur dans ses volumes. Il n'est
 #: **pas** créé par Terraform, contrairement au réseau : `incus admin init` est
 #: le seul geste qui le pose.
-_POOL_INCUS = "default"
+_POOL_INCUS = POOL_INCUS
 
 
 def _check_incus_pool() -> Check:

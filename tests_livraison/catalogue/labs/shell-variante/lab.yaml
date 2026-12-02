@@ -1,0 +1,17 @@
+id: shell-variante
+title: "Same skill, another object"
+level: l1
+description: "A transfer variant of shell-service."
+skills:
+  - e2e-shell
+distros:
+  - any
+doc_url: https://github.com/stephrobert/dsoxlab
+lab_type: lab
+transfer_of: shell-service
+estimated_time: 5m
+runtime:
+  type: shell
+  workdir: challenge/work
+validation:
+  functional: true

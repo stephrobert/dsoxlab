@@ -697,7 +697,11 @@ STRINGS: dict[str, str] = {
     "provider_none_declared": "No infrastructure provider declared in meta.yml (infra.provider). This command needs one.",
     "section_unknown":
         "Unknown section: \"{name}\". The catalog would come out empty.\n"
-        "Sections declared in meta.yml: {sections}.\n"
+        "Lab sections in this catalog: {sections}.\n"
+        "To see everything: dsoxlab use --reset",
+    "level_unknown":
+        "No lab of section \"{section}\" has level \"{name}\". The catalog would come out empty.\n"
+        "Levels of this section: {levels}.\n"
         "To see everything: dsoxlab use --reset",
     "provider_not_a_section": "'{name}' is an infrastructure provider, not a catalog section.\nTo activate it:\n  dsoxlab use --provider {name}",
     "provider_unknown":       "Unknown provider '{name}' for this repository. Candidates: {candidates}",
@@ -843,13 +847,15 @@ STRINGS: dict[str, str] = {
         "sudo virsh console {domain}",
     "status_cause_booting":
         "domain '{domain}' is running and holds its address, but SSH is not open "
-        "yet: cloud-init has not finished. Wait a minute, then run dsoxlab status "
-        "again.",
+        "yet: the machine is still booting (on first boot, cloud-init must "
+        "finish too). Wait a minute, then run dsoxlab infra status again.",
     "status_cause_ssh_refused":
         "something answers at {ip} and refuses the connection: the machine is up, "
-        "sshd is not listening yet. Wait, then run dsoxlab status again.",
+        "sshd is not listening yet. Wait, then run dsoxlab infra status again.",
     "status_cause_unreachable":
-        "nothing answers at {ip}: no machine holds this address on the network.",
+        "nothing answers at {ip}: no machine holds this address right now. A "
+        "machine that has just started has not taken it yet: wait a minute, "
+        "then run dsoxlab infra status again.",
     "status_cause_ssh_timeout":
         "{ip} does not answer within the timeout: packets are being dropped "
         "(firewall) or the machine is frozen.",
@@ -1826,7 +1832,7 @@ silent.
         "so a pool that was enough yesterday can run short today. Check what is "
         "left, then free space or destroy a lab infrastructure you no longer use:",
     "detail_resources_disk":
-        "pool {pool} {avail} GB free / {need} GB declared (qcow2)",
+        "pool {pool} {avail} GB free / {need} GB declared (nominal sizes)",
     "detail_resources_disk_unknown":
         "pool {pool}: not answering, disk space not measured",
     "detail_resources_disk_unprobed":
@@ -1969,6 +1975,7 @@ silent.
     "aucun_catalogue_actif":
         "No active catalog. Try dsoxlab demo for a first lab, or dsoxlab "
         "catalog add linux for a full course.",
+    "next_contexte_vide": "No lab matches the active context \"{label}\", while the catalog has some.\nTo see everything: dsoxlab use --reset",
     "next_catalogue_vide":
         "This catalog holds no lab. Check how it was installed: dsoxlab doctor",
 

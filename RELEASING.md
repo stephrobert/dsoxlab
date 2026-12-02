@@ -33,18 +33,48 @@ ever stored in the repository.
 3. Commit through a pull request and merge to `main`.
 4. **Wait for CI to be green on `main`.** The tag builds from that commit, and
    PyPI is final: a version number can never be republished.
-5. **Run the local check** before tagging:
+5. **Run the delivery test, then the local check**, on an up-to-date `main`:
 
    ```bash
+   python3 scripts/e2e-livraison.py
    python3 scripts/check-release.py
    ```
 
-   It replays the steps above offline: clean tree, `main` up to date, tag
-   consistent with `pyproject.toml`, CHANGELOG section present in both
-   languages, `uv.lock` aligned, version still free on PyPI, CI green. It
-   prints the exact command to run once everything passes. The workflow
-   guard only speaks after the tag is pushed, and it then has to be deleted
-   on both sides.
+   The delivery test runs on a machine with KVM, Incus and Docker, and takes
+   30 to 60 minutes. It installs the wheel the way a learner does, in a fresh
+   HOME with no Ansible on the PATH, then runs **every** dsoxlab command on a
+   test catalogue (`tests_livraison/`): provisioning, `vm` and `shell` labs
+   from `run` to `clean`, optional host, snapshot, Docker service, throwaway
+   VM, destruction. A command that no step runs makes it fail. CI cannot do
+   this: it provisions no machine.
+
+   The local check then replays the steps above: clean tree, `main` up to
+   date, tag consistent with `pyproject.toml`, CHANGELOG section present in
+   both languages, `uv.lock` aligned, version still free on PyPI, CI green,
+   and a green delivery test on this exact commit. It
+   prints the exact command to run once everything passes.
+
+   Two locks prevent skipping the delivery test:
+
+   - **on GitHub**: a green verdict sets the `dsoxlab/livraison` status on the
+     commit (so the commit must already be pushed). The first job of
+     `release.yml` reads it, and without it nothing is built or published to
+     PyPI. `git push --no-verify` does not get around it;
+   - **on the workstation**: a pre-push guard refuses a `vX.Y.Z` tag whose
+     commit has no green local verdict, and prints the command to run.
+     Install it once per clone:
+
+     ```bash
+     python3 scripts/garde-tag.py --installer
+     ```
+
+     It goes to `.git/hooks/pre-push.legacy`, which pre-commit runs before
+     its own hooks. A hook declared in `.pre-commit-config.yaml` would never
+     see the tag: pre-commit runs nothing when the pushed commit is already
+     on the remote, which is the case for a tag on `main`.
+
+   Without the local guard, the mistake only shows once the tag is pushed,
+   and the tag then has to be deleted on both sides.
 
 6. Tag the release and push the tag:
 

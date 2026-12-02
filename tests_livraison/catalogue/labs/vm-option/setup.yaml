@@ -1,0 +1,15 @@
+---
+- name: Préparer le lab vm-option
+  hosts: lab_option
+  become: true
+  tasks:
+    - name: Répertoire du témoin
+      ansible.builtin.file:
+        path: /etc/dsoxlab-e2e
+        state: directory
+        mode: "0755"
+    - name: Témoin du setup sur l'hôte optionnel
+      ansible.builtin.copy:
+        dest: /etc/dsoxlab-e2e/option
+        content: "option\n"
+        mode: "0644"

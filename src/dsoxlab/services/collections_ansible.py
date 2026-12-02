@@ -38,6 +38,7 @@ from pathlib import Path
 
 import yaml
 
+from ..infra.ansible import commande_ansible_galaxy
 from ..utils.shell import run_command
 
 #: Un module appelé en FQCN, en tête de tâche. `ansible.builtin` est exclu à la
@@ -144,7 +145,7 @@ def collections_installees() -> frozenset[str] | None:
     installation peut en avoir plusieurs, et c'est l'union qui compte.
     """
     resultat = run_command(
-        ["ansible-galaxy", "collection", "list", "--format", "json"],
+        [commande_ansible_galaxy(), "collection", "list", "--format", "json"],
         check=False,
         timeout=30,
     )
@@ -177,10 +178,10 @@ def geste_d_installation(besoins: BesoinsEnCollections) -> list[str]:
     """
     if besoins.declaration:
         return [
-            "ansible-galaxy", "collection", "install",
+            commande_ansible_galaxy(), "collection", "install",
             "-r", str(besoins.declaration),
         ]
-    return ["ansible-galaxy", "collection", "install", *besoins.manquantes]
+    return [commande_ansible_galaxy(), "collection", "install", *besoins.manquantes]
 
 
 def mesurer(racine: Path) -> BesoinsEnCollections:
