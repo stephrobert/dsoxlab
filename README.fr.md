@@ -126,7 +126,7 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 |---|---:|---|
 | [`kubernetes-dsoxlab-training`](https://github.com/stephrobert/kubernetes-dsoxlab-training) | 171 | Kubernetes sur cluster kubeadm, pour CKA, CKAD et CKS |
 | [`ansible-training`](https://github.com/stephrobert/ansible-training) | 113 | Ansible, du premier playbook aux collections |
-| [`containers-dsoxlab-training`](https://github.com/stephrobert/containers-dsoxlab-training) | 99 | Les conteneurs, Docker, Compose et Swarm |
+| [`containers-dsoxlab-training`](https://github.com/stephrobert/containers-dsoxlab-training) | 102 | Les conteneurs, Docker, Compose et Swarm |
 | [`terraform-dsoxlab-training`](https://github.com/stephrobert/terraform-dsoxlab-training) | 91 | Terraform et l'infrastructure as code |
 | [`linux-dsoxlab-training`](https://github.com/stephrobert/linux-dsoxlab-training) | 89 | Administration Linux, RHCSA et LFCS |
 | [`publier-service-dsoxlab-training`](https://github.com/stephrobert/publier-service-dsoxlab-training) | 63 | Publier un service web derrière un reverse proxy, avec des certificats automatiques |
@@ -140,11 +140,12 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 | [`artefacts-dsoxlab-training`](https://github.com/stephrobert/artefacts-dsoxlab-training) | 11 | Dépôts d'artefacts : héberger, sécuriser, signer et servir paquets et images |
 | [`mlops-dsoxlab-training`](https://github.com/stephrobert/mlops-dsoxlab-training) | 7 | MLOps : reproduire, livrer et exploiter un modèle |
 | [`python-dsoxlab-training`](https://github.com/stephrobert/python-dsoxlab-training) | 7 | Python, la construction pas à pas d'un outil de sécurité |
+| [`ardoise`](https://github.com/stephrobert/ardoise) | 6 | Du poste Windows au cloud native : les labs de la salle, sous WSL2 |
 | [`proxmox-dsoxlab-training`](https://github.com/stephrobert/proxmox-dsoxlab-training) | 6 | Proxmox VE : installer, exploiter, sécuriser et automatiser un hyperviseur |
 | [`cicd-dsoxlab-training`](https://github.com/stephrobert/cicd-dsoxlab-training) | 5 | Les pipelines CI/CD, sur une forge locale et sans compte en ligne |
 | [`github-actions-training`](https://github.com/stephrobert/github-actions-training) | 1 | GitHub Actions, des workflows rejoués en local |
 
-_779 labs dans 19 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
+_788 labs dans 20 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
 
 <!-- CATALOGUES:END -->
 

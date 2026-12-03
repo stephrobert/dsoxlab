@@ -699,6 +699,12 @@ def read_terraform_outputs(repo_meta: RepoMetadata) -> dict[str, Any] | None:
     (``~/.local/state/dsoxlab/<repo>/terraform/<provider>/``), pas dans
     le dépôt training. Voir ``infra/terraform.py:workdir()``.
     """
+    # Un catalogue sans bloc `infra:` n'a aucun provider : rien n'y a jamais été
+    # provisionné. Le dire par None laisse le conftest du catalogue nommer
+    # l'hôte absent, au lieu d'une ProviderUnresolved brute. Plusieurs
+    # candidats sans choix, eux, lèvent toujours plus bas : là, un geste existe.
+    if not repo_meta.infra.provider and not repo_meta.infra.providers_available:
+        return None
     # Délégation à infra/terraform.py — single source of truth pour le path.
     try:
         from .terraform import ProviderNotImplemented, workdir

@@ -192,10 +192,29 @@ def test_shell_only_repo_never_shows_a_red_hypervisor(
     """A catalog of `shell` labs needs no hypervisor at all.
 
     This is `terraform-training`, which declares no `infra:` block: every
-    one of its labs runs on the learner's own machine.
+    one of its labs runs on the learner's own machine. Without that block,
+    hypervisors and outbound access are not even informative: a classroom
+    catalogue run under WSL2 read « virsh/KVM » and « incus » on machines that
+    will never host a VM.
     """
     _labs(monkeypatch, [_lab("a", RuntimeType.SHELL)])
     report = doctor.collect_checks(tmp_path, _repo())
+
+    assert _labels(report.optional) == {_("check_docker")}
+    assert not report.failing()
+    assert report.provider == ""
+
+
+def test_shell_only_repo_with_an_infra_block_keeps_hypervisors_informative(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_hypervisors: None
+) -> None:
+    """An `infra:` block is a commitment to machines, even before a vm lab.
+
+    The previous behaviour stays for that catalogue: the hypervisors and the
+    outbound access are listed as informative, with the note that says why.
+    """
+    _labs(monkeypatch, [_lab("a", RuntimeType.SHELL)])
+    report = doctor.collect_checks(tmp_path, _repo(provider="kvm"))
 
     assert _labels(report.optional) == {_("check_kvm"), _("check_incus"),
                                        _("check_docker"), _("check_egress")}
