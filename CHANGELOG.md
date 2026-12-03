@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The `ardoise` catalogue is listed by `dsoxlab catalog list`.** Its
+  repository became public with six labs, and was missing from the
+  manifest of installable catalogues.
 - **A catalogue without an `infra:` block no longer gets `kvm` as its
   provider.** `kvm` was the default even when `meta.yml` declared no `infra:`
   block at all, that is for a catalogue where no lab brings up a machine

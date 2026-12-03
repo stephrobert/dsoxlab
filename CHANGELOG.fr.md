@@ -11,6 +11,9 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Corrigé
 
+- **Le catalogue `ardoise` est listé par `dsoxlab catalog list`.** Son
+  dépôt est devenu public avec six labs, et manquait au manifeste des
+  catalogues installables.
 - **Un catalogue sans bloc `infra:` ne reçoit plus `kvm` comme provider.**
   `kvm` était le défaut même quand le `meta.yml` ne déclarait aucun bloc
   `infra:`, c'est-à-dire pour un catalogue dont aucun lab ne monte de machine
