@@ -203,6 +203,28 @@ class ProviderUnresolved(ValueError):
         )
 
 
+def _provider_du_catalogue(
+    infra_data: dict[str, Any],
+    *,
+    context_provider: str | None,
+    meta_path: Path,
+) -> tuple[str, list[str]]:
+    """Le provider d'un catalogue, ou aucun s'il n'a pas de bloc ``infra:``.
+
+    Sans bloc ``infra:``, aucun lab ne monte de machine (tout en ``shell``,
+    comme une salle de formation sous WSL2) : lui prêter ``kvm`` faisait parler
+    d'hyperviseur à des postes qui n'en auront jamais. Le défaut ``kvm`` reste
+    celui d'un bloc ``infra:`` qui omet ``provider``.
+    """
+    if not infra_data:
+        return "", []
+    return _resolve_provider(
+        infra_data.get("provider", "kvm"),
+        context_provider=context_provider,
+        meta_path=meta_path,
+    )
+
+
 def _resolve_provider(
     raw_provider: object,
     *,
@@ -703,10 +725,8 @@ class RepoMetadata:
         # Provider courant : env > contexte session > meta.yml (string OU
         # liste à 1 élément) > non résolu ("") si liste à plusieurs sans
         # choix — voir InfraDefinition.require_provider().
-        provider, providers_available = _resolve_provider(
-            infra_data.get("provider", "kvm"),
-            context_provider=context_provider,
-            meta_path=meta_path,
+        provider, providers_available = _provider_du_catalogue(
+            infra_data, context_provider=context_provider, meta_path=meta_path,
         )
 
         infra = InfraDefinition(

@@ -7,6 +7,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.7] - 2026-12-02
+
+### Fixed
+
+- **A catalogue without an `infra:` block no longer gets `kvm` as its
+  provider.** `kvm` was the default even when `meta.yml` declared no `infra:`
+  block at all, that is for a catalogue where no lab brings up a machine
+  (every lab `shell`, such as a classroom run under WSL2). `doctor` then
+  listed « virsh/KVM », « incus » and the outbound access to the image
+  repositories as optional, on workstations that will never host a VM. Such a
+  catalogue now has no provider, and `doctor` only lists what its labs use.
+  The `kvm` default is unchanged for an `infra:` block that omits `provider`,
+  so no catalogue that declares its infrastructure behaves differently.
+  `read_terraform_outputs()` returns `None` for that catalogue (nothing was
+  ever provisioned) instead of raising `ProviderUnresolved`: the `conftest.py`
+  of a catalogue then names the missing host, as before.
+- **`reset` waits for the machine before replaying the setup on a lab with
+  `snapshot_required`.** Returning to the restore point stops the machine and
+  starts it again, and `virsh start` returns before sshd listens. `setup.yaml`
+  ran right away and failed in `UNREACHABLE` ("Connection refused"), depending
+  on timing: the delivery test passed on a branch and failed on `main`.
+  `reset` now waits for SSH as `provision` does, and says which host stayed
+  silent if it never answers.
+
 ## [0.11.6] - 2026-12-02
 
 ### Fixed
@@ -26,13 +50,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machines and 10 GB of RAM on the Kubernetes catalogue). It now keeps only the
   common hosts present in the Terraform state. An unreadable state keeps the
   previous behaviour, because nothing tells what exists.
-- **`reset` waits for the machine before replaying the setup on a lab with
-  `snapshot_required`.** Returning to the restore point stops the machine and
-  starts it again, and `virsh start` returns before sshd listens. `setup.yaml`
-  ran right away and failed in `UNREACHABLE` ("Connection refused"), depending
-  on timing: the delivery test passed on a branch and failed on `main`.
-  `reset` now waits for SSH as `provision` does, and says which host stayed
-  silent if it never answers.
 
 ### Tests
 

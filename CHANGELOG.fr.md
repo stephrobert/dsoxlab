@@ -7,6 +7,30 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.11.7] - 2026-12-02
+
+### Corrigé
+
+- **Un catalogue sans bloc `infra:` ne reçoit plus `kvm` comme provider.**
+  `kvm` était le défaut même quand le `meta.yml` ne déclarait aucun bloc
+  `infra:`, c'est-à-dire pour un catalogue dont aucun lab ne monte de machine
+  (tous les labs en `shell`, comme une salle de formation sous WSL2). `doctor`
+  listait alors « virsh/KVM », « incus » et l'accès sortant aux dépôts
+  d'images en facultatif, sur des postes qui n'hébergeront jamais de VM. Un
+  tel catalogue n'a désormais aucun provider, et `doctor` ne liste que ce que
+  ses labs utilisent. Le défaut `kvm` ne change pas pour un bloc `infra:` qui
+  omet `provider` : aucun catalogue qui déclare son infrastructure ne change
+  de comportement. `read_terraform_outputs()` rend `None` pour ce catalogue
+  (rien n'y a jamais été provisionné) au lieu de lever `ProviderUnresolved` :
+  le `conftest.py` d'un catalogue nomme alors l'hôte absent, comme avant.
+- **`reset` attend la machine avant de rejouer le setup d'un lab
+  `snapshot_required`.** Le retour au point de reprise arrête la machine puis
+  la redémarre, et `virsh start` rend la main avant que sshd écoute.
+  `setup.yaml` partait aussitôt et échouait en `UNREACHABLE` (« Connection
+  refused »), selon le minutage : le test de livraison passait sur une branche
+  et échouait sur `main`. `reset` attend désormais SSH comme `provision`, et
+  nomme l'hôte resté muet s'il ne répond jamais.
+
 ## [0.11.6] - 2026-12-02
 
 ### Corrigé
@@ -26,13 +50,6 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   machines et 10 Go de RAM sur le catalogue Kubernetes). Il ne garde plus que
   les hôtes communs présents dans le state Terraform. Un state illisible garde
   l'ancien comportement, faute de savoir ce qui existe.
-- **`reset` attend la machine avant de rejouer le setup d'un lab
-  `snapshot_required`.** Le retour au point de reprise arrête la machine puis
-  la redémarre, et `virsh start` rend la main avant que sshd écoute.
-  `setup.yaml` partait aussitôt et échouait en `UNREACHABLE` (« Connection
-  refused »), selon le minutage : le test de livraison passait sur une branche
-  et échouait sur `main`. `reset` attend désormais SSH comme `provision`, et
-  nomme l'hôte resté muet s'il ne répond jamais.
 
 ### Tests
 
