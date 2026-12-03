@@ -39,10 +39,13 @@ l'historique en local, par catalogue.
 
 | | **Installer l'outil** | **Télécharger l'appliance** |
 | --- | --- | --- |
-| Pour | Linux, Windows 11 dans WSL2 (labs `vm` compris), et macOS si Python est là | Windows et macOS, ou qui préfère une machine jetable |
+| Pour | Linux, et Windows 11 dans WSL2 (labs `vm` compris) | Windows, ou qui préfère une machine jetable |
 | Il faut | Python 3.11+ et `uv` ou `pipx` | VirtualBox ou VMware, et 8 Go de RAM disponibles |
 | On obtient | une commande, quelques mégaoctets | une VM Debian 13 avec bureau, Ansible et Terraform, ~450 Mo à télécharger |
 | À lire | la section juste en dessous | **[L'appliance](docs/appliance.fr.md)** |
+
+dsoxlab ne fonctionne pas sous macOS pour le moment : ni l'outil, ni
+l'appliance.
 
 Sous Linux, installer l'outil est la bonne réponse : télécharger un
 demi-gigaoctet pour s'épargner une commande n'a aucun sens, et ce README le dit
@@ -82,7 +85,7 @@ conteneur, ni Docker : il tourne partout où dsoxlab tourne.
 
 ## Ou : l'appliance, en quatre étapes
 
-Pour Windows et macOS, où `uv tool install` n'est pas une option. Aucune
+Pour Windows, où `uv tool install` n'est pas une option. Aucune
 connaissance de la virtualisation n'est nécessaire.
 
 1. **Installez VirtualBox** depuis
@@ -191,7 +194,7 @@ Chaque page nomme son public dès ses premières lignes, et
 | --- | --- |
 | Installer dsoxlab, jouer des labs, comprendre ma note | **[Pour l'apprenant](docs/learner.fr.md)** |
 | Remettre un résultat : un lien, un fichier, ou un compte où `push` | [Pour l'apprenant](docs/learner.fr.md#remettre-votre-résultat) |
-| Jouer des labs sous Windows ou macOS, sans rien installer | **[L'appliance](docs/appliance.fr.md)**, une VM prête à jouer |
+| Jouer des labs sous Windows, sans rien installer | **[L'appliance](docs/appliance.fr.md)**, une VM prête à jouer |
 | Écrire mon propre catalogue de labs | **[Pour l'auteur de catalogue](docs/catalog-author.fr.md)**, puis [le contrat v1](docs/contract-v1.fr.md) champ par champ |
 | Monter les machines dont les labs ont besoin | **[Pour le formateur](docs/trainer.fr.md)** |
 | Obtenir des VM jetables, sans aucun exercice à écrire | [L'infrastructure sans labs](docs/infra-only.fr.md) |
@@ -297,7 +300,7 @@ déjà **construite de bout en bout**, puis documentée dans
 publie aujourd'hui s'inspire directement de la sienne — l'idée comme la
 démarche. C'est la contribution la moins visible dans un journal des
 modifications et la plus structurante pour le produit : sans elle, il n'y
-aurait rien à proposer à qui travaille sous Windows ou macOS.
+aurait rien à proposer à qui travaille sous Windows.
 
 **[@Gedd18](https://github.com/Gedd18)** a trouvé que le `conftest.py` du
 catalogue de labs ne se chargeait plus dès qu'aucun provider d'infrastructure
