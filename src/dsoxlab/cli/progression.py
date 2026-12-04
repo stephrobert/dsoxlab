@@ -83,6 +83,7 @@ from ._commun import (
 )
 from ._socle import app
 from ._validation import _run_check
+from .protegee import refuser_si_protege
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ def check(
 ) -> None:
     root = _root(lab_home)
     lab = _resolve_lab(root, lab_id, _lang(root))
+    refuser_si_protege(root, lab, "check")
     _refuser_si_nettoye(root, lab)
     _dire_si_brouillon(lab, quiet=as_json)
     try:
@@ -314,6 +316,7 @@ def submit(
 ) -> None:
     root = _root(lab_home)
     lab = _resolve_lab(root, lab_id, _lang(root))
+    refuser_si_protege(root, lab, "submit")
     _refuser_si_nettoye(root, lab)
     _dire_si_brouillon(lab)
     try:

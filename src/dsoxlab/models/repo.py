@@ -510,6 +510,25 @@ class SyncDefinition:
 
 
 @dataclass
+class ProtectedDefinition:
+    """``learning.protected`` : les épreuves sont notées par le serveur (ADR-0015, POC).
+
+    Déclaré pour tout le catalogue. Le serveur est celui du portail ``sync`` :
+    aucune autre adresse, donc aucun autre hôte à qui présenter le jeton.
+    """
+
+    protocol: str = ""
+
+
+def _coercer_protege(learning_data: dict[str, Any], meta_path: Path) -> ProtectedDefinition | None:
+    """``learning.protected``, ou ``None`` s'il n'est pas déclaré."""
+    if learning_data.get("protected") is None:
+        return None
+    protected_data = as_mapping(learning_data.get("protected"), "learning.protected", meta_path)
+    return ProtectedDefinition(protocol=str(protected_data.get("protocol") or ""))
+
+
+@dataclass
 class LearningDefinition:
     """Où ce catalogue attend qu'on remette une preuve d'apprentissage.
 
@@ -544,6 +563,9 @@ class LearningDefinition:
 
     Vide veut dire « aucun portail », et c'est le cas par défaut : dsoxlab
     n'affiche alors aucun lien et n'invente aucune adresse."""
+
+    protected: ProtectedDefinition | None = None
+    """``None`` par défaut : les labs sont validés en local, comme toujours."""
 
     sync: SyncDefinition | None = None
     """Comment remettre les preuves **sans** passer par le navigateur.
@@ -588,6 +610,14 @@ def _coercer_solutions(valeur: object) -> str:
     faut l'écrire exactement.
     """
     return "plaintext" if str(valeur or "").strip() == "plaintext" else "encrypted"
+
+
+def _coercer_learning(learning_data: dict[str, Any], meta_path: Path) -> LearningDefinition:
+    return LearningDefinition(
+        portal_url=str(learning_data.get("portal_url") or ""),
+        sync=_coercer_sync(learning_data, meta_path),
+        protected=_coercer_protege(learning_data, meta_path),
+    )
 
 
 @dataclass
@@ -754,10 +784,7 @@ class RepoMetadata:
         # catalogue, il le charge. La politique s'applique au point d'usage, et
         # `validate-structure` la dit à l'auteur.
         learning_data = as_mapping(data.get("learning"), "learning", meta_path)
-        learning = LearningDefinition(
-            portal_url=str(learning_data.get("portal_url") or ""),
-            sync=_coercer_sync(learning_data, meta_path),
-        )
+        learning = _coercer_learning(learning_data, meta_path)
 
         sections = [
             SectionDefinition(

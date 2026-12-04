@@ -62,8 +62,15 @@ class BaseRuntime(ABC):
         target_name: str | None = None,
         *,
         on_event: EventCallback | None = None,
+        parametres: dict[str, Any] | None = None,
     ) -> None:
-        """Prépare et démarre l'environnement du lab."""
+        """Prépare et démarre l'environnement du lab.
+
+        ``parametres`` porte les valeurs qu'un serveur de validation protégée a
+        tirées pour cette tentative (voir docs/decisions/0015-protected-validation.md).
+        Elles arrivent au ``setup.yaml`` sous ``lab_params``, en mémoire : elles
+        ne sont jamais écrites sur disque par dsoxlab.
+        """
 
     @abstractmethod
     def stop(self, lab: LabDefinition, target_name: str | None = None) -> None:

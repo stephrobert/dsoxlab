@@ -67,9 +67,9 @@
       "lignes": 102
     },
     "src/dsoxlab/models/repo.py::RepoMetadata.from_yaml": {
-      "cognitive": 12,
+      "cognitive": 11,
       "profondeur": 1,
-      "lignes": 134
+      "lignes": 131
     },
     "src/dsoxlab/models/repo.py::_resolve_provider": {
       "cognitive": 26,

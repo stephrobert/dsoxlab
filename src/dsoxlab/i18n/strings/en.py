@@ -992,6 +992,10 @@ Each lab declares:
                        [yellow]pass / fail verdict[/yellow] against that mark.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
+  [cyan]evaluate[/cyan] [dim][<id>][/dim]      Protected catalogue only: collect what the lab declares, show it,
+                       then send it for grading once you agree. The score comes from the server.
+    [dim]--yes[/dim]                Send without asking (the observations are still displayed).
+
   [cyan]progress[/cyan]             Bloc-by-bloc progression summary (labs done, score, challenge, capstone).
                        Draft labs are not counted, here nor in next.
     [dim]--json[/dim]               The same progression, as a document.
@@ -2555,4 +2559,73 @@ silent.
         '{ram} MB · {cpu} vCPU · {disk} GB',
     'vm_detruite':
         'VM {nom} destroyed, and its files removed.',
+    'cmd_evaluate_help':
+        'Protected catalogue: show what will be sent, then have the server grade the challenge.',
+    'cmd_evaluate_arg':
+        'Lab identifier (optional if a lab is active in session)',
+    'opt_evaluate_yes':
+        'Send without asking (the observations are still displayed).',
+    'protege_refuse':
+        'The grading server refused the request ({statut} {code}).',
+    'protege_injoignable':
+        'The grading server cannot be reached. Nothing was graded: try again once you are online.',
+    'protege_version':
+        'The challenge changed since this attempt was opened. Run [bold]dsoxlab run[/bold] again.',
+    'protege_tentative_consommee':
+        'This attempt was already graded. Run [bold]dsoxlab run[/bold] for a new one.',
+    'protege_tentative_expiree':
+        'This attempt has expired. Run [bold]dsoxlab run[/bold] for a new one.',
+    'protege_tentative_inconnue':
+        'The server does not know this attempt. Run [bold]dsoxlab run[/bold] for a new one.',
+    'protege_epreuve_inconnue':
+        'The server does not grade this challenge. Check that your catalogue is up to date.',
+    'protege_note_locale_refusee':
+        'This catalogue is protected: [bold]{commande}[/bold] does not grade {lab_id}. The grade comes from the server: run [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_connectez_vous':
+        'Sign in with [bold]dsoxlab login[/bold], then try again.',
+    'protege_tentative_ouverte':
+        'Attempt opened on the grading server: {attempt_id}.',
+    'protege_catalogue_ordinaire':
+        '{lab_id} is not in a protected catalogue: use [bold]dsoxlab check[/bold].',
+    'protege_sans_tentative':
+        'No open attempt for {lab_id}. Run [bold]dsoxlab run {lab_id}[/bold] first.',
+    'protege_envoi_titre':
+        'These observations will be sent to {api}:',
+    'protege_sans_terminal':
+        'No terminal to ask for your consent: pass [bold]--yes[/bold] to send anyway.',
+    'protege_consentement':
+        'Send these observations for grading?',
+    'protege_rien_envoye':
+        'Nothing was sent.',
+    'protege_non_evalue':
+        'The server could not grade {count} criterion(s): the observations were incomplete. Nothing was recorded and the attempt stays open.',
+    'protege_rejoue':
+        'This submission had already been received: here is the same result.',
+    'protege_reussi':
+        'Challenge passed: [green]{score}/100[/green] (pass mark {seuil}).',
+    'protege_criteres_rates':
+        'Criteria not met:',
+    'protege_recu':
+        'Server receipt: {signature}…',
+    'protege_limite':
+        'Result "declared": the server graded what this machine reported. '
+        'It proves the state you sent, not who produced it.',
+    'protege_nouvelle_tentative':
+        'This attempt is closed. Run [bold]dsoxlab run {lab_id}[/bold] to try again.',
+    'protege_non_declare':
+        'This catalogue does not declare [bold]learning.protected[/bold].',
+    'protege_protocole_inconnu':
+        'This catalogue asks for protocol {declare}, this dsoxlab speaks {attendu}. Update dsoxlab.',
+    'protege_quota':
+        'Too many attempts on this challenge. Try again in {minutes} min.',
+    'protege_echoue_sans_detail':
+        'Challenge failed (pass mark {seuil}). The server does not say which criteria are missing: reread the mission.',
+    'lab_welcome_evaluate':
+        'Send your work for grading: shows what leaves, then the server grades.',
+    'protege_tentative_abandonnee':
+        'A newer attempt was opened since: only the latest one counts. Run [bold]dsoxlab run[/bold] again.',
+    'protege_renvoi':
+        'The previous submission got no answer: sending the same document again (collected at {collected_at}).',
+    'protege_preuve_rejouee':
+        'Result "replayed": the server ran the submitted file itself, in a fresh environment.',
 }

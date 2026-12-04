@@ -143,6 +143,7 @@ class VmRuntime(BaseRuntime):
         target_name: str | None = None,
         *,
         on_event: EventCallback | None = None,
+        parametres: dict[str, Any] | None = None,
     ) -> None:
         target = self._resolve_target(lab, target_name)
         repo_meta = self._repo_meta(lab)
@@ -179,6 +180,7 @@ class VmRuntime(BaseRuntime):
             playbook_path=setup,
             inventory=self._inventory(repo_meta, target),
             on_event=on_event,
+            extra_vars={"lab_params": parametres} if parametres is not None else None,
         )
         if not result.ok:
             raise RuntimeError(_(

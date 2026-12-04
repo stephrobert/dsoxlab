@@ -59,6 +59,7 @@ says what replaced it.
 | [0012](./0012-optional-hosts-stable-index.md) | Optional hosts get a stable index and leave through an `apply` without `-target` | 2026-11-14 |
 | [0013](./0013-refuse-out-of-contract-hosts.md) | Refuse to touch a state that holds hosts this `meta.yml` does not declare | 2026-11-14 |
 | [0014](./0014-catalog-table-measured-on-published-repos.md) | The catalogue table is measured on the published repositories, never typed | 2026-11-14 |
+| [0015](./0015-protected-validation.md) | Protected validation: server-side evaluation of local observations (proposed, POC) | 2026-12-04 |
 
 Numbers follow the order in which the records were written, not the order of the
 decisions: the first eight were already written somewhere in the code when this

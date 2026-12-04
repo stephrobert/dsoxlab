@@ -275,6 +275,8 @@ KNOWN_LAB_KEYS: frozenset[str] = frozenset({
     "criteria", "feedback", "transfer_of", "status",
     "criteria[].id", "criteria[].tests", "criteria[].label", "criteria[].lessons",
     "bloc", "bloc_order",
+    # ADR-0015 (POC) : ce que la validation protégée collecte.
+    "collect", "collect[].id", "collect[].kind", "collect[].root",
     "runtime", "validation",
     "runtime.type", "runtime.targets", "runtime.default",
     "runtime.snapshot_required", "runtime.session", "runtime.workdir",
@@ -300,6 +302,8 @@ KNOWN_META_KEYS: frozenset[str] = frozenset({
     "learning.sync.oauth_domain", "learning.sync.client_id",
     "learning.sync.callback_url",
     "learning.sync.callback_port",
+    # ADR-0015 (POC) : validation protégée, déclarée pour tout le catalogue.
+    "learning.protected", "learning.protected.protocol",
     "repo.id", "repo.category", "repo.title", "repo.blog_url", "repo.description",
     "repo.issues_url", "repo.solutions",
     "infra.provider", "infra.network", "infra.cidr", "infra.hosts", "infra.providers",
