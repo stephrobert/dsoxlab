@@ -1009,6 +1009,10 @@ Chaque lab déclare :
                        Sur un lab qui déclare [bold]exam_passing_score[/bold], rend aussi un
                        [yellow]verdict reçu / recalé[/yellow] face à ce seuil.
                        [dim]<id>[/dim] est optionnel si un lab est actif en session.
+
+  [cyan]evaluate[/cyan] [dim][<id>][/dim]      Catalogue protégé seulement : collecte ce que le lab déclare, l'affiche,
+                       puis l'envoie pour notation avec votre accord. Le score vient du serveur.
+    [dim]--yes[/dim]                Envoyer sans demander (les observations restent affichées).
   [cyan]progress[/cyan]             Résumé de progression par bloc (labs faits, score, challenge, capstone).
                        Les labs brouillons ne sont pas comptés, ici ni dans next.
     [dim]--json[/dim]               La même progression, en document.
@@ -2612,4 +2616,68 @@ hors ligne, elle se tait.
         '{ram} Mo · {cpu} vCPU · {disk} Go',
     'vm_detruite':
         'VM {nom} détruite, et ses fichiers retirés.',
+    'cmd_evaluate_help':
+        "Catalogue protégé : montre ce qui sera envoyé, puis fait noter l'épreuve par le serveur.",
+    'cmd_evaluate_arg':
+        'Identifiant du lab (optionnel si un lab est actif en session)',
+    'opt_evaluate_yes':
+        'Envoyer sans demander (les observations restent affichées).',
+    'protege_refuse':
+        'Le serveur de notation a refusé la demande ({statut} {code}).',
+    'protege_injoignable':
+        "Le serveur de notation est injoignable. Rien n'a été noté : réessayez une fois en ligne.",
+    'protege_version':
+        "L'épreuve a changé depuis l'ouverture de cette tentative. Relancez [bold]dsoxlab run[/bold].",
+    'protege_tentative_consommee':
+        'Cette tentative a déjà été notée. Lancez [bold]dsoxlab run[/bold] pour une nouvelle.',
+    'protege_tentative_expiree':
+        'Cette tentative a expiré. Lancez [bold]dsoxlab run[/bold] pour une nouvelle.',
+    'protege_tentative_inconnue':
+        'Le serveur ne connaît pas cette tentative. Lancez [bold]dsoxlab run[/bold] pour une nouvelle.',
+    'protege_epreuve_inconnue':
+        'Le serveur ne note pas cette épreuve. Vérifiez que votre catalogue est à jour.',
+    'protege_note_locale_refusee':
+        'Ce catalogue est protégé : [bold]{commande}[/bold] ne note pas {lab_id}. La note vient du serveur : lancez [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_connectez_vous':
+        'Connectez-vous avec [bold]dsoxlab login[/bold], puis réessayez.',
+    'protege_tentative_ouverte':
+        'Tentative ouverte sur le serveur de notation : {attempt_id}.',
+    'protege_catalogue_ordinaire':
+        "{lab_id} n'est pas dans un catalogue protégé : utilisez [bold]dsoxlab check[/bold].",
+    'protege_sans_tentative':
+        "Aucune tentative ouverte pour {lab_id}. Lancez d'abord [bold]dsoxlab run {lab_id}[/bold].",
+    'protege_envoi_titre':
+        'Ces observations seront envoyées à {api} :',
+    'protege_sans_terminal':
+        'Aucun terminal pour demander votre accord : passez [bold]--yes[/bold] pour envoyer quand même.',
+    'protege_consentement':
+        'Envoyer ces observations pour notation ?',
+    'protege_rien_envoye':
+        "Rien n'a été envoyé.",
+    'protege_non_evalue':
+        "Le serveur n'a pas pu noter {count} critère(s) : les observations étaient incomplètes. Rien n'est enregistré et la tentative reste ouverte.",
+    'protege_rejoue':
+        'Cet envoi avait déjà été reçu : voici le même résultat.',
+    'protege_reussi':
+        'Épreuve réussie : [green]{score}/100[/green] (seuil {seuil}).',
+    'protege_criteres_rates':
+        'Critères non atteints :',
+    'protege_recu':
+        'Reçu du serveur : {signature}…',
+    'protege_limite':
+        "Le serveur note ce que cette machine a rapporté. Il prouve l'état envoyé, pas qui l'a produit.",
+    'protege_nouvelle_tentative':
+        'Cette tentative est close. Lancez [bold]dsoxlab run {lab_id}[/bold] pour réessayer.',
+    'protege_non_declare':
+        'Ce catalogue ne déclare pas [bold]learning.protected[/bold].',
+    'protege_protocole_inconnu':
+        'Ce catalogue demande le protocole {declare}, cette dsoxlab parle {attendu}. Mettez dsoxlab à jour.',
+    'protege_quota':
+        'Trop de tentatives sur cette épreuve. Réessayez dans {minutes} min.',
+    'protege_echoue_sans_detail':
+        'Épreuve échouée (seuil {seuil}). Le serveur ne dit pas quels critères manquent : relisez la mission.',
+    'lab_welcome_evaluate':
+        'Envoie votre travail pour notation : montre ce qui part, puis le serveur note.',
+    'protege_tentative_abandonnee':
+        'Une tentative plus récente a été ouverte depuis : seule la dernière compte. Relancez [bold]dsoxlab run[/bold].',
 }

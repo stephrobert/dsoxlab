@@ -60,6 +60,7 @@ fiche dit ce qui l'a remplacée.
 | [0012](./0012-optional-hosts-stable-index.fr.md) | Les hôtes optionnels ont un index stable et partent par un `apply` sans `-target` | 2026-11-14 |
 | [0013](./0013-refuse-out-of-contract-hosts.fr.md) | Refuser de toucher un state qui porte des hôtes que ce `meta.yml` ne déclare pas | 2026-11-14 |
 | [0014](./0014-catalog-table-measured-on-published-repos.fr.md) | La table des catalogues se mesure sur les dépôts publiés, elle ne s'écrit jamais à la main | 2026-11-14 |
+| [0015](./0015-protected-validation.fr.md) | La validation protégée : évaluation serveur sur des observations locales (proposée, POC) | 2026-12-04 |
 
 Les numéros suivent l'ordre d'écriture des fiches, pas l'ordre des décisions :
 les huit premières étaient déjà écrites quelque part dans le code quand ce

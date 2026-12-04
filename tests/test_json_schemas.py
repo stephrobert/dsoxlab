@@ -64,6 +64,8 @@ NOEUDS_LAB: dict[str, tuple[str, ...]] = {
     "s": ("properties", "runtime", "properties", "services", "items"),
     "validation_data": ("properties", "validation"),
     "c": ("properties", "criteria", "items"),
+    # ADR-0015 (POC) : une entrée de `collect:`.
+    "entree": ("properties", "collect", "items"),
 }
 
 NOEUDS_META: dict[str, tuple[str, ...]] = {
@@ -72,6 +74,7 @@ NOEUDS_META: dict[str, tuple[str, ...]] = {
     "infra_data": ("properties", "infra"),
     "learning_data": ("properties", "learning"),
     "sync_data": ("properties", "learning", "properties", "sync"),
+    "protected_data": ("properties", "learning", "properties", "protected"),
     "h": ("properties", "infra", "properties", "hosts", "items"),
     "s": ("properties", "sections", "items"),
 }

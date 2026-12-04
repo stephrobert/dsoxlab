@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import webbrowser
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
@@ -80,6 +81,7 @@ from ._commun import (
     _verrou,
 )
 from ._socle import app
+from .protegee import ouvrir_si_protege
 
 logger = logging.getLogger(__name__)
 
@@ -192,14 +194,15 @@ def run(
         _ensure_services(lab, root)
         _monter_les_hotes_optionnels(root, lab, target)
         _refuser_les_cibles_non_montees(root, lab, target)
+        parametres = ouvrir_si_protege(root, lab)  # ADR-0015, None sinon
+        lancer = partial(run_lab, lab, target_name=target, root=root, parametres=parametres)
         try:
             if lab.runtime.type.value in ("vm", "kvm", "incus"):
                 _run_ansible_with_progress(
-                    lab.path / "setup.yaml",
-                    lambda cb: run_lab(lab, target_name=target, on_event=cb, root=root),
+                    lab.path / "setup.yaml", lambda cb: lancer(on_event=cb),
                 )
             else:
-                run_lab(lab, target_name=target, root=root)
+                lancer()
         except Interrupted as exc:
             _interrompu(exc, f"dsoxlab run {lab.id}")
         except InfraNotProvisioned:
@@ -231,7 +234,7 @@ def run(
     if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
         print_lab_challenge(lab, lang=lang)
 
-    print_lab_welcome(lab)
+    print_lab_welcome(lab, protege=parametres is not None)
 
     try:
         open_lab_session(lab)   # bloquant : sous-shell interactif

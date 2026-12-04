@@ -143,7 +143,7 @@ def test_run_appelle_le_controle_avant_le_playbook() -> None:
     import inspect
 
     source = inspect.getsource(parcours.run)
-    assert source.index("_refuser_les_cibles_non_montees") < source.index("run_lab(")
+    assert source.index("_refuser_les_cibles_non_montees") < source.index("run_lab")
 
 
 def test_les_cles_existent_en_anglais_et_en_francais() -> None:
