@@ -158,9 +158,53 @@ def lire_tentative(root: Path, lab: LabDefinition) -> Tentative | None:
         return None
 
 
+def _fichier(root: Path, lab: LabDefinition) -> Path:
+    return repertoire_etat(root, lab.id) / FICHIER_TENTATIVE
+
+
+def document_en_attente(root: Path, lab: LabDefinition) -> dict[str, Any] | None:
+    """Le document déjà envoyé sans réponse lue, s'il y en a un.
+
+    Après une coupure, le serveur a peut-être noté. Le renvoyer À L'IDENTIQUE
+    (même ``operationId``, mêmes octets) lui fait rendre le même résultat
+    (``rejoue``) ; un document recollecté serait refusé comme une seconde
+    évaluation de la même tentative.
+    """
+    try:
+        doc = json.loads(_fichier(root, lab).read_text(encoding="utf-8")).get("document")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _ecrire_document(root: Path, lab: LabDefinition, doc: dict[str, Any] | None) -> None:
+    fichier = _fichier(root, lab)
+    try:
+        etat = json.loads(fichier.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(etat, dict):
+        return
+    if doc is None:
+        etat.pop("document", None)
+    else:
+        etat["document"] = doc
+    fichier.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
+
+
+def garder_document(root: Path, lab: LabDefinition, doc: dict[str, Any]) -> None:
+    """Retient le document AVANT l'envoi : c'est lui qu'on renverra après une coupure."""
+    _ecrire_document(root, lab, doc)
+
+
+def oublier_document(root: Path, lab: LabDefinition) -> None:
+    """Après un 422 (collecte incomplète), la prochaine évaluation recollecte."""
+    _ecrire_document(root, lab, None)
+
+
 def clore_tentative(root: Path, lab: LabDefinition) -> None:
     """Oublie la tentative : après une évaluation notée, il faut un nouveau `run`."""
-    (repertoire_etat(root, lab.id) / FICHIER_TENTATIVE).unlink(missing_ok=True)
+    _fichier(root, lab).unlink(missing_ok=True)
 
 
 # ─── collecte ────────────────────────────────────────────────────────

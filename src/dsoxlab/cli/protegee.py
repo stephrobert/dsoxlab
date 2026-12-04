@@ -162,9 +162,15 @@ def evaluate(
         error(_("protege_sans_tentative", lab_id=lab.id))
         raise typer.Exit(2)
 
-    doc = vp.document(root, repo_meta, lab, tentative, vp.collecter(lab), __version__)
+    doc = vp.document_en_attente(root, lab)
+    if doc is None:
+        doc = vp.document(root, repo_meta, lab, tentative, vp.collecter(lab), __version__)
+    else:
+        # Un envoi précédent est resté sans réponse : on renvoie le même.
+        info(_("protege_renvoi", collected_at=str(doc.get("collected_at", "?"))))
 
     _obtenir_l_accord(portail.api, doc["observations"], yes)
+    vp.garder_document(root, lab, doc)
 
     with _verrou(root, "evaluate"):
         try:
@@ -178,7 +184,9 @@ def evaluate(
             raise typer.Exit(2) from None
 
         if statut == 422:
-            # Collecte incomplète : rien n'est noté, la tentative reste ouverte.
+            # Collecte incomplète : rien n'est noté, la tentative reste ouverte,
+            # et la prochaine évaluation recollecte.
+            vp.oublier_document(root, lab)
             manquantes = rep.get("missing")
             warn(_("protege_non_evalue", count=len(manquantes) if isinstance(manquantes, list) else 0))
             raise typer.Exit(2)

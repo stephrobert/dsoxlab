@@ -2623,4 +2623,6 @@ silent.
         'Send your work for grading: shows what leaves, then the server grades.',
     'protege_tentative_abandonnee':
         'A newer attempt was opened since: only the latest one counts. Run [bold]dsoxlab run[/bold] again.',
+    'protege_renvoi':
+        'The previous submission got no answer: sending the same document again (collected at {collected_at}).',
 }

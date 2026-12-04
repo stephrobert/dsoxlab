@@ -2680,4 +2680,6 @@ hors ligne, elle se tait.
         'Envoie votre travail pour notation : montre ce qui part, puis le serveur note.',
     'protege_tentative_abandonnee':
         'Une tentative plus récente a été ouverte depuis : seule la dernière compte. Relancez [bold]dsoxlab run[/bold].',
+    'protege_renvoi':
+        "L'envoi précédent est resté sans réponse : renvoi du même document (collecté à {collected_at}).",
 }
