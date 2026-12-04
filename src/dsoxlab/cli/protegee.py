@@ -130,7 +130,8 @@ def _dire_le_verdict(lab_id: str, rep: dict[str, Any], score: int, seuil: int, r
     recu = rep.get("receipt")
     if isinstance(recu, dict) and recu.get("signature"):
         note(_("protege_recu", signature=str(recu["signature"])[:16]))
-    note(_("protege_limite"))
+    # ADR-0015 point 10 : sans mention lisible, on ne promet pas plus que « déclaré ».
+    note(_("protege_preuve_rejouee" if rep.get("evidence") == "replayed" else "protege_limite"))
     if not passed:
         note(_("protege_nouvelle_tentative", lab_id=lab_id))
         raise typer.Exit(1)

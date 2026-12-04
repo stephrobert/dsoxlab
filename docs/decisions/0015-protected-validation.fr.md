@@ -143,10 +143,11 @@ plafond de tentatives.** Le serveur génère la variante à chaque tentative : i
 tire les exigences (qui lit, qui écrit, qui exécute) et les noms, et garde la
 réponse qui en découle. Une réponse apprise sur une tentative ne vaut pas pour
 la suivante. Le nombre de tentatives est plafonné par compte et par épreuve sur
-une fenêtre glissante (5 par heure dans le POC), au-delà un 429 donne l'attente.
+une fenêtre glissante (10 par heure dans le POC), au-delà un 429 donne l'attente.
+Toutes les ouvertures comptent, abandonnées comprises.
 Une seule tentative est ouverte à la fois : en ouvrir une abandonne la
-précédente, et une tentative vit 30 minutes. Sinon on ouvre cinq tentatives et
-on joue la variante la plus facile. Changer seulement les noms ne suffit pas :
+précédente, et une tentative vit 30 minutes. Sinon on ouvre plusieurs tentatives
+et on joue la variante la plus facile. Changer seulement les noms ne suffit pas :
 c'est ce que le challenger a cassé.
 
 **9. Le résultat vit sur le serveur, et seulement là.** Pour une épreuve
@@ -159,6 +160,40 @@ d'`evaluate`, et le serveur garde une route qui vérifie un reçu contre sa base
 Les catalogues ordinaires ne changent pas : `check` et `submit` y écrivent dans
 `.dsoxlab.db` comme avant. Seul reste en local, hors SQLite, l'identifiant de la
 tentative ouverte (`tentative-protegee.json`), retiré après l'évaluation.
+
+**10. Chaque résultat dit d'où il vient : « déclaré » ou « rejoué ».**
+« Déclaré » : le serveur a noté les observations envoyées par la CLI, sans rien
+relancer. C'est le cas de toutes les épreuves du POC. « Rejoué » : le serveur a
+relancé lui-même le fichier livré (point 12). La mention est portée par la
+réponse d'évaluation et par le reçu signé (`evidence: declared | replayed`), et
+le site l'affiche à côté de chaque réussite. Une réponse sans mention lisible
+vaut « déclaré » : on ne promet jamais plus que ce qui a été vérifié. Le
+classement ne tient pas compte de la vitesse ni du nombre d'essais, que les
+comptes multiples faussent par construction, et il est figé à la publication du
+corrigé. Aucun prix.
+
+**11. Une épreuve classée livre un fichier.** Pour compter dans le classement,
+une épreuve fait produire un fichier : `compose.yaml`, Dockerfile, manifeste,
+playbook, configuration Terraform. Le moteur l'envoie comme un fichier déclaré
+dans `collect:`, contenu borné, montré avant l'accord : il ne sait pas ce
+qu'est Compose. Envoyer le fichier que l'apprenant a écrit pour l'épreuve n'est
+pas de la sur-collecte ; envoyer ses journaux ou son historique en serait. Les
+épreuves dont le résultat est l'état d'une machine restent possibles, mais
+plafonnent à « déclaré » et ne sont pas classées.
+
+**12. Le rejeu : d'abord à la main, puis automatique.** Le serveur lance le
+fichier livré dans un environnement neuf, sans secret, à durée limitée, avec
+des valeurs que l'apprenant n'a jamais vues, et fait lui-même les contrôles.
+Avant tout rejeu, le fichier est filtré par une liste d'autorisation (images
+permises ; refus de `privileged`, des montages de chemins de l'hôte, de
+`network_mode: host`) : on autorise par liste, on n'interdit pas par liste. Au
+départ, le propriétaire du site rejoue à la main les fichiers des dix premiers
+de chaque défi avant de publier le classement, et l'annonce : « tout résultat
+classé peut être rejoué ». Le rejeu automatique (une machine jetable par
+évaluation, par exemple AWS CodeBuild) ne vient que lorsque le volume le
+justifie et que le lanceur a été éprouvé contre un fichier hostile. La version
+de l'outil rejoué est épinglée et écrite dans l'énoncé. Un fichier réussi chez
+l'apprenant mais échoué au rejeu s'affiche « à revoir », jamais « triche ».
 
 **Mesuré par un challenger le 2026-12-04**, sur le POC local et sans accès au
 serveur. Le premier passage a retrouvé toutes les règles en 126 s, par force
@@ -178,6 +213,10 @@ non garanti », mesurée. Pour une épreuve dont la réponse tient dans une peti
 table, le mode protégé prouve que la personne connaissait la réponse, pas
 qu'elle a fait le travail.
 
+**La parade retenue** (étude de Fable puis décision du propriétaire du site,
+2026-12-04) : les points 10 à 12. Seul le rejeu par le serveur d'un fichier qui
+marche rend la CLI modifiée inutile. Il ne règle pas la copie d'une solution.
+
 ## Conséquences
 
 - **Ce que le mode garantit, et ce qu'il ne garantit pas** (arbitrage du
@@ -186,7 +225,14 @@ qu'elle a fait le travail.
     données versionnées dans un stockage privé, jamais dans le catalogue ;
   - **verdict authentique : oui.** Le reçu est signé par le serveur, et il porte
     l'horodatage serveur de l'évaluation ;
-  - **état observé authentique : non garanti.** L'apprenant contrôle sa machine
+  - **fichier rejoué : oui**, pour les épreuves qui livrent un fichier et dont le
+    résultat porte la mention « rejoué » : le serveur a lancé ce fichier lui-même,
+    dans un environnement neuf. Ni que la personne l'a écrit elle-même (une
+    solution copiée passe le rejeu), ni un classement juste (comptes multiples et
+    partage restent possibles) : le classement est un tableau de réussites, pas un
+    concours ;
+  - **état observé authentique : non garanti** pour un résultat « déclaré ».
+    L'apprenant contrôle sa machine
     et peut modifier la CLI. Le reçu prouve que le serveur a évalué les
     observations reçues, **pas que le challenge est résolu**. Un secret injecté
     dans l'environnement n'est pas présenté comme une garantie.
@@ -200,7 +246,9 @@ qu'elle a fait le travail.
   - quand l'énoncé donne la réponse (le cas de `l1-permissions-ugo` dans le
     catalogue Linux), le mode ne cache que le barème : c'est pourquoi les
     énoncés du catalogue dédié s'écrivent en intentions.
-  Ce n'est ni une certification ni une garantie anti-triche.
+  Ce n'est ni une certification ni une garantie anti-triche. Le jour où un défi
+  porte un enjeu, il doit s'exécuter entièrement côté serveur, avec une
+  identité vérifiée.
 - **Une double maintenance** : règles privées d'un côté, tests publics de
   l'autre. Elle se réduit en générant les règles depuis une seule source, et par
   une CI bloquante qui rejoue chaque état dans les deux moteurs. Le banc a déjà
@@ -217,6 +265,12 @@ qu'elle a fait le travail.
 - **Côté portail** : deux routes, une table des tentatives, la signature du
   reçu, des quotas, et les règles dans un dépôt privé dont la CI compare les
   identifiants de critères et le `lab_digest` au catalogue public.
+- **Le lanceur de rejeu** est propre à une famille d'épreuves (Compose,
+  Terraform…), pas à une épreuve : c'est un écart assumé à « aucun code par
+  challenge ». Restent à mesurer avant de l'automatiser : la durée et le prix
+  réels d'un rejeu, sa résistance à un fichier hostile, le taux de faux échecs
+  (architecture, version de l'outil), et si les six opérateurs suffisent pour
+  des règles sur le contenu d'un `compose.yaml`.
 - **Le mode hors ligne reste entier.** Les labs classiques n'exigent aucune
   connexion.
 
@@ -227,6 +281,7 @@ qu'elle a fait le travail.
 - **La double maintenance coûte plus que ce qu'elle protège** une fois mesurée
   sur les trois cas du POC : revenir aux seuls tirages locaux et au retour
   minimal de `feedback: verdict`.
-- **La sur-collecte devient nécessaire** pour qu'un collecteur ne désigne pas la
+- **La sur-collecte devient nécessaire** (au-delà du fichier livré, point 11)
+  pour qu'un collecteur ne désigne pas la
   réponse : le mode n'est alors plus compatible avec la minimisation des
   données, et il faut le restreindre aux runtimes `vm`.

@@ -2608,7 +2608,8 @@ silent.
     'protege_recu':
         'Server receipt: {signature}…',
     'protege_limite':
-        'The server grades what this machine reported. It proves the state you sent, not who produced it.',
+        'Result "declared": the server graded what this machine reported. '
+        'It proves the state you sent, not who produced it.',
     'protege_nouvelle_tentative':
         'This attempt is closed. Run [bold]dsoxlab run {lab_id}[/bold] to try again.',
     'protege_non_declare':
@@ -2625,4 +2626,6 @@ silent.
         'A newer attempt was opened since: only the latest one counts. Run [bold]dsoxlab run[/bold] again.',
     'protege_renvoi':
         'The previous submission got no answer: sending the same document again (collected at {collected_at}).',
+    'protege_preuve_rejouee':
+        'Result "replayed": the server ran the submitted file itself, in a fresh environment.',
 }

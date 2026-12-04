@@ -2665,7 +2665,8 @@ hors ligne, elle se tait.
     'protege_recu':
         'Reçu du serveur : {signature}…',
     'protege_limite':
-        "Le serveur note ce que cette machine a rapporté. Il prouve l'état envoyé, pas qui l'a produit.",
+        "Résultat « déclaré » : le serveur a noté ce que cette machine a rapporté. "
+        "Il prouve l'état envoyé, pas qui l'a produit.",
     'protege_nouvelle_tentative':
         'Cette tentative est close. Lancez [bold]dsoxlab run {lab_id}[/bold] pour réessayer.',
     'protege_non_declare':
@@ -2682,4 +2683,6 @@ hors ligne, elle se tait.
         'Une tentative plus récente a été ouverte depuis : seule la dernière compte. Relancez [bold]dsoxlab run[/bold].',
     'protege_renvoi':
         "L'envoi précédent est resté sans réponse : renvoi du même document (collecté à {collected_at}).",
+    'protege_preuve_rejouee':
+        'Résultat « rejoué » : le serveur a relancé lui-même le fichier livré, dans un environnement neuf.',
 }

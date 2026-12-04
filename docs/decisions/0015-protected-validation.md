@@ -142,9 +142,10 @@ attempts.** The server generates the variant for each attempt: it draws the
 requirements (who reads, who writes, who runs) and the names, and keeps the
 answer that follows from them. An answer learned on one attempt does not carry
 over to the next. Attempts are capped per account and per exam over a sliding
-window (5 per hour in the POC); beyond that a 429 gives the wait. Only one
+window (10 per hour in the POC); beyond that a 429 gives the wait. Every
+opening counts, abandoned ones included. Only one
 attempt is open at a time: opening one abandons the previous one, and an
-attempt lives 30 minutes. Otherwise one opens five attempts and plays the
+attempt lives 30 minutes. Otherwise one opens several attempts and plays the
 easiest variant. Changing only the names is not enough: that is what the
 challenger broke.
 
@@ -158,6 +159,37 @@ of `evaluate`, and the server keeps a route that checks a receipt against its
 database. Ordinary catalogues do not change: `check` and `submit` write to
 `.dsoxlab.db` as before. The only local trace, outside SQLite, is the open
 attempt's identifier (`tentative-protegee.json`), removed after evaluation.
+
+**10. Every result states where it comes from: "declared" or "replayed".**
+"Declared": the server graded the observations the CLI sent, without running
+anything. That is the case for every exam in the POC. "Replayed": the server ran
+the submitted file itself (point 12). The mention is carried by the evaluation
+response and by the signed receipt (`evidence: declared | replayed`), and the
+site shows it next to each pass. A response without a readable mention counts as
+"declared": we never promise more than what was checked. The leaderboard ignores
+speed and number of tries, which multiple accounts skew by construction, and it
+is frozen when the solution is published. No prizes.
+
+**11. A ranked exam delivers a file.** To count on the leaderboard, an exam
+has the learner produce a file: `compose.yaml`, Dockerfile, manifest, playbook,
+Terraform configuration. The engine sends it as a file declared in `collect:`,
+bounded content, shown before consent: it does not know what Compose is.
+Sending the file the learner wrote for the exam is not over-collection; sending
+their logs or shell history would be. Exams whose result is a machine state
+remain possible, but cap at "declared" and are not ranked.
+
+**12. Replay: manual first, then automatic.** The server runs the submitted
+file in a fresh environment, with no secrets, a time limit and values the
+learner never saw, and performs the checks itself. Before any replay, the file
+goes through an allow-list (permitted images; `privileged`, host path mounts and
+`network_mode: host` refused): allow by list, never deny by list. At first, the
+site owner replays by hand the files of the top ten of each challenge before
+publishing the leaderboard, and says so: "any ranked result may be replayed".
+Automatic replay (one throwaway machine per evaluation, for example AWS
+CodeBuild) only comes once the volume justifies it and the runner has been
+tested against a hostile file. The version of the replayed tool is pinned and
+written in the task. A file that passed on the learner's machine but failed on
+replay is shown as "to review", never as "cheating".
 
 **Measured by a challenger on 2026-12-04**, on the local POC and without access
 to the server. The first pass recovered every rule in 126 s by brute force
@@ -176,6 +208,10 @@ from memory. That is the "authentic observed state: not guaranteed" limit,
 measured. For an exam whose answer fits in a small table, protected mode proves
 the person knew the answer, not that they did the work.
 
+**The chosen counter** (study by Fable, then decision of the site owner,
+2026-12-04): points 10 to 12. Only a server replay of a working file makes a
+modified CLI useless. It does not address copying a solution.
+
 ## Consequences
 
 - **What the mode guarantees, and what it does not** (decision of the site
@@ -184,7 +220,13 @@ the person knew the answer, not that they did the work.
     private storage, never in the catalogue;
   - **authentic verdict: yes.** The receipt is signed by the server and carries
     the server timestamp of the evaluation;
-  - **authentic observed state: not guaranteed.** The learner controls their
+  - **replayed file: yes**, for exams that deliver a file and whose result is
+    marked "replayed": the server ran that file itself, in a fresh environment.
+    Neither that the person wrote it themselves (a copied solution passes the
+    replay) nor a fair leaderboard (multiple accounts and sharing remain
+    possible): the leaderboard is a table of passes, not a contest;
+  - **authentic observed state: not guaranteed** for a "declared" result. The
+    learner controls their
     machine and can modify the CLI. The receipt proves that the server evaluated
     the observations it received, **not that the challenge is solved**. A secret
     injected into the environment is not presented as a guarantee.
@@ -199,7 +241,9 @@ the person knew the answer, not that they did the work.
   - when the task gives the answer away (the case of `l1-permissions-ugo` in
     the Linux catalog), the mode only hides the scoring: this is why the
     dedicated catalog's tasks are written as intents.
-  It is neither a certification nor an anti-cheat guarantee.
+  It is neither a certification nor an anti-cheat guarantee. The day a
+  challenge carries a stake, it must run entirely server-side, with a verified
+  identity.
 - **Double maintenance**: private rules on one side, public tests on the other.
   It shrinks by generating the rules from a single source, and with a blocking
   CI that replays each state in both engines. The bench already found a drift:
@@ -214,6 +258,12 @@ the person knew the answer, not that they did the work.
 - **On the portal side**: two routes, an attempts table, receipt signing,
   quotas, and the rules in a private repository whose CI compares criterion
   identifiers and `lab_digest` with the public catalog.
+- **The replay runner** is specific to a family of exams (Compose,
+  Terraform…), not to one exam: an accepted departure from "no code per
+  challenge". Still to measure before automating it: the real duration and
+  price of a replay, its resistance to a hostile file, the false-failure rate
+  (architecture, tool version), and whether the six operators are enough for
+  rules on the content of a `compose.yaml`.
 - **Offline mode stays whole.** Classic labs require no connection.
 
 ## What would reverse it
@@ -223,6 +273,7 @@ the person knew the answer, not that they did the work.
 - **Double maintenance costs more than it protects** once measured on the
   POC's three cases: go back to local draws only and the minimal feedback of
   `feedback: verdict`.
-- **Over-collection becomes necessary** so that a collector does not point at
+- **Over-collection becomes necessary** (beyond the delivered file, point 11)
+  so that a collector does not point at
   the answer: the mode is then no longer compatible with data minimization, and
   it must be restricted to `vm` runtimes.
