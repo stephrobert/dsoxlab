@@ -1,17 +1,15 @@
-"""Validation protégée : tentative ouverte par le serveur, collecte locale, note serveur.
+"""Validation protégée : mesures collectées en local, note calculée par le serveur.
 
-Voir docs/decisions/0015-protected-validation.md (POC, issue #424).
+Voir docs/decisions/0015-protected-validation.md (issue #424).
 
 CE QUE CE MODULE NE FAIT JAMAIS
 
-- Il n'écrit pas sur disque les valeurs tirées par le serveur : elles passent en
-  mémoire au ``setup.yaml``. Seul l'identifiant de la tentative est retenu.
 - Il ne parle qu'à l'API du portail ``learning.sync``, celle à laquelle la
   session est liée. Le bloc ``learning.protected`` ne porte aucune adresse.
 - Il ne collecte que ce que ``collect:`` déclare : le type et le mode des
   entrées du répertoire de travail (``files``), et le contenu des seuls fichiers
-  nommés un par un (``content``, ADR-0015 point 11). Jamais rien hors de ce
-  répertoire, jamais à travers un lien symbolique.
+  nommés un par un (``content``). Jamais rien hors de ce répertoire, jamais à
+  travers un lien symbolique.
 - Il ne calcule aucun score : le score de ce mode est celui du serveur.
 """
 
@@ -23,9 +21,9 @@ import logging
 import os
 import stat
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -42,7 +40,8 @@ logger = logging.getLogger(__name__)
 
 PROTOCOLE = "dsoxlab-challenge/1"
 DELAI = 20.0
-FICHIER_TENTATIVE = "tentative-protegee.json"
+#: Le dernier document envoyé sans note reçue.
+FICHIER_ENVOI = "envoi-protege.json"
 
 #: Bornes du collecteur `files` : un répertoire de travail d'épreuve est petit.
 #: Au-delà, la collecte s'arrête et le dit (`truncated`), au lieu d'envoyer un
@@ -51,12 +50,6 @@ ENTREES_MAX = 500
 PROFONDEUR_MAX = 4
 #: Taille maximale d'un fichier envoyé par le collecteur `content`.
 CONTENU_MAX = 64 * 1024
-
-
-@dataclass(frozen=True)
-class Tentative:
-    attempt_id: str
-    expire_le: int
 
 
 def est_protege(repo_meta: RepoMetadata | None) -> bool:
@@ -68,22 +61,44 @@ def portail(repo_meta: RepoMetadata | None) -> sync_service.Portail:
     """Le portail qui note ce catalogue, ou une erreur qui nomme le manque."""
     if repo_meta is None or repo_meta.learning.protected is None:
         raise SyncIndisponible("protege_non_declare")
-    if repo_meta.learning.protected.protocol != PROTOCOLE:
-        raise SyncIndisponible(
-            "protege_protocole_inconnu",
-            declare=repo_meta.learning.protected.protocol or "-",
-            attendu=PROTOCOLE,
-        )
+    protocole = repo_meta.learning.protected.protocol
+    if protocole != PROTOCOLE:
+        raise SyncIndisponible("protege_protocole_inconnu", declare=protocole or "-", attendu=PROTOCOLE)
     return sync_service.configuration(repo_meta)
 
 
-def _appeler(p: sync_service.Portail, chemin: str, corps: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    jeton = sync_service.session_valide(p.identite).acces
+def _refus(erreur: urllib.error.HTTPError, chemin: str) -> dict[str, Any]:
+    """La réponse d'une collecte incomplète (422), sinon ``ErreurPortail``."""
+    try:
+        charge = json.loads(transport.lire_erreur(erreur).decode("utf-8", "replace"))
+    except ValueError:
+        charge = {}
+    if not isinstance(charge, dict):
+        charge = {}
+    if erreur.code == 422 and charge.get("verdict") == "not_evaluated":
+        # Pas un refus : une collecte incomplète, que le serveur n'a pas notée.
+        return charge
+    bloc = charge.get("erreur")
+    if not isinstance(bloc, dict):
+        bloc = {}
+    attente = bloc.get("retry_after")
+    code = str(bloc.get("code") or "http")
+    logger.warning("Protected validation refused %s: %s %s", chemin, erreur.code, code)
+    raise ErreurPortail(
+        int(erreur.code), code,
+        detail=str(attente) if isinstance(attente, int) and not isinstance(attente, bool) else "",
+    ) from None
+
+
+def envoyer(p: sync_service.Portail, lab_id: str, doc: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Envoie le document. Rend (statut, réponse) : 200 noté, 422 non évalué."""
+    session = sync_service.session_valide(p.identite)
+    chemin = f"/v1/challenges/{urllib.parse.quote(lab_id, safe='')}/envois"
     requete = urllib.request.Request(  # noqa: S310 — adresse validée par sync_service.configuration
         f"{p.api.rstrip('/')}{chemin}",
-        data=json.dumps(corps, ensure_ascii=False).encode("utf-8"),
+        data=json.dumps(doc, ensure_ascii=False).encode("utf-8"),
         headers={
-            "authorization": f"Bearer {jeton}",
+            "authorization": f"Bearer {session.acces}",
             "content-type": "application/json",
             "accept": "application/json",
             "user-agent": "dsoxlab",
@@ -94,22 +109,7 @@ def _appeler(p: sync_service.Portail, chemin: str, corps: dict[str, Any]) -> tup
     try:
         statut, brut = transport.ouvrir(requete, DELAI)
     except urllib.error.HTTPError as erreur:
-        brut = transport.lire_erreur(erreur)
-        try:
-            charge = json.loads(brut.decode("utf-8", "replace"))
-        except ValueError:
-            charge = {}
-        if erreur.code == 422 and isinstance(charge, dict) and charge.get("verdict") == "not_evaluated":
-            # Pas un refus : une collecte incomplète, que le serveur n'a pas notée.
-            return 422, charge
-        bloc = charge.get("erreur") if isinstance(charge, dict) else None
-        code = str(bloc.get("code")) if isinstance(bloc, dict) and bloc.get("code") else "http"
-        attente = bloc.get("retry_after") if isinstance(bloc, dict) else None
-        logger.warning("Protected validation refused %s: %s %s", chemin, erreur.code, code)
-        raise ErreurPortail(
-            int(erreur.code), code,
-            detail=str(attente) if isinstance(attente, int) and not isinstance(attente, bool) else "",
-        ) from None
+        return 422, _refus(erreur, chemin)
     except urllib.error.URLError as erreur:
         logger.warning("Protected validation server unreachable: %s", erreur.reason)
         raise ErreurPortail(0, "injoignable", detail=str(erreur.reason)) from None
@@ -117,98 +117,9 @@ def _appeler(p: sync_service.Portail, chemin: str, corps: dict[str, Any]) -> tup
         charge = json.loads(brut.decode("utf-8"))
     except ValueError:
         raise ErreurPortail(0, "reponse_illisible") from None
-    if not isinstance(charge, dict):
+    if not isinstance(charge, dict) or not isinstance(charge.get("score"), int):
         raise ErreurPortail(0, "reponse_illisible")
     return statut, charge
-
-
-# ─── tentative ───────────────────────────────────────────────────────
-
-def ouvrir_tentative(
-    p: sync_service.Portail, root: Path, repo_meta: RepoMetadata, lab: LabDefinition
-) -> tuple[Tentative, dict[str, Any]]:
-    """Ouvre une tentative : rend son identifiant et les paramètres tirés.
-
-    Les paramètres ne sont rendus qu'à l'appelant, qui les passe au
-    ``setup.yaml`` ; seul l'identifiant est écrit dans l'état du lab.
-    """
-    _, rep = _appeler(p, "/v1/challenge/attempts", {
-        "schema": "dsoxlab-challenge-attempt",
-        "version": 1,
-        "catalog": repo_meta.id,
-        "lab": lab.id,
-        "lab_digest": empreinte_du_lab(lab),
-        "operationId": str(uuid.uuid4()),
-    })
-    attempt_id, params, expire = rep.get("attempt_id"), rep.get("params"), rep.get("expires_at")
-    if not isinstance(attempt_id, str) or not isinstance(params, dict):
-        raise ErreurPortail(0, "reponse_illisible")
-    tentative = Tentative(attempt_id=attempt_id, expire_le=int(expire or 0))
-    etat = repertoire_etat(root, lab.id)
-    etat.mkdir(parents=True, exist_ok=True)
-    (etat / FICHIER_TENTATIVE).write_text(
-        json.dumps({"attempt_id": tentative.attempt_id, "expires_at": tentative.expire_le}),
-        encoding="utf-8",
-    )
-    return tentative, params
-
-
-def lire_tentative(root: Path, lab: LabDefinition) -> Tentative | None:
-    fichier = repertoire_etat(root, lab.id) / FICHIER_TENTATIVE
-    try:
-        brut = json.loads(fichier.read_text(encoding="utf-8"))
-        return Tentative(attempt_id=str(brut["attempt_id"]), expire_le=int(brut["expires_at"]))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-def _fichier(root: Path, lab: LabDefinition) -> Path:
-    return repertoire_etat(root, lab.id) / FICHIER_TENTATIVE
-
-
-def document_en_attente(root: Path, lab: LabDefinition) -> dict[str, Any] | None:
-    """Le document déjà envoyé sans réponse lue, s'il y en a un.
-
-    Après une coupure, le serveur a peut-être noté. Le renvoyer À L'IDENTIQUE
-    (même ``operationId``, mêmes octets) lui fait rendre le même résultat
-    (``rejoue``) ; un document recollecté serait refusé comme une seconde
-    évaluation de la même tentative.
-    """
-    try:
-        doc = json.loads(_fichier(root, lab).read_text(encoding="utf-8")).get("document")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return doc if isinstance(doc, dict) else None
-
-
-def _ecrire_document(root: Path, lab: LabDefinition, doc: dict[str, Any] | None) -> None:
-    fichier = _fichier(root, lab)
-    try:
-        etat = json.loads(fichier.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    if not isinstance(etat, dict):
-        return
-    if doc is None:
-        etat.pop("document", None)
-    else:
-        etat["document"] = doc
-    fichier.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
-
-
-def garder_document(root: Path, lab: LabDefinition, doc: dict[str, Any]) -> None:
-    """Retient le document AVANT l'envoi : c'est lui qu'on renverra après une coupure."""
-    _ecrire_document(root, lab, doc)
-
-
-def oublier_document(root: Path, lab: LabDefinition) -> None:
-    """Après un 422 (collecte incomplète), la prochaine évaluation recollecte."""
-    _ecrire_document(root, lab, None)
-
-
-def clore_tentative(root: Path, lab: LabDefinition) -> None:
-    """Oublie la tentative : après une évaluation notée, il faut un nouveau `run`."""
-    _fichier(root, lab).unlink(missing_ok=True)
 
 
 # ─── collecte ────────────────────────────────────────────────────────
@@ -296,7 +207,7 @@ def collecter(lab: LabDefinition) -> dict[str, Any]:
 
 
 def document(
-    root: Path, repo_meta: RepoMetadata, lab: LabDefinition, tentative: Tentative,
+    root: Path, repo_meta: RepoMetadata, lab: LabDefinition,
     observations: dict[str, Any], version_moteur: str,
 ) -> dict[str, Any]:
     """Le document envoyé, tel quel : c'est aussi ce que l'apprenant relit avant d'accepter."""
@@ -306,8 +217,7 @@ def document(
         "catalog": repo_meta.id,
         "lab": lab.id,
         "lab_digest": empreinte_du_lab(lab),
-        "catalog_revision": revision_du_catalogue(root),
-        "attempt_id": tentative.attempt_id,
+        "catalog_revision": revision_du_catalogue(root) or "unknown",  # le serveur exige un texte
         "operationId": str(uuid.uuid4()),
         "collected_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "engine_version": version_moteur,
@@ -315,6 +225,29 @@ def document(
     }
 
 
-def evaluer(p: sync_service.Portail, doc: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Envoie le document. Rend (statut, réponse) : 200 noté, 422 non évalué."""
-    return _appeler(p, "/v1/challenge/evaluations", doc)
+# ─── renvoi après une coupure ────────────────────────────────────────
+
+def a_envoyer(root: Path, lab: LabDefinition, doc: dict[str, Any]) -> dict[str, Any]:
+    """Le document à envoyer, retenu AVANT l'envoi.
+
+    Si un envoi des mêmes mesures est resté sans note, c'est lui qui repart, à
+    l'identique : le serveur a peut-être répondu dans le vide, et le même
+    ``operationId`` lui fait rendre le même résultat sans compter deux envois.
+    """
+    etat = repertoire_etat(root, lab.id)
+    try:
+        ancien = json.loads((etat / FICHIER_ENVOI).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ancien = None
+    if isinstance(ancien, dict) and all(
+        ancien.get(cle) == doc[cle] for cle in ("catalog", "lab", "lab_digest", "observations")
+    ):
+        return ancien
+    etat.mkdir(parents=True, exist_ok=True)
+    (etat / FICHIER_ENVOI).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return doc
+
+
+def oublier_envoi(root: Path, lab: LabDefinition) -> None:
+    """Après une note reçue : le prochain envoi sera un nouvel envoi."""
+    (repertoire_etat(root, lab.id) / FICHIER_ENVOI).unlink(missing_ok=True)

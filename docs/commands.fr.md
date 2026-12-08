@@ -32,7 +32,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab demo` | Installe un catalogue de démonstration et joue un premier lab, sans rien cloner ni provisionner. |
 | `dsoxlab destroy` | Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. |
 | `dsoxlab doctor` | Diagnostique l'environnement (runtimes, outils, labs détectés). |
-| `dsoxlab evaluate` | Catalogue protégé : montre ce qui sera envoyé, puis fait noter l'épreuve par le serveur. |
+| `dsoxlab evaluate` | Catalogue protégé : montre ce qui part, puis envoie les mesures pour notation. |
 | `dsoxlab export` | Exporter tous les résultats en un document JSON, pour les relire ailleurs |
 | `dsoxlab fullhelp` | Affiche le guide complet de la plateforme (concepts, workflow, commandes). |
 | `dsoxlab guide` | Affiche l'URL du guide en ligne du lab. |

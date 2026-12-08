@@ -1667,11 +1667,12 @@ _COMMANDES_DE_SESSION = (
     ("dsoxlab hint", "lab_welcome_hint"),
 )
 
-#: Épreuve protégée (ADR-0015) : la note vient du serveur, par `evaluate`.
-#: `check`, `submit` et `hint` n'y notent rien, les proposer égarerait.
+#: Épreuve protégée (ADR-0015) : `check` mesure en local, `evaluate` envoie.
+#: `submit` et `hint` n'y servent à rien, les proposer égarerait.
 _COMMANDES_PROTEGEES = (
     ("dsoxlab course", "lab_welcome_course"),
     ("dsoxlab challenge", "lab_welcome_challenge"),
+    ("dsoxlab check", "lab_welcome_mesure"),
     ("dsoxlab evaluate", "lab_welcome_evaluate"),
 )
 

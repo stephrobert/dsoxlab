@@ -499,12 +499,8 @@ def run_lab(
     *,
     on_event: EventCallback | None = None,
     root: Path | None = None,
-    parametres: dict[str, Any] | None = None,
 ) -> None:
     """Prépare et démarre l'environnement du lab (setup uniquement).
-
-    ``parametres`` : les valeurs d'une tentative protégée, transmises au
-    ``setup.yaml`` sous ``lab_params`` (docs/decisions/0015-protected-validation.md).
 
     ``root`` sert à retenir le point de départ du travail, ce qui permet à
     ``dsoxlab status`` de distinguer plus tard un lab *prêt* d'un lab *en
@@ -513,7 +509,7 @@ def run_lab(
     lieu ferait dire « en cours » d'un lab que rien n'a préparé.
     """
     runtime = _manager.get(lab)
-    runtime.start(lab, target_name, on_event=on_event, parametres=parametres)
+    runtime.start(lab, target_name, on_event=on_event)
     if root is not None:
         from .lab_state import enregistrer_depart
 

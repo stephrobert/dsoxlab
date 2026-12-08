@@ -45,7 +45,6 @@ import re
 import shutil
 import sys
 from pathlib import Path
-from typing import Any
 
 from ..discovery.repo import find_meta_yml
 from ..i18n import _
@@ -107,7 +106,6 @@ class ShellRuntime(BaseRuntime):
         target_name: str | None = None,
         *,
         on_event: EventCallback | None = None,
-        parametres: dict[str, Any] | None = None,
     ) -> None:
         """Crée le ``workdir``, copie les fixtures déclarées, joue ``setup.yaml``.
 
@@ -156,7 +154,7 @@ class ShellRuntime(BaseRuntime):
             logger.info("fixture %s -> %s", src.name, dst)
 
         # Après les fixtures : le playbook peut s'appuyer sur ce qu'elles posent.
-        self._jouer(lab, "setup.yaml", on_event, parametres)
+        self._jouer(lab, "setup.yaml", on_event)
 
     def session_spec(self, lab: LabDefinition) -> SessionSpec:
         """Un sous-shell dans ``<workdir>/``.
@@ -209,13 +207,7 @@ class ShellRuntime(BaseRuntime):
 
     # ─── helpers ──────────────────────────────────────────────────────
 
-    def _jouer(
-        self,
-        lab: LabDefinition,
-        nom: str,
-        on_event: EventCallback | None,
-        parametres: dict[str, Any] | None = None,
-    ) -> None:
+    def _jouer(self, lab: LabDefinition, nom: str, on_event: EventCallback | None) -> None:
         """Joue ``<lab>/<nom>`` sur localhost s'il existe, sinon ne fait rien.
 
         Un échec lève ``RuntimeError`` : la CLI l'attrape déjà autour de
@@ -245,7 +237,6 @@ class ShellRuntime(BaseRuntime):
                 "lab_id": lab.id,
                 "lab_workdir": str(self._workdir_path(lab)),
                 "lab_state_dir": str(etat),
-                **({"lab_params": parametres} if parametres is not None else {}),
             },
             on_event=on_event,
         )
