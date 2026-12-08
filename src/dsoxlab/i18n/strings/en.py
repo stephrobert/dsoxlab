@@ -2591,6 +2591,8 @@ silent.
         'No open attempt for {lab_id}. Run [bold]dsoxlab run {lab_id}[/bold] first.',
     'protege_envoi_fichier':
         'Content of {chemin} ({octets} bytes), sent as is:',
+    'protege_mesures_pretes':
+        '{passes}/{total} checks pass locally. Nothing is recorded: the score and the points come from the server. To send the measurements: [bold]dsoxlab evaluate {lab_id}[/bold].',
     'protege_envoi_titre':
         'These observations will be sent to {api}:',
     'protege_sans_terminal':

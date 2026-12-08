@@ -5,6 +5,8 @@ Voir docs/decisions/0015-protected-validation.md (POC, issue #424).
 `check` et `submit` n'envoient toujours rien. Dans un catalogue protégé, ils
 refusent de noter et renvoient vers `evaluate`, la seule commande qui envoie,
 après avoir montré ce qu'elle envoie et obtenu l'accord de l'apprenant.
+Exception : pour un lab qui déclare un collecteur `content`, `check` joue les
+tests, qui écrivent le fichier de mesures, sans rien inscrire.
 """
 
 from __future__ import annotations
@@ -57,10 +59,23 @@ def _dire_le_refus(erreur: ErreurPortail) -> None:
         note(_(cle))
 
 
+def mesure_pour_envoi(root: Path, lab: LabDefinition) -> bool:
+    """Vrai si les tests de ce lab protégé écrivent un fichier de mesures à envoyer.
+
+    Un tel lab se vérifie en local par `check`, qui n'inscrit rien : la note et
+    les points viennent du serveur, après `evaluate`.
+    """
+    from ..services.validation_protegee import est_protege
+
+    return est_protege(_read_repo(root)) and any(spec.kind == "content" for spec in lab.collect)
+
+
 def refuser_si_protege(root: Path, lab: LabDefinition, commande: str) -> None:
     """`check` et `submit` ne notent pas une épreuve protégée : la note vient du serveur."""
     from ..services.validation_protegee import est_protege
 
+    if commande == "check" and mesure_pour_envoi(root, lab):
+        return
     if est_protege(_read_repo(root)):
         error(_("protege_note_locale_refusee", commande=commande, lab_id=lab.id))
         raise typer.Exit(2)

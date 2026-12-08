@@ -83,7 +83,7 @@ from ._commun import (
 )
 from ._socle import app
 from ._validation import _run_check
-from .protegee import refuser_si_protege
+from .protegee import mesure_pour_envoi, refuser_si_protege
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,7 @@ def check(
                 # qui n'a rien collecté rend 0 sans être inscrite, et un
                 # tableau de bord qui l'ignorerait afficherait un lab « raté »
                 # là où rien n'a pu être joué.
-                "recorded": a_mesure(result),
+                "recorded": a_mesure(result) and not mesure_pour_envoi(root, lab),
                 # Les tests collectés qui n'ont PAS tourné, et le verdict en
                 # un mot. `ok` reste ce qu'il était, « aucun test n'a
                 # échoué », ce qui est vrai d'une suite entièrement skippée :
@@ -171,6 +171,11 @@ def check(
         # « 0 / 100 ». pytest sort en 0 quand tout skippe, donc `result.ok`
         # ne peut pas servir de verdict ici.
         raise typer.Exit(1)
+    if mesure_pour_envoi(root, lab):
+        # Ni `submit` ni `push` ici : l'envoi passe par `evaluate`, déjà annoncé.
+        if not result.ok:
+            raise typer.Exit(1)
+        return
     if result.ok:
         success(_("all_tests_passed"))
         info(_("check_tip_submit"))
