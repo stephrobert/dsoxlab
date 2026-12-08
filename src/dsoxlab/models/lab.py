@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
@@ -41,6 +41,16 @@ class CollectorSpec:
     id: str
     kind: str
     root: str = "workdir"
+    path: str = ""
+    """Pour `kind: content` : le fichier à envoyer, relatif à `root`."""
+
+
+def _chemin_de_contenu(entree: dict[str, object], lab_yaml: Path) -> str:
+    """Le `path` d'un collecteur `content` : un fichier, jamais hors de la racine."""
+    chemin = PurePosixPath(str(entree.get("path") or ""))
+    if not chemin.parts or chemin.is_absolute() or ".." in chemin.parts:
+        raise LabYamlError(f"{lab_yaml}: a content collector needs a relative path without '..'")
+    return chemin.as_posix()
 
 
 def _lire_collecte(valeur: object, lab_yaml: Path) -> tuple[CollectorSpec, ...]:
@@ -56,6 +66,7 @@ def _lire_collecte(valeur: object, lab_yaml: Path) -> tuple[CollectorSpec, ...]:
         sortie.append(CollectorSpec(
             id=str(entree["id"]), kind=str(entree["kind"]),
             root=str(entree.get("root") or "workdir"),
+            path=_chemin_de_contenu(entree, lab_yaml) if entree["kind"] == "content" else "",
         ))
     return tuple(sortie)
 

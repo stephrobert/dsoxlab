@@ -9,13 +9,15 @@ CE QUE CE MODULE NE FAIT JAMAIS
 - Il ne parle qu'à l'API du portail ``learning.sync``, celle à laquelle la
   session est liée. Le bloc ``learning.protected`` ne porte aucune adresse.
 - Il ne collecte que ce que ``collect:`` déclare : le type et le mode des
-  entrées du répertoire de travail, jamais leur contenu, jamais rien hors de ce
-  répertoire.
+  entrées du répertoire de travail (``files``), et le contenu des seuls fichiers
+  nommés un par un (``content``, ADR-0015 point 11). Jamais rien hors de ce
+  répertoire, jamais à travers un lien symbolique.
 - Il ne calcule aucun score : le score de ce mode est celui du serveur.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -47,6 +49,8 @@ FICHIER_TENTATIVE = "tentative-protegee.json"
 #: inventaire du disque.
 ENTREES_MAX = 500
 PROFONDEUR_MAX = 4
+#: Taille maximale d'un fichier envoyé par le collecteur `content`.
+CONTENU_MAX = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -242,9 +246,46 @@ def _collecter_fichiers(racine: Path) -> dict[str, Any]:
     return {"kind": "files", "root": "workdir", "files": entrees, "truncated": tronque}
 
 
+def _lire_borne(fichier: Path) -> bytes | None:
+    """Au plus ``CONTENU_MAX + 1`` octets d'un fichier ordinaire, sinon ``None``."""
+    # O_NONBLOCK : un tube nommé posé à la place du fichier ne bloque pas.
+    descripteur = os.open(fichier, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descripteur, "rb") as flux:
+        if not stat.S_ISREG(os.fstat(descripteur).st_mode):
+            return None
+        return flux.read(CONTENU_MAX + 1)
+
+
+def _collecter_contenu(racine: Path, chemin: str) -> dict[str, Any]:
+    """Le texte d'un fichier nommé, ou la raison pour laquelle il ne part pas."""
+    base = {"kind": "content", "path": chemin}
+    fichier = racine / chemin
+    try:
+        # `racine` est déjà résolue : un écart signale un lien symbolique, au
+        # bout du chemin ou au milieu, qui sortirait du répertoire de travail.
+        if fichier.resolve(strict=True) != fichier:
+            return {**base, "error": "symlink"}
+        brut = _lire_borne(fichier)
+    except FileNotFoundError:
+        return {**base, "error": "missing"}
+    except OSError:
+        return {**base, "error": "unreadable"}
+    if brut is None:
+        return {**base, "error": "not_a_file"}
+    if len(brut) > CONTENU_MAX:
+        return {**base, "error": "too_large"}
+    try:
+        texte = brut.decode("utf-8")
+    except UnicodeDecodeError:
+        return {**base, "error": "not_text"}
+    return {**base, "content": texte, "sha256": hashlib.sha256(brut).hexdigest()}
+
+
 def _collecter(spec: CollectorSpec, lab: LabDefinition) -> dict[str, Any]:
     if spec.kind == "files" and spec.root == "workdir":
         return _collecter_fichiers((lab.path / lab.runtime.workdir).resolve())
+    if spec.kind == "content" and spec.root == "workdir":
+        return _collecter_contenu((lab.path / lab.runtime.workdir).resolve(), spec.path)
     # Un collecteur que ce moteur ne connaît pas n'invente rien : il le dit, et
     # le serveur rendra ses critères `not_evaluated`.
     return {"kind": spec.kind, "error": "unsupported_collector"}

@@ -96,10 +96,31 @@ def ouvrir_si_protege(root: Path, lab: LabDefinition) -> dict[str, Any] | None:
     return params
 
 
-def _obtenir_l_accord(api: str, observations: object, yes: bool) -> None:
+def _lisible(texte: str) -> str:
+    """Le texte tel qu'il part, les caractères de contrôle rendus visibles."""
+    return "".join(c if c in "\n\t" or c.isprintable() else repr(c)[1:-1] for c in texte)
+
+
+def _montrer(observations: dict[str, Any]) -> None:
+    """Le JSON des observations, puis chaque fichier envoyé, ligne par ligne."""
+    fichiers = {
+        nom: obs for nom, obs in observations.items()
+        if isinstance(obs, dict) and isinstance(obs.get("content"), str)
+    }
+    resume = {
+        nom: {k: v for k, v in obs.items() if k != "content"} if nom in fichiers else obs
+        for nom, obs in observations.items()
+    }
+    console.print_json(json.dumps(resume, ensure_ascii=False))
+    for obs in fichiers.values():
+        info(_("protege_envoi_fichier", chemin=obs["path"], octets=len(obs["content"].encode())))
+        console.print(_lisible(obs["content"]), markup=False, highlight=False, emoji=False, soft_wrap=True)
+
+
+def _obtenir_l_accord(api: str, observations: dict[str, Any], yes: bool) -> None:
     """Montre exactement ce qui part, et n'envoie rien sans accord."""
     info(_("protege_envoi_titre", api=api))
-    console.print_json(json.dumps(observations, ensure_ascii=False))
+    _montrer(observations)
     if yes:
         return
     if not sys.stdin.isatty():

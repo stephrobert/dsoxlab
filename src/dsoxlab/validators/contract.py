@@ -277,6 +277,7 @@ KNOWN_LAB_KEYS: frozenset[str] = frozenset({
     "bloc", "bloc_order",
     # ADR-0015 (POC) : ce que la validation protégée collecte.
     "collect", "collect[].id", "collect[].kind", "collect[].root",
+    "collect[].path",
     "runtime", "validation",
     "runtime.type", "runtime.targets", "runtime.default",
     "runtime.snapshot_required", "runtime.session", "runtime.workdir",

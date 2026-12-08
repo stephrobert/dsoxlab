@@ -2589,6 +2589,8 @@ silent.
         '{lab_id} is not in a protected catalogue: use [bold]dsoxlab check[/bold].',
     'protege_sans_tentative':
         'No open attempt for {lab_id}. Run [bold]dsoxlab run {lab_id}[/bold] first.',
+    'protege_envoi_fichier':
+        'Content of {chemin} ({octets} bytes), sent as is:',
     'protege_envoi_titre':
         'These observations will be sent to {api}:',
     'protege_sans_terminal':

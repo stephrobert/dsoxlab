@@ -2646,6 +2646,8 @@ hors ligne, elle se tait.
         "{lab_id} n'est pas dans un catalogue protégé : utilisez [bold]dsoxlab check[/bold].",
     'protege_sans_tentative':
         "Aucune tentative ouverte pour {lab_id}. Lancez d'abord [bold]dsoxlab run {lab_id}[/bold].",
+    'protege_envoi_fichier':
+        'Contenu de {chemin} ({octets} octets), envoyé tel quel :',
     'protege_envoi_titre':
         'Ces observations seront envoyées à {api} :',
     'protege_sans_terminal':
