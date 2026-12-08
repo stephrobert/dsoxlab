@@ -1009,6 +1009,10 @@ Chaque lab déclare :
                        Sur un lab qui déclare [bold]exam_passing_score[/bold], rend aussi un
                        [yellow]verdict reçu / recalé[/yellow] face à ce seuil.
                        [dim]<id>[/dim] est optionnel si un lab est actif en session.
+
+  [cyan]evaluate[/cyan] [dim][<id>][/dim]      Catalogue protégé seulement : affiche les mesures écrites par check, puis
+                       les envoie avec votre accord. Score, critères et points viennent du serveur.
+    [dim]--yes[/dim]                Envoyer sans demander (les observations restent affichées).
   [cyan]progress[/cyan]             Résumé de progression par bloc (labs faits, score, challenge, capstone).
                        Les labs brouillons ne sont pas comptés, ici ni dans next.
     [dim]--json[/dim]               La même progression, en document.
@@ -2612,4 +2616,66 @@ hors ligne, elle se tait.
         '{ram} Mo · {cpu} vCPU · {disk} Go',
     'vm_detruite':
         'VM {nom} détruite, et ses fichiers retirés.',
+    'cmd_evaluate_arg':
+        'Identifiant du lab (optionnel si un lab est actif en session)',
+    'opt_evaluate_yes':
+        'Envoyer sans demander (les observations restent affichées).',
+    'protege_refuse':
+        'Le serveur de notation a refusé la demande ({statut} {code}).',
+    'protege_injoignable':
+        "Le serveur de notation est injoignable. Rien n'a été noté : réessayez une fois en ligne.",
+    'protege_epreuve_inconnue':
+        'Le serveur ne note pas cette épreuve. Vérifiez que votre catalogue est à jour.',
+    'protege_note_locale_refusee':
+        'Ce catalogue est protégé : [bold]{commande}[/bold] ne note pas {lab_id}. La note vient du serveur : lancez [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_catalogue_ordinaire':
+        "{lab_id} n'est pas dans un catalogue protégé : utilisez [bold]dsoxlab check[/bold].",
+    'protege_envoi_fichier':
+        'Contenu de {chemin} ({octets} octets), envoyé tel quel :',
+    'protege_mesures_pretes':
+        '{passes}/{total} contrôles passent en local. Rien n\'est enregistré : le score et les points viennent du serveur. Pour envoyer les mesures : [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_envoi_titre':
+        'Ces observations seront envoyées à {api} :',
+    'protege_sans_terminal':
+        'Aucun terminal pour demander votre accord : passez [bold]--yes[/bold] pour envoyer quand même.',
+    'protege_consentement':
+        'Envoyer ces observations pour notation ?',
+    'protege_rien_envoye':
+        "Rien n'a été envoyé.",
+    'protege_non_declare':
+        'Ce catalogue ne déclare pas [bold]learning.protected[/bold].',
+    'protege_protocole_inconnu':
+        'Ce catalogue demande le protocole {declare}, cette dsoxlab parle {attendu}. Mettez dsoxlab à jour.',
+    'cmd_evaluate_help':
+        "Catalogue protégé : montre ce qui part, puis envoie les mesures pour notation.",
+    'protege_connectez_vous':
+        "Connectez-vous avec [bold]dsoxlab login[/bold], puis recommencez.",
+    'protege_non_evalue':
+        "Rien n'a été noté : mesures manquantes ({noms}). Lancez [bold]dsoxlab check {lab_id}[/bold], puis renvoyez.",
+    'protege_limite':
+        "Le serveur note ce que cette machine a déclaré : cela ne prouve pas qui a fait le travail.",
+    'protege_quota':
+        "Trop d'envois. Réessayez dans {minutes} min.",
+    'lab_welcome_mesure':
+        "Mesurer votre travail sur cette machine : rien ne sort.",
+    'lab_welcome_evaluate':
+        "Envoyer les mesures : montre ce qui part, puis le serveur note.",
+    'protege_lab_a_mettre_a_jour':
+        "Ce lab n'est plus à la version acceptée : lancez [bold]dsoxlab catalog update[/bold], puis recommencez.",
+    'protege_non_ouvert':
+        "Ce challenge n'est pas encore ouvert.",
+    'protege_trop_gros':
+        "Les mesures dépassent la taille acceptée par le serveur.",
+    'protege_schema':
+        "Le serveur ne comprend pas ce document : mettez à jour dsoxlab et le catalogue.",
+    'protege_score':
+        "Score : [green]{score}/100[/green]",
+    'protege_criteres':
+        "Critères :",
+    'protege_conditions':
+        "Conditions (un seul échec ramène le score à 0) :",
+    'protege_points':
+        "Points : {points} (palier {palier}). Votre meilleur : {meilleur}.",
+    'protege_rang':
+        "Rang : {rang}",
 }

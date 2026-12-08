@@ -992,6 +992,10 @@ Each lab declares:
                        [yellow]pass / fail verdict[/yellow] against that mark.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
+  [cyan]evaluate[/cyan] [dim][<id>][/dim]      Protected catalogue only: show the measurements written by check, then
+                       send them once you agree. Score, criteria and points come from the server.
+    [dim]--yes[/dim]                Send without asking (the observations are still displayed).
+
   [cyan]progress[/cyan]             Bloc-by-bloc progression summary (labs done, score, challenge, capstone).
                        Draft labs are not counted, here nor in next.
     [dim]--json[/dim]               The same progression, as a document.
@@ -2555,4 +2559,66 @@ silent.
         '{ram} MB · {cpu} vCPU · {disk} GB',
     'vm_detruite':
         'VM {nom} destroyed, and its files removed.',
+    'cmd_evaluate_arg':
+        'Lab identifier (optional if a lab is active in session)',
+    'opt_evaluate_yes':
+        'Send without asking (the observations are still displayed).',
+    'protege_refuse':
+        'The grading server refused the request ({statut} {code}).',
+    'protege_injoignable':
+        'The grading server cannot be reached. Nothing was graded: try again once you are online.',
+    'protege_epreuve_inconnue':
+        'The server does not grade this challenge. Check that your catalogue is up to date.',
+    'protege_note_locale_refusee':
+        'This catalogue is protected: [bold]{commande}[/bold] does not grade {lab_id}. The grade comes from the server: run [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_catalogue_ordinaire':
+        '{lab_id} is not in a protected catalogue: use [bold]dsoxlab check[/bold].',
+    'protege_envoi_fichier':
+        'Content of {chemin} ({octets} bytes), sent as is:',
+    'protege_mesures_pretes':
+        '{passes}/{total} checks pass locally. Nothing is recorded: the score and the points come from the server. To send the measurements: [bold]dsoxlab evaluate {lab_id}[/bold].',
+    'protege_envoi_titre':
+        'These observations will be sent to {api}:',
+    'protege_sans_terminal':
+        'No terminal to ask for your consent: pass [bold]--yes[/bold] to send anyway.',
+    'protege_consentement':
+        'Send these observations for grading?',
+    'protege_rien_envoye':
+        'Nothing was sent.',
+    'protege_non_declare':
+        'This catalogue does not declare [bold]learning.protected[/bold].',
+    'protege_protocole_inconnu':
+        'This catalogue asks for protocol {declare}, this dsoxlab speaks {attendu}. Update dsoxlab.',
+    'cmd_evaluate_help':
+        "Protected catalogue: show what will be sent, then send the measurements for grading.",
+    'protege_connectez_vous':
+        "Sign in with [bold]dsoxlab login[/bold], then try again.",
+    'protege_non_evalue':
+        "Nothing was graded: measurements missing ({noms}). Run [bold]dsoxlab check {lab_id}[/bold], then send again.",
+    'protege_limite':
+        "The server grades what this machine reported: it does not prove who did the work.",
+    'protege_quota':
+        "Too many submissions. Try again in {minutes} min.",
+    'lab_welcome_mesure':
+        "Measure your work on this machine: nothing leaves.",
+    'lab_welcome_evaluate':
+        "Send the measurements: shows what leaves, then the server grades.",
+    'protege_lab_a_mettre_a_jour':
+        "This lab is no longer the accepted version: run [bold]dsoxlab catalog update[/bold], then try again.",
+    'protege_non_ouvert':
+        "This challenge is not open yet.",
+    'protege_trop_gros':
+        "The measurements are larger than the server accepts.",
+    'protege_schema':
+        "The server does not understand this document: update dsoxlab and the catalogue.",
+    'protege_score':
+        "Score: [green]{score}/100[/green]",
+    'protege_criteres':
+        "Criteria:",
+    'protege_conditions':
+        "Conditions (one failure brings the score to 0):",
+    'protege_points':
+        "Points: {points} (tier {palier}). Your best: {meilleur}.",
+    'protege_rang':
+        "Rank: {rang}",
 }

@@ -85,6 +85,21 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
       "description": "Optional. Id of another lab of the same catalog of which this lab is a transfer variant: same capability, with the context, a constraint or the diagnosis changed. A variant is an ordinary lab (lab, challenge or capstone) with its own id and its own results: nothing changes in the database, the export, the push or the score, and the relation never turns a guided lab into proof. validate-structure checks that the target exists, is not the lab itself and is not itself a variant (a family is one original lab and its variants, never a chain), and that neither side is a validation lab."
     },
+    "collect": {
+      "type": "array",
+      "description": "Protected validation only (ADR-0015, POC). What the engine collects and sends to the validation server, and nothing else. Ignored by catalogues that do not declare learning.protected.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$", "description": "Name of the observation, as the server rules read it." },
+          "kind": { "type": "string", "enum": ["files", "content"], "description": "Collector family. `files`: type and mode of each entry under `root`, never their content. `content`: the text of the single file named by `path`, shown to the learner before it is sent." },
+          "path": { "type": "string", "minLength": 1, "description": "`content` only: the file to send, relative to `root`, without `..`. At most 64 KiB of UTF-8 text, never read through a symlink." },
+          "root": { "type": "string", "enum": ["workdir"], "default": "workdir", "description": "Where a `files` collector reads. Only the lab working directory in this POC." }
+        }
+      }
+    },
     "lab_type": {
       "type": "string",
       "enum": ["lab", "challenge", "capstone", "validation"],

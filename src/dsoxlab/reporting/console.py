@@ -1667,8 +1667,17 @@ _COMMANDES_DE_SESSION = (
     ("dsoxlab hint", "lab_welcome_hint"),
 )
 
+#: Épreuve protégée (ADR-0015) : `check` mesure en local, `evaluate` envoie.
+#: `submit` et `hint` n'y servent à rien, les proposer égarerait.
+_COMMANDES_PROTEGEES = (
+    ("dsoxlab course", "lab_welcome_course"),
+    ("dsoxlab challenge", "lab_welcome_challenge"),
+    ("dsoxlab check", "lab_welcome_mesure"),
+    ("dsoxlab evaluate", "lab_welcome_evaluate"),
+)
 
-def print_lab_welcome(lab: LabDefinition) -> None:
+
+def print_lab_welcome(lab: LabDefinition, *, protege: bool = False) -> None:
     """Le premier écran d'un apprenant : où il atterrit, et quoi taper.
 
     Il portait dix-huit lignes dont une liste de commandes écrites en phrases,
@@ -1717,7 +1726,7 @@ def print_lab_welcome(lab: LabDefinition) -> None:
     commandes = Table.grid(padding=(0, 3))
     commandes.add_column(style="bold cyan", no_wrap=True)
     commandes.add_column(overflow="fold")
-    for nom, cle in _COMMANDES_DE_SESSION:
+    for nom, cle in _COMMANDES_PROTEGEES if protege else _COMMANDES_DE_SESSION:
         commandes.add_row(nom, _(cle))
 
     corps = Group(

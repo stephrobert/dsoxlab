@@ -220,12 +220,20 @@ def _valider(
     # Les services conteneurisés (émulateur cloud, base…) doivent être debout
     # avant que pytest ne s'exécute : les tests pilotent l'API qu'ils exposent.
     _ensure_services(lab, root, quiet=quiet)
+    from .protegee import mesure_pour_envoi
 
     if not quiet:
         info(_("validating", lab_id=texte_affichable(lab.id)))
     result = _run_check_with_progress(lab, target, quiet=quiet)
     if not result.ok and not quiet:
         _montrer_l_echec(lab, result)
+
+    if mesure_pour_envoi(root, lab):
+        # ADR-0015 point 9 : le résultat vit sur le serveur. Rien dans la base.
+        if not quiet:
+            info(_("protege_mesures_pretes", passes=result.passed, total=result.total,
+                   lab_id=texte_affichable(lab.id)))
+        return result, 0, 0
 
     evaluation = evaluate_lab(root, lab, result)
     if not lab.is_exercise:

@@ -80,6 +80,7 @@ from ._commun import (
     _verrou,
 )
 from ._socle import app
+from .protegee import catalogue_protege
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +232,7 @@ def run(
     if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
         print_lab_challenge(lab, lang=lang)
 
-    print_lab_welcome(lab)
+    print_lab_welcome(lab, protege=catalogue_protege(root))
 
     try:
         open_lab_session(lab)   # bloquant : sous-shell interactif

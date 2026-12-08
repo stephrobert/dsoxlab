@@ -106,6 +106,23 @@
               "description": "Port of the loopback address where authorization returns. FIXED, not ephemeral: the provider compares return URLs exactly, port included, so it must appear verbatim in the client configuration. Absent means not declared, and the connection says so rather than inventing one."
             }
           }
+        },
+        "protected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocol"
+          ],
+          "description": "Protected validation (ADR-0015, POC): this catalogue's exams are graded by the validation server of the portal declared in `sync`, from observations collected locally. Declared for the whole catalogue. Absent: labs are validated locally, as always.",
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "dsoxlab-challenge/1"
+              ],
+              "description": "The protected validation contract. Only `dsoxlab-challenge/1` exists."
+            }
+          }
         }
       }
     },

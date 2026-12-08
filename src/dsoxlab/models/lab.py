@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
@@ -28,6 +28,47 @@ FEEDBACK_POLICIES: tuple[str, ...] = ("full", "first-line", "verdict")
 #: Les deux états de publication d'un lab. ``published`` est le défaut : un
 #: catalogue écrit avant l'apparition du champ ne change pas.
 LAB_STATUSES: tuple[str, ...] = ("published", "draft")
+
+
+@dataclass(frozen=True)
+class CollectorSpec:
+    """Un collecteur de la validation protégée (ADR-0015, POC).
+
+    Il dit ce que le moteur lit et envoie au serveur, et rien d'autre. Ignoré
+    tant que le catalogue ne déclare pas ``learning.protected``.
+    """
+
+    id: str
+    kind: str
+    root: str = "workdir"
+    path: str = ""
+    """Pour `kind: content` : le fichier à envoyer, relatif à `root`."""
+
+
+def _chemin_de_contenu(entree: dict[str, object], lab_yaml: Path) -> str:
+    """Le `path` d'un collecteur `content` : un fichier, jamais hors de la racine."""
+    chemin = PurePosixPath(str(entree.get("path") or ""))
+    if not chemin.parts or chemin.is_absolute() or ".." in chemin.parts:
+        raise LabYamlError(f"{lab_yaml}: a content collector needs a relative path without '..'")
+    return chemin.as_posix()
+
+
+def _lire_collecte(valeur: object, lab_yaml: Path) -> tuple[CollectorSpec, ...]:
+    """``collect:``, ou un tuple vide. Une entrée mal formée lève ``ValueError``."""
+    if valeur is None:
+        return ()
+    if not isinstance(valeur, list):
+        raise LabYamlError(f"{lab_yaml}: collect must be a list")
+    sortie = []
+    for entree in valeur:
+        if not isinstance(entree, dict) or not entree.get("id") or not entree.get("kind"):
+            raise LabYamlError(f"{lab_yaml}: each collect entry needs an id and a kind")
+        sortie.append(CollectorSpec(
+            id=str(entree["id"]), kind=str(entree["kind"]),
+            root=str(entree.get("root") or "workdir"),
+            path=_chemin_de_contenu(entree, lab_yaml) if entree["kind"] == "content" else "",
+        ))
+    return tuple(sortie)
 
 
 @dataclass(frozen=True)
@@ -392,6 +433,9 @@ class LabDefinition:
     ``validate-structure`` la signale ; l'exécution, elle, applique le défaut.
     Voir :attr:`feedback_policy`."""
 
+    collect: tuple[CollectorSpec, ...] = ()
+    """Les collecteurs de la validation protégée (``collect:``), vides par défaut."""
+
     status: str = "published"
     """L'état de publication déclaré par ``status:``, tel quel.
 
@@ -539,14 +583,11 @@ class LabDefinition:
             # était silencieusement éclatée en caractères, ce qui est pire
             # qu'une erreur : l'exigence devenait une liste de lettres qui ne
             # bloquait rien.
-            exam_blocking_checks=tuple(
-                as_str_list(
-                    data.get("exam_blocking_checks"),
-                    "exam_blocking_checks",
-                    lab_yaml,
-                )
-            ),
+            exam_blocking_checks=tuple(as_str_list(
+                data.get("exam_blocking_checks"), "exam_blocking_checks", lab_yaml
+            )),
             criteria=_lire_criteres(data, lab_yaml, lang),
+            collect=_lire_collecte(data.get("collect"), lab_yaml),
             feedback=None if data.get("feedback") is None else str(data["feedback"]),
             status=(
                 "published" if data.get("status") is None else str(data["status"])
