@@ -1,6 +1,6 @@
 # ADR-0015: Protected validation, server-side evaluation of local observations
 
-**Status:** proposed (POC, not implemented yet)
+**Status:** accepted on 2026-12-08, implementation in progress
 **Date:** 2026-12-04 (0.11.7, issue #424)
 
 **Language:** [English](./0015-protected-validation.md) · [Français](./0015-protected-validation.fr.md)
@@ -58,222 +58,56 @@ Measurements of 2026-12-04, on the catalogs present on the reference machine
 
 ## Decision
 
-**0. A dedicated catalog, `challenge-devops`.** Protected exams live in their
-own repository, designed for this mode: tasks written as intents, parameterized `setup.yaml`,
-declared collectors. The mode is declared at catalog level (`meta.yml`), not lab
-by lab. The existing training catalogs are neither converted nor modified, and
-their labs stay validated locally as they are today.
+Revised on 2026-12-08 by the site owner: no submission is replayed on virtual
+machines; the machine sends plain measurements that a Lambda function can grade.
 
-**1. A mode requested explicitly.** `check`, `submit` and `push` do not change
-and send nothing more. Protected validation
-goes through an explicit request (command or option, to be set at the next
-step). It requires a `dsoxlab login` session. Before sending anything, it shows
-the list of collected data and asks for consent. It never silently falls back
-to a local validation presented as equivalent. Consenting to evaluation is not
-consenting to the public ranking.
+**1. A dedicated catalogue.** Challenges live in their own repository, which
+declares `learning.protected: {protocol: dsoxlab-challenge/1}`. Existing training
+catalogues do not change.
 
-**2. The server draws the variant, the `setup.yaml` applies it.** When an
-attempt opens, the server returns an `attempt_id`, a variant and its values. It
-keeps the expected answer. The `setup.yaml` receives these values as variables:
-the public repository only holds the list of possible variants, not the one
-being played. What is drawn reaches the lab machine in clear: the pilot's
-`setup.yaml` writes it to `MISSION.txt`, it is the brief. Only the expected
-answer stays on the server.
+**2. `check` measures, `evaluate` sends.** The lab tests write `mesures.json` in
+the working directory: raw values, no verdict. `check` runs them and records
+nothing. `evaluate` shows the file, asks for consent, then sends it. `submit` is
+refused in a protected catalogue. `run` talks to no server.
 
-**3. The task gives the intent, not the value.** For example "this file must
-stay private to its owner" instead of "mode 0600". The server draws which file
-gets which rule.
+**3. A bounded collection.** The lab names what leaves (`collect:`). The
+`content` collector sends one named file of the working directory, never through
+a symbolic link, 64 KB at most. The server never sends a command to run.
 
-**4. Generic, broad and bounded collectors.** Four families for the POC: file
-tree (type, owner, group, mode, bounded content), systemd unit (all its state
-properties), Kubernetes objects of a namespace, key-value answer files. A
-collector never names more than the task names: it reads the whole working
-directory, or all the properties of a named unit, rather than the single path
-that would be the answer. Values fixed by the catalog (a cluster address range,
-for example) stay on the server and are not collected. No collector reads the
-environment, secrets, tokens or an arbitrary file of the machine. The server
-never sends a command to run.
+**4. A single address.** The submission goes to
+`POST {learning.sync.api}/v1/challenges/{lab}/envois`, with the `dsoxlab login`
+session. The existing check, which binds the session to that address, applies
+unchanged.
 
-**5. The observation contract.** It reuses what `src/dsoxlab/sync/` already
-carries: the PKCE session bound to the portal, the bounded transport without
-redirects, the `operationId` that can be replayed without a double effect, and
-the identifiers of an attempt (`attempt_id`, `lab_digest`, `catalog_revision`).
+**5. The contract.** The envelope carries `schema`, `version`, `catalog`, `lab`,
+`lab_digest`, `catalog_revision`, `operationId`, `collected_at`,
+`engine_version` and `observations`. After a network failure, the same
+measurements are sent again with the same `operationId`. The answer carries
+`score`, `criteria[{id, label, passed}]`, `conditions`, `tier`, `points`, `best`
+and `rank`. An incomplete collection returns a 422 and does not count.
 
-| Field | Role |
-| --- | --- |
-| `schema`, `version` | `dsoxlab-observations`, `1` |
-| `catalog`, `lab`, `lab_digest`, `catalog_revision` | rejected if the server's rules do not match this version of the lab |
-| `attempt_id` | issued by the server when the attempt opens, single use |
-| `operationId` | replay after a network cut, without a second evaluation |
-| `collected_at`, `engine_version` | diagnostics |
-| `observations.<id>` | `kind`, then typed fields, or `error` if collection failed |
+**6. The server grades, and the result lives there.** The marking grid, the
+expected values, the reception time and the points are on the server. dsoxlab
+computes no score and writes nothing to `.dsoxlab.db`. The partial score and
+every criterion are returned immediately. The quota is 6 submissions per hour.
 
-The server's answer carries `verdict`, `score`, `criteria[{id, state}]` and a
-signed receipt (account, lab, `lab_digest`, `attempt_id`). Criterion states are
-the ones dsoxlab already knows: `satisfied`, `unsatisfied`, `not_evaluated`,
-`skipped`. **A missing observation, or one in `error`, yields `not_evaluated`,
-never `unsatisfied`**: a failed collection is not a learner failure.
-
-**6. A declarative evaluation.** Each criterion is a list of conditions on the
-observations, with six operators: equals, belongs to a list, equals a drawn
-value, belongs to a drawn list, equals another observation, starts with. They
-were enough for the three cases. These rules translate mechanically into Rego: OPA remains a way out if a
-case requires it.
-
-Rejected:
-
-- **OPA right away**: in a Node.js Lambda, it needs a second process or a WASM
-  build, for rules that are only equalities. No measured gain on the three
-  cases.
-- **CEL**: no official JavaScript implementation for the current portal.
-- **Native compilation, encrypting tests with the key shipped to the client,
-  DRM**: the machine's owner keeps control of the process and the keys. Out of
-  the issue's scope.
-
-**7. Minimal feedback, and nothing on a failure.** A passed exam returns its
-score and criteria. A failed exam returns only the verdict and the pass mark:
-no score, no criterion. A score or a per-criterion state would turn every
-failure into a probe. Never an expected value, never an author message. An
-incomplete collection (`error`, `truncated`) returns a 422 naming the missing
-observation, not a criterion, and leaves the attempt open.
-
-**8. Against guessing by trial: a variant that changes the answer, and a cap on
-attempts.** The server generates the variant for each attempt: it draws the
-requirements (who reads, who writes, who runs) and the names, and keeps the
-answer that follows from them. An answer learned on one attempt does not carry
-over to the next. Attempts are capped per account and per exam over a sliding
-window (10 per hour in the POC); beyond that a 429 gives the wait. Every
-opening counts, abandoned ones included. Only one
-attempt is open at a time: opening one abandons the previous one, and an
-attempt lives 30 minutes. Otherwise one opens several attempts and plays the
-easiest variant. Changing only the names is not enough: that is what the
-challenger broke.
-
-**9. The result lives on the server, and only there.** For a protected
-exam, `evaluate` writes nothing to the local `.dsoxlab.db` database: the server
-computed the result and keeps it (attempt, verdict, receipt). A local row would
-be a forgeable copy (the first challenger wrote one by hand that `scores`
-displayed as genuine), and sending it back to the portal through `push` would be
-circular, since the portal already has it. The receipt is still shown at the end
-of `evaluate`, and the server keeps a route that checks a receipt against its
-database. Ordinary catalogues do not change: `check` and `submit` write to
-`.dsoxlab.db` as before. The only local trace, outside SQLite, is the open
-attempt's identifier (`tentative-protegee.json`), removed after evaluation.
-
-**10. Every result states where it comes from: "declared" or "replayed".**
-"Declared": the server graded the observations the CLI sent, without running
-anything. That is the case for every exam in the POC. "Replayed": the server ran
-the submitted file itself (point 12). The mention is carried by the evaluation
-response and by the signed receipt (`evidence: declared | replayed`), and the
-site shows it next to each pass. A response without a readable mention counts as
-"declared": we never promise more than what was checked. The leaderboard ignores
-speed and number of tries, which multiple accounts skew by construction, and it
-is frozen when the solution is published. No prizes.
-
-**11. A ranked exam delivers a file.** To count on the leaderboard, an exam
-has the learner produce a file: `compose.yaml`, Dockerfile, manifest, playbook,
-Terraform configuration. The engine sends it as a file declared in `collect:`,
-bounded content, shown before consent: it does not know what Compose is.
-Sending the file the learner wrote for the exam is not over-collection; sending
-their logs or shell history would be. Exams whose result is a machine state
-remain possible, but cap at "declared" and are not ranked.
-
-**12. Replay: manual first, then automatic.** The server runs the submitted
-file in a fresh environment, with no secrets, a time limit and values the
-learner never saw, and performs the checks itself. Before any replay, the file
-goes through an allow-list (permitted images; `privileged`, host path mounts and
-`network_mode: host` refused): allow by list, never deny by list. At first, the
-site owner replays by hand the files of the top ten of each challenge before
-publishing the leaderboard, and says so: "any ranked result may be replayed".
-Automatic replay (one throwaway machine per evaluation, for example AWS
-CodeBuild) only comes once the volume justifies it and the runner has been
-tested against a hostile file. The version of the replayed tool is pinned and
-written in the task. A file that passed on the learner's machine but failed on
-replay is shown as "to review", never as "cheating".
-
-**Measured by a challenger on 2026-12-04**, on the local POC and without access
-to the server. The first pass recovered every rule in 126 s by brute force
-(2,712 attempts per minute, per-criterion state returned, three variants that
-only changed names) and scored 100/100 without doing the work. It also wrote by
-hand a "server" score that `scores` displayed as genuine. What held: replay,
-concurrent submissions (1 accepted out of 20), tokens, version refusal, bounds,
-collection that does not follow links. Points 7 to 9 are the fix.
-
-The second pass, on the fixed version, confirmed brute force blocked, the cap
-holding (20 simultaneous openings: 5 accepted, 15 refused), strict validation
-and tampered receipts refused. **With a modified CLI it scored 100/100 twice in
-two tries without doing anything**: the CLI displayed the variant it received,
-then built the observations from a 7-line table (requirement → mode) written
-from memory. That is the "authentic observed state: not guaranteed" limit,
-measured. For an exam whose answer fits in a small table, protected mode proves
-the person knew the answer, not that they did the work.
-
-**The chosen counter** (study by Fable, then decision of the site owner,
-2026-12-04): points 10 to 12. Only a server replay of a working file makes a
-modified CLI useless. It does not address copying a solution.
+**Dropped** from the 2026-12-04 version: the attempt opened by `run`, the variant
+drawn by the server, the verdict without detail on failure, the signed receipt,
+the "declared" and "replayed" labels, and the replay of delivered files.
 
 ## Consequences
 
-- **What the mode guarantees, and what it does not** (decision of the site
-  owner, 2026-12-04):
-  - **confidential rules: yes.** They stay on the server, as versioned data in
-    private storage, never in the catalogue;
-  - **authentic verdict: yes.** The receipt is signed by the server and carries
-    the server timestamp of the evaluation;
-  - **replayed file: yes**, for exams that deliver a file and whose result is
-    marked "replayed": the server ran that file itself, in a fresh environment.
-    Neither that the person wrote it themselves (a copied solution passes the
-    replay) nor a fair leaderboard (multiple accounts and sharing remain
-    possible): the leaderboard is a table of passes, not a contest;
-  - **authentic observed state: not guaranteed** for a "declared" result. The
-    learner controls their
-    machine and can modify the CLI. The receipt proves that the server evaluated
-    the observations it received, **not that the challenge is solved**. A secret
-    injected into the environment is not presented as a guarantee.
-- **What the mode does not protect**, to be written in the help and on the
-  receipt:
-  - the drawn variant stays readable to anyone who intercepts the values the
-    `setup.yaml` receives: the cost goes from "reading a file" to
-    "instrumenting the tool";
-  - the fault itself stays on the lab machine: that is the exercise;
-  - observations can be forged by the machine's owner: the receipt proves the
-    server evaluated, not that the work was done;
-  - when the task gives the answer away (the case of `l1-permissions-ugo` in
-    the Linux catalog), the mode only hides the scoring: this is why the
-    dedicated catalog's tasks are written as intents.
-  It is neither a certification nor an anti-cheat guarantee. The day a
-  challenge carries a stake, it must run entirely server-side, with a verified
-  identity.
-- **Double maintenance**: private rules on one side, public tests on the other.
-  It shrinks by generating the rules from a single source, and with a blocking
-  CI that replays each state in both engines. The bench already found a drift:
-  testinfra's `is_enabled` accepts more states than the single value `enabled`.
-- **On the dsoxlab side**: a collector package, a mode declaration in
-  `meta.yml` and collectors in `lab.yaml` (to be designed without breaking
-  contract v1: an existing catalog that does not declare them behaves exactly
-  as it does today), two portal calls (open an attempt, evaluate), no write to
-  the local database, and passing the drawn values to the `setup.yaml`.
-- **On the catalog side**: a new repository, with its exams written for this
-  mode from the start. No existing catalog is touched.
-- **On the portal side**: two routes, an attempts table, receipt signing,
-  quotas, and the rules in a private repository whose CI compares criterion
-  identifiers and `lab_digest` with the public catalog.
-- **The replay runner** is specific to a family of exams (Compose,
-  Terraform…), not to one exam: an accepted departure from "no code per
-  challenge". Still to measure before automating it: the real duration and
-  price of a replay, its resistance to a hostile file, the false-failure rate
-  (architecture, tool version), and whether the six operators are enough for
-  rules on the content of a `compose.yaml`.
-- **Offline mode stays whole.** Classic labs require no connection.
+- **Cheating is possible and accepted.** The learner controls the machine and can
+  write `mesures.json` by hand. The server grades what is reported. The CLI says
+  so after every result. There is no prize.
+- **Measured by a challenger on 2026-12-04**, on the first POC: with a modified
+  CLI, 100/100 twice out of two tries without doing anything. That limit remains.
+- The marking rules are not in the public catalogue. The lab tests do show what
+  is measured.
+- A challenge lab is only published when it opens.
+- Regular labs require no connection.
 
 ## What would reverse it
 
-- **The six operators are not enough** for a real exam: move to OPA, compiled
-  to WASM for the portal, from the rules already written.
-- **Double maintenance costs more than it protects** once measured on the
-  POC's three cases: go back to local draws only and the minimal feedback of
-  `feedback: verdict`.
-- **Over-collection becomes necessary** (beyond the delivered file, point 11)
-  so that a collector does not point at
-  the answer: the mode is then no longer compatible with data minimization, and
-  it must be restricted to `vm` runtimes.
+A challenge with something at stake (a prize, a certification): it would then
+have to run on the server, with a verified identity.
