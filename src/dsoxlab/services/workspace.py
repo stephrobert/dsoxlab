@@ -313,6 +313,15 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     return _lab_command(action, root, lab_id, active, resumable, target)
 
 
+def refresh_interval() -> int:
+    raw = os.environ.get("DSOXLAB_REFRESH_INTERVAL", "60")
+    if raw.isascii() and raw.isdecimal() and len(raw) <= 4:
+        value = int(raw)
+        if 0 <= value <= 3600:
+            return value
+    return 60
+
+
 def _layout(
     plugin: Path, mailbox: Path, selected: str, notice: str,
     *, view: str = "catalogs", focus_lab: str = "",
@@ -321,6 +330,7 @@ def _layout(
     fields = {"role": "dashboard", "python": sys.executable, "root": str(Path.cwd()),
               "mailbox": str(mailbox), "selected": selected, "notice": notice,
               "view": view, "focus_lab": focus_lab,
+              "refresh_interval": str(refresh_interval()),
               "lang": langue_a_transmettre()}
     config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
     return ("layout {\n    pane borderless=true focus=true {\n"
@@ -403,7 +413,7 @@ def _update_catalogue(argv: list[str], env: dict[str, str]) -> tuple[bool, str]:
     selected = argv[-1]
     # Repeat the safety checks immediately before the interactive handoff.
     command_for("update", selected)
-    _, roots = _catalogs()
+    roots = _catalogs()[1]
     root = roots[selected]
     before = _lab_ids(root)
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
