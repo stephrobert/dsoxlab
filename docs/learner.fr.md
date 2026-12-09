@@ -468,7 +468,7 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
 
-## Mode immersif expérimental (labs VM)
+## Mode immersif expérimental
 
 Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
 
@@ -481,8 +481,7 @@ dsoxlab run <id> --target <cible> --immersive
 ```
 
 La colonne de gauche présente trois panneaux : Mission, Cours et Validation.
-Cliquez sur leur titre pour les afficher. La colonne de droite reste votre
-session SSH, même quand vous changez de panneau à gauche. F6 change le focus,
+Cliquez sur leur titre pour les afficher. La colonne de droite conserve le terminal de travail, même quand vous changez de panneau à gauche. F6 change le focus,
 F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
 transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
 envoyés au portail automatiquement.
@@ -493,9 +492,7 @@ panneaux de lecture, utilisez les commandes habituelles du pager (flèches,
 Page Up/Down, q). Le moteur de validation et le catalogue restent sur le poste.
 Aucun fichier pédagogique, test ou identifiant n'est ajouté dans la VM.
 
-Ce prototype fonctionne pour les labs VM avec session SSH, notamment KVM et
-Incus. Il ne couvre pas encore les labs shell, les sessions locales ni les
-terminaux multiples. Il n'installe pas Zellij et ne modifie pas sa configuration
+Ce prototype couvre les labs shell (dans leur répertoire de travail), les labs VM avec session locale (à la racine du catalogue) et les sessions SSH KVM/Incus. Pour les labs multimachines, les terminaux supplémentaires correspondent uniquement aux hôtes de la cible et de ses rôles. Cliquez sur leur titre pour les sélectionner. Il n'installe pas Zellij et ne modifie pas sa configuration
 personnelle. Pour revenir au comportement habituel, omettez --immersive.
 
 ### Recette manuelle
@@ -506,5 +503,6 @@ personnelle. Pour revenir au comportement habituel, omettez --immersive.
 4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
 5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
 6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
+7. Tester un lab shell, une session VM locale et un lab multimachine ; vérifier le répertoire de travail, les hôtes ouverts et la validation.
 
-Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement. Si le prochain lab suggéré est un lab shell ou une session locale, relancez `start` sans cette option : le prototype reste limité aux sessions SSH.
+Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement.
