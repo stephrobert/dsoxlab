@@ -77,16 +77,20 @@ retirer.
 
 ---
 
+## Préférences utilisateur
+
+Les préférences utilisateur sont enregistrées dans
+  `~/.config/dsoxlab/config.toml` (ou sous `XDG_CONFIG_HOME`).
+  `dsoxlab config show` affiche les valeurs effectives et leur provenance.
+  L'ancien fichier YAML n'est pas lu. Contexte du catalogue, état fournisseur
+  et jetons d'authentification restent séparés.
+
 ## Ce qui n'existe pas
 
 Ces chemins ont été documentés par le passé. Ils figurent ici pour que personne
 ne les cherche à nouveau :
 
-- Les préférences utilisateur sont enregistrées dans
-  `~/.config/dsoxlab/config.toml` (ou sous `XDG_CONFIG_HOME`).
-  `dsoxlab config show` affiche les valeurs effectives et leur provenance.
-  L'ancien fichier YAML n'est pas lu. Contexte du catalogue, état fournisseur
-  et jetons d'authentification restent séparés.
+- **Aucun `~/.config/dsoxlab/config.yaml`.** Les préférences utilisent TOML.
 - **Aucun `~/.local/share/dsoxlab/progress.db`.** Les notes vivent dans
   `<catalogue>/.dsoxlab.db`, catalogue par catalogue.
 
