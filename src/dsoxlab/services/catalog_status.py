@@ -118,3 +118,12 @@ def fetch(root: Path) -> bool:
     if identity is not None and _identity(root) == identity:
         _record(root, identity, ok)
     return ok
+
+
+def due(root: Path, hours: int) -> bool:
+    """Rate limit opt-in network checks, including failed attempts."""
+    identity = _identity(root)
+    if identity is None:
+        return False
+    stamp = _read_receipt(root, identity)["checked_at"]
+    return stamp is None or (datetime.now(UTC) - datetime.fromisoformat(stamp)).total_seconds() >= hours * 3600
