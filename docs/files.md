@@ -79,16 +79,12 @@ one behind, it is yours to delete.
 These paths have been documented in the past. They are listed here so nobody
 looks for them again:
 
-- **No `~/.config/dsoxlab/config.yaml`, and no user configuration file at all.**
-  What can be set goes through the contract (`meta.yml`), the active context
-  (`dsoxlab use`) or an environment variable. Multi-catalog discovery through
-  such a file is planned
-  ([#78](https://github.com/stephrobert/dsoxlab/issues/78)); until it lands, no
-  code reads that path.
+- User preferences are stored in `~/.config/dsoxlab/config.toml` (or under
+  `XDG_CONFIG_HOME`). Use `dsoxlab config show` to see effective values and
+  their sources. The old YAML configuration is not read. Catalogue context,
+  provider state and authentication tokens remain separate.
 - **No `~/.local/share/dsoxlab/progress.db`.** Scores live in
   `<catalog>/.dsoxlab.db`, per catalog.
-- **`XDG_CONFIG_HOME` is read nowhere.** The three variables above are the only
-  XDG variables dsoxlab honours.
 
 ---
 
@@ -101,7 +97,8 @@ looks for them again:
 | `DSOXLAB_PROVIDER` | Infrastructure provider, wins over `dsoxlab use --provider` |
 | `DSOXLAB_TARGET` | Default target of a `vm` lab, when the session sets none |
 | `DSOXLAB_PAGER` | Pager for `course` and `challenge` (then `PAGER`, default `less -RFX`) |
-| `DSOXLAB_LOG` | `DSOXLAB_LOG=debug` is the same as `-vv` |
+| `DSOXLAB_LOG` | Override the console log level unless CLI verbosity is explicit |
+| `DSOXLAB_ANSIBLE_VERBOSITY` | Ansible verbosity (0–3), independent of DSOXLab debug |
 | `DSOXLAB_HOST_READY_TIMEOUT` | Seconds to wait for a provisioned host to answer (default 180) |
 | `DSOXLAB_NO_UPDATE_CHECK` | Set to `1` to silence the daily PyPI version check |
 | `DSOXLAB_PORTAL_LOCAL` | Set to `1` to accept an `http` `learning.portal_url` **towards localhost only**, for whoever is writing a portal. Off by default, and never a catalogue's decision |
