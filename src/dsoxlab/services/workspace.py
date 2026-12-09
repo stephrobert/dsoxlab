@@ -515,6 +515,24 @@ def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
     return notice
 
 
+def _trace_ids() -> set[str]:
+    traces = workspace_admin.projection()["traces"]
+    return {entry["id"] for entry in traces} if traces is not None else set()
+
+
+def _execute_lab(action: str, argv: list[str], env: dict[str, str]) -> tuple[str, bool]:
+    """Return a real failure flag; never infer it by parsing translated output."""
+    before = _trace_ids()
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    if result.returncode:
+        input(_("workspace_return"))
+    # Exit 130 is an interruption, not a setup failure. A new trace is a clue,
+    # not proof of the exact cause (another process could have written it).
+    diagnostics = result.returncode not in {0, 130} and bool(_trace_ids() - before)
+    return _("workspace_exit", action=action, code=result.returncode), diagnostics
+
+
 def ouvrir() -> None:
     executable = immersive.verifier()
     plugin = immersive.plugin_experimental()
@@ -543,7 +561,12 @@ def ouvrir() -> None:
             view, focus_lab = "catalogs", ""
         try:
             argv = command_for(action, selected, lab, target)
-            notice = _execute(action, argv, env)
+            if action in {"start", "resume"}:
+                notice, diagnostics = _execute_lab(action, argv, env)
+                if diagnostics:
+                    view = "logs"
+            else:
+                notice = _execute(action, argv, env)
             if action in {"install_external", "update_all"}:
                 selected = ""  # select the actual active catalogue on return
         except (ValueError, RuntimeError, OSError) as exc:
