@@ -4,7 +4,7 @@ name: Zellij plugin
 
 on:
   push:
-    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui]
+    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui, feat/zellij-catalog-workspace]
     paths:
       - "plugins/zellij-dsoxlab/**"
       - ".github/workflows/zellij-plugin.yml"
@@ -68,6 +68,8 @@ jobs:
           cargo run --locked --quiet -- --preview 32 52 course > preview/course.ansi
           cargo run --locked --quiet -- --preview 32 52 results > preview/results.ansi
           cargo run --locked --quiet -- --preview 24 28 course > preview/compact.ansi
+          cargo run --locked --quiet -- --preview 36 100 dashboard > preview/dashboard.ansi
+          cargo run --locked --quiet -- --preview 24 40 dashboard > preview/dashboard-compact.ansi
 
       - name: Compile the WASM plugin
         run: cargo build --locked --release --target wasm32-wasip1
