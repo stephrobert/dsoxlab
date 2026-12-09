@@ -215,6 +215,10 @@ impl Dashboard {
 
     fn request(&mut self, action: &'static str) {
         if !self.allowed || self.pending || self.confirmation.is_some() || self.global_view { return; }
+        if action == "install_external" && self.catalog_view {
+            self.confirmation = Some(Request { action, catalog: "@external".into(), lab: String::new(), target: None });
+            return;
+        }
         let Some(catalog) = self.catalog() else { return };
         let Some(data) = self.data.as_ref() else { return };
         let lab = self.selected_lab();
@@ -342,6 +346,7 @@ impl Dashboard {
             Key::Char('f') => self.activate(Intent::Filter),
             Key::Char('R') => self.activate(Intent::Refresh),
             Key::Char('i') => self.request("install"),
+            Key::Char('e') => self.request("install_external"),
             Key::Char('u') => self.request("update"),
             Key::Char('d') => self.request("remove"),
             Key::Char('a') => self.request("use"),
@@ -481,8 +486,11 @@ impl Dashboard {
             if req.action == "remove" || req.action == "clean" {
                 frame.line(tr(" Attention : le travail local peut être supprimé.", " Warning: local work may be removed."), Style::Warn);
             }
-            if req.action == "install" {
+            if matches!(req.action, "install" | "install_external") {
                 frame.line(tr(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog."), Style::Warn);
+            }
+            if req.action == "install_external" {
+                frame.line(tr(" Vous saisirez l’URL HTTPS dans le terminal hôte.", " Enter the HTTPS URL in the host terminal."), Style::Normal);
             }
             if req.action == "start" {
                 if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
@@ -513,6 +521,10 @@ impl Dashboard {
         Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("R Actualiser", "R Refresh"), Intent::Refresh, Style::Button, ready);
         frame.end_buttons();
+        if self.catalog_view {
+            Self::button(&mut actions, &mut frame, tr("e + Catalogue externe", "e + External catalogue"), Intent::Request("install_external"), Style::Button, ready);
+            frame.end_buttons();
+        }
         if self.pending {
             frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
         } else if !self.allowed {
@@ -729,6 +741,18 @@ mod tests {
         assert_eq!(d.focus_lab, "same");
         assert!(d.data.is_none());
         assert!(!d.global_view);
+    }
+
+    #[test]
+    fn external_install_available_without_catalogues() {
+        let mut d = Dashboard { allowed: true, catalog_view: true, ..Dashboard::default() };
+        d.request("install_external");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(req.catalog, "@external");
+        assert_eq!(req.action, "install_external");
+        assert_eq!(d.request_target(req).as_deref(), Some(""));
+        d.activate(Intent::Cancel);
+        assert!(d.confirmation.is_none());
     }
 
     #[test]
