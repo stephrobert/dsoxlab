@@ -980,6 +980,8 @@ Each lab declares:
   [cyan]show <id>[/cyan]            Full details of a lab (skills, runtime, links …).
     [dim]--json[/dim]               The lab and its runtime status, as a document.
 
+  [cyan]logs[/cyan]                   List or inspect local Ansible diagnostics.
+
   [cyan]config[/cyan]                 Manage local user preferences (show, get, set, reset).
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Play a lab end to end. Announces each step with the
@@ -2231,6 +2233,11 @@ silent.
         "Check it with dsoxlab infra status, then run dsoxlab reset {lab_id} again.",
     "err_vm_setup_failed":
         "setup.yaml failed for {lab_id} on target '{target}' (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Inspect local Ansible diagnostics.",
+    "cmd_logs_list": "List retained Ansible traces.",
+    "cmd_logs_show": "Read a local Ansible trace.",
+    "logs_unavailable": "Trace unavailable or invalid identifier.",
+    "logs_sensitive": "Local output may contain sensitive data. Review before sharing.",
     "cmd_config_help": "Manage local user preferences.",
     "cmd_config_get": "Read an effective preference.",
     "cmd_config_reset": "Remove a stored preference.",
