@@ -1,5 +1,7 @@
 mod markdown;
 mod ui;
+mod theme;
+use theme::Theme;
 use markdown::DocLine;
 use ui::{strip_terminal, Control, Frame, Style};
 
@@ -401,6 +403,7 @@ struct Config {
     target: String,
     lang: String,
     draft: bool,
+    theme: Theme,
 }
 
 impl Config {
@@ -413,6 +416,7 @@ impl Config {
             target: get("target"),
             lang: get("lang"),
             draft: get("draft") == "true",
+            theme: Theme::parse(&get("theme")),
         }
     }
 
@@ -710,6 +714,7 @@ struct Ui {
     pages: BTreeMap<View, Page>,
     notice: String,
     frame: Frame,
+    hover: Option<(isize, usize)>,
     help_open: bool,
     // The hint window: asks before a hint is charged.
     hint: Option<HintPopup>,
@@ -1129,7 +1134,7 @@ impl Ui {
             Some(markdown::CodeRef { block, line: None }) => {
                 self.copy_block(block);
                 let paste = self.chips.get(&index).is_some_and(|chips|
-                    chips.iter().any(|(a, b, label)| col >= *a && col < *b && label.contains("paste") || label.contains("coller")));
+                    chips.iter().any(|(a, b, label)| col >= *a && col < *b && (label.contains("paste") || label.contains("coller"))));
                 if paste && self.can_paste() { self.paste(); }
                 true
             }
@@ -1300,7 +1305,7 @@ impl Ui {
     fn build_frame(&mut self, rows: usize, cols: usize) -> Frame {
         let rows = rows.min(512);
         let cols = cols.min(512);
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.config.theme, self.hover);
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
@@ -1372,7 +1377,8 @@ impl Ui {
                     tr("g  ouvrir le guide web (sur l'hôte)", "g  open the web guide (on the host)"),
                 ]),
                 (tr("Session", "Session"), vec![
-                    tr("F6  colonne · F7 / F8  panneau haut / bas", "F6  column · F7 / F8  pane up / down"),
+                    tr("F5  plein écran / retour · F6  colonne", "F5  fullscreen / restore · F6  column"),
+                    tr("F7 / F8  panneau haut / bas", "F7 / F8  pane up / down"),
                     tr("F9  nouveau terminal (flottant)", "F9  new terminal (floating)"),
                     tr("Alt+q ou F10  quitter", "Alt+q or F10  quit"),
                     tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys."),
@@ -1399,6 +1405,7 @@ impl Ui {
             frame.button(label, control,
                 if self.selected == view { Style::Active } else { Style::Button }, true);
         }
+        frame.end_buttons();
         let checking = self.busy(View::Results);
         frame.button(
             if checking { tr("Validation…", "Checking…") } else if narrow { "▶ 4" } else { tr("▶ 4 Valider", "▶ 4 Check") },
@@ -1691,7 +1698,13 @@ impl ZellijPlugin for Ui {
                     }
                 }
             }
+            Event::Mouse(Mouse::Hover(row, col)) => {
+                let next = self.frame.click(row, col).map(|_| (row, col));
+                if next == self.hover { return false; }
+                self.hover = next;
+            }
             Event::Mouse(Mouse::LeftClick(row, col)) => {
+                self.hover = None;
                 self.copy_note.clear();
                 self.inline_sel = None;
                 if let Some(control) = self.frame.click(row, col) { self.sel = None; self.activate(control); }
@@ -2304,6 +2317,20 @@ mod copy_tests {
         assert!(ui.click_code(row_of(&ui, top), chips[1].0 + 1));
         assert!(ui.pasted.starts_with("\x1b[200~") && ui.pasted.ends_with("\x1b[201~"));
         assert!(ui.copy_note.starts_with("Pasted"));
+    }
+
+    #[test]
+    fn french_copy_never_pastes_when_the_copy_chip_is_clicked() {
+        let mut ui = reading("null");
+        ui.config.lang = "fr".into();
+        ui.frame = ui.build_frame(30, 80);
+        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
+        let chips = ui.chips.get(&top).unwrap().clone();
+        ui.terminal = Some(7);
+        assert!(chips[0].2.contains("copier"));
+        assert!(chips[1].2.contains("coller"));
+        assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
+        assert!(ui.pasted.is_empty());
     }
 
     #[test]
