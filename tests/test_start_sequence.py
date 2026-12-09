@@ -393,15 +393,18 @@ def test_start_immersive_refuses_missing_zellij_before_provision(
     assert not (catalogue / ".dsoxlab-context.json").exists()
 
 
-def test_start_immersive_refuses_shell_before_provision(
-    catalogue: Path, etapes_simulees: dict[str, Any],
+def test_start_immersive_shell_needs_no_provision(
+    catalogue: Path, monkeypatch: pytest.MonkeyPatch,
+    etapes_simulees: dict[str, Any],
 ) -> None:
+    from dsoxlab.services import immersive
+
+    monkeypatch.setattr(immersive, "verifier", lambda: "/usr/bin/zellij")
     resultat = runner.invoke(app, ["start", "lab-shell", "--immersive"])
 
-    assert resultat.exit_code == 2, resultat.output
-    assert "SSH" in resultat.output
+    assert resultat.exit_code == 0, resultat.output
     assert etapes_simulees["provision"] == 0
-    assert etapes_simulees["run"] == []
+    assert etapes_simulees["run"][0]["mode_immersif"] is True
 
 
 def test_start_immersive_without_id_uses_normal_suggestion(
