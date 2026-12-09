@@ -230,7 +230,7 @@ def _plugin_pane(
         # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
         # plugin dessine déjà son propre en-tête.
         f'pane size="{largeur_lecteur() if global_chrome else "45%"}" borderless=true {{\n'
-        + f"    plugin location={_quote('file:' + str(plugin))} {{\n"
+        f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
 
