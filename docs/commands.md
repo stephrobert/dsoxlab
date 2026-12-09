@@ -27,6 +27,10 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab clean` | Remove all resources created by the lab. |
 | `dsoxlab completion install` | Install completion for the current shell (zsh, bash). |
 | `dsoxlab completion show` | Print the completion script on stdout, writing nothing. |
+| `dsoxlab config get` | Read an effective preference. |
+| `dsoxlab config reset` | Remove a stored preference. |
+| `dsoxlab config set` | Set a supported user preference. |
+| `dsoxlab config show` | Show effective preferences and their sources. |
 | `dsoxlab course` | Display the whole course; --section, --next or --prev show one section at a time. |
 | `dsoxlab demo` | Install a demonstration catalog and play a first lab, with nothing to clone and nothing to provision. |
 | `dsoxlab destroy` | Destroy the lab infrastructure (terraform destroy), including machines left outside the state. |
