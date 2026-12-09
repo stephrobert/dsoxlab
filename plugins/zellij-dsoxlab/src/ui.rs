@@ -6,17 +6,17 @@ use std::fmt::Write;
 use crate::theme::Theme;
 use ratatui::{
     buffer::Buffer,
-    layout::Rect,
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style as RatStyle},
     text::Line,
-    widgets::{Block, BorderType, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
+    widgets::{Block, BorderType, Clear, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo,
+    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +190,85 @@ impl Frame {
             rows, cols, buffer, theme, hover,
             hits: Vec::new(), row: 0, col: 0, bar: None,
         }
+    }
+
+    /// Compose two independently rendered regions, translating click geometry.
+    /// The reader scrollbar remains in its original physical right-hand column.
+    pub fn join(side: Frame, reader: Frame) -> Self {
+        let offset = side.cols;
+        let mut out = Self::themed(reader.rows, offset + reader.cols, reader.theme, None);
+        for row in 0..out.rows {
+            for col in 0..out.cols {
+                let (src, x) = if col < offset { (&side, col) } else { (&reader, col - offset) };
+                out.buffer[(col as u16, row as u16)] = src.buffer[(x as u16, row as u16)].clone();
+            }
+        }
+        out.hits = side.hits;
+        out.hits.extend(reader.hits.into_iter().map(|mut hit| {
+            hit.start += offset; hit.end += offset; hit
+        }));
+        out.bar = reader.bar.map(|(col, top, height)| (col + offset, top, height));
+        out
+    }
+
+    /// Keep a visual boundary between the sidebar and the document.
+    pub fn sidebar_rule(&mut self) {
+        if self.cols == 0 { return; }
+        let area = Rect::new((self.cols - 1) as u16, 0, 1, self.rows as u16);
+        Block::default().borders(ratatui::widgets::Borders::RIGHT)
+            .border_style(Style::CodeBar.rat(self.theme))
+            .render(area, &mut self.buffer);
+        self.hits.retain(|h| h.end <= self.cols - 1);
+    }
+
+    /// Dialog limited to the reader pane. No underlying hit region survives.
+    /// Returns false when too little room is available for a readable dialog.
+    pub fn confirm_dialog(&mut self, title: &str, lines: &[(String, Style)],
+                          yes: &str, no: &str) -> bool {
+        if self.rows < 10 || self.cols < 32 { return false; }
+        let width = self.cols.saturating_sub(4).min(62) as u16;
+        let inner = width.saturating_sub(4) as usize;
+        let mut text = Vec::new();
+        for (line, style) in lines {
+            for part in crate::markdown::wrap_plain(line, inner) {
+                text.push((part, *style));
+            }
+        }
+        let height = (text.len() + 5).max(7);
+        if height + 2 > self.rows { return false; }
+        if UnicodeWidthStr::width(yes) + UnicodeWidthStr::width(no) + 5 > inner { return false; }
+        let area = Rect::new((self.cols as u16 - width) / 2,
+            ((self.rows - height) / 2) as u16, width, height as u16);
+        let shadow = Rect::new(area.x + 1, area.y + 1, area.width, area.height);
+        Clear.render(shadow, &mut self.buffer);
+        self.buffer.set_style(shadow, Style::Bar.rat(self.theme));
+        Clear.render(area, &mut self.buffer);
+        self.buffer.set_style(area, Style::Normal.rat(self.theme));
+        Block::bordered().border_type(BorderType::Rounded)
+            .border_style(Style::H2.rat(self.theme))
+            .title(Line::styled(format!(" {} ", clip(title, inner)), Style::H2.rat(self.theme)))
+            .render(area, &mut self.buffer);
+        self.hits.clear();
+        self.bar = None;
+        for (i, (line, style)) in text.iter().enumerate() {
+            Paragraph::new(clip(line, inner)).style(style.rat(self.theme))
+                .render(Rect::new(area.x + 2, area.y + 1 + i as u16, inner as u16, 1), &mut self.buffer);
+        }
+        let actions = Layout::default().direction(Direction::Horizontal)
+            .constraints([Constraint::Length((UnicodeWidthStr::width(yes) + 2) as u16),
+                          Constraint::Length(1),
+                          Constraint::Length((UnicodeWidthStr::width(no) + 2) as u16),
+                          Constraint::Min(0)])
+            .split(Rect::new(area.x + 2, area.bottom() - 2, inner as u16, 1));
+        for (rect, label, style, control) in [
+            (actions[0], yes, Style::Primary, Control::HintYes),
+            (actions[2], no, Style::Button, Control::HintNo),
+        ] {
+            Paragraph::new(format!(" {label} ")).style(style.rat(self.theme)).render(rect, &mut self.buffer);
+            self.hits.push(Hit { row: rect.y as usize, start: rect.x as usize,
+                end: rect.right() as usize, control, enabled: true });
+        }
+        true
     }
 
     pub fn row(&self) -> usize { self.row }
@@ -493,6 +572,27 @@ mod tests {
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn composed_regions_keep_distinct_click_coordinates() {
+        let mut side = Frame::new(12, 16);
+        side.button("Heading", Control::Heading(1), Style::Button, true);
+        let mut reader = Frame::new(12, 30);
+        reader.button("Course", Control::Course, Style::Active, true);
+        let joined = Frame::join(side, reader);
+        assert_eq!(joined.width(), 46);
+        assert_eq!(joined.click(0, 2), Some(Control::Heading(1)));
+        assert_eq!(joined.click(0, 18), Some(Control::Course));
+    }
+
+    #[test]
+    fn confirm_dialog_replaces_background_actions() {
+        let mut frame = Frame::new(24, 70);
+        frame.button("Check", Control::Check, Style::Primary, true);
+        assert!(frame.confirm_dialog("Hint", &[("Cost: 5 points".into(), Style::Warn)], "Yes", "No"));
+        assert!(frame.click(0, 2).is_none());
+        assert_eq!(frame.hits.len(), 2);
     }
 
     #[test]
