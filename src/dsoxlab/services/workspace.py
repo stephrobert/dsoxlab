@@ -200,10 +200,14 @@ def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
     raise ValueError("Unsupported action")
 
 
-def _layout(plugin: Path, mailbox: Path, selected: str, notice: str) -> str:
+def _layout(
+    plugin: Path, mailbox: Path, selected: str, notice: str,
+    *, view: str = "catalogs", focus_lab: str = "",
+) -> str:
     notice = "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in notice)[:400]
     fields = {"role": "dashboard", "python": sys.executable, "root": str(Path.cwd()),
               "mailbox": str(mailbox), "selected": selected, "notice": notice,
+              "view": view, "focus_lab": focus_lab,
               "lang": langue_a_transmettre()}
     config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
     return ("layout {\n    pane borderless=true focus=true {\n"
@@ -228,6 +232,7 @@ def ouvrir() -> None:
     if plugin is None:
         raise RuntimeError("DSOXLab WASM plugin required; install the packaged build.")
     selected, notice = "", ""
+    view, focus_lab = "catalogs", ""
     env = {**os.environ, "DSOXLAB_LANG": langue_a_transmettre()}
     env.pop("DSOXLAB_LAB_SESSION", None)
     env.pop("DSOXLAB_TARGET", None)
@@ -237,7 +242,7 @@ def ouvrir() -> None:
             home = Path(directory)
             mailbox = home / "request.json"
             layout, config = home / "layout.kdl", home / "config.kdl"
-            layout.write_text(_layout(plugin, mailbox, selected, notice), encoding="utf-8")
+            layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
             # Dashboard has no guest terminal. Reuse the minimal keybinding
             # config, but remove F9 so a new host shell cannot escape handoff.
             # Keep F10/Alt+q as a normal quit without action.
@@ -259,6 +264,10 @@ def ouvrir() -> None:
                 notice = "Invalid handoff / Transfert invalide"
                 selected = ""
                 continue
+        if action in {"start", "resume", "clean", "guide"}:
+            view, focus_lab = "labs", lab
+        elif action in {"install", "update", "remove", "use"}:
+            view, focus_lab = "catalogs", ""
         try:
             argv = command_for(action, selected, lab)
         except (ValueError, RuntimeError) as exc:
@@ -271,10 +280,42 @@ def ouvrir() -> None:
             if answer.strip().lower() not in {"yes", "oui"}:
                 notice = "Cancelled / Annulé"
                 continue
-        result = subprocess.run([*cli, *argv], env=env, check=False)
-        notice = f"{action}: exit {result.returncode}"
+        if action == "push":
+            # The receipt is returned by the real synchronization service.
+            # Keep stderr on the host TTY; never pipe it or raw JSON to WASM.
+            result = subprocess.run([*cli, *argv, "--json"], env=env, check=False,
+                                    stdout=subprocess.PIPE, text=True)
+            notice = push_notice(result.returncode, result.stdout)
+            print(notice)
+        else:
+            result = subprocess.run([*cli, *argv], env=env, check=False)
+            notice = f"{action}: exit {result.returncode}"
         if result.returncode or action not in {"start", "resume"}:
             input("Enter / Entrée : retour au tableau de bord")
+
+
+def push_notice(code: int, stdout: str) -> str:
+    fr = langue_a_transmettre() == "fr"
+    if code != 0:
+        return f"Envoi échoué ({code})" if fr else f"Push failed ({code})"
+    try:
+        receipt = json.loads(stdout)
+        if receipt["schema"] != 1 or receipt["dry_run"] is not False:
+            raise ValueError("Invalid receipt")
+        added, duplicates, total = (receipt[key] for key in ("added", "duplicates", "total"))
+        excluded = receipt["excluded"]
+        counts = [added, duplicates, total, *excluded.values()]
+        if any(type(n) is not int or n < 0 for n in counts):
+            raise ValueError("Invalid receipt")
+        if type(receipt["written"]) is not bool:
+            raise ValueError("Invalid receipt")
+        if fr:
+            prefix = "Envoi confirmé" if receipt["written"] else "Déjà à jour"
+            return f"{prefix} : {added} ajoutées, {duplicates} doublons, {sum(excluded.values())} écartées, {total} sur le site"
+        prefix = "Push confirmed" if receipt["written"] else "Already up to date"
+        return f"{prefix}: {added} added, {duplicates} duplicates, {sum(excluded.values())} excluded, {total} on portal"
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "Accusé de réception indisponible" if fr else "Push receipt unavailable"
 
 
 def main() -> None:
