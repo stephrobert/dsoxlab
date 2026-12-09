@@ -156,7 +156,8 @@ class SuiviAnsible:
             from ..infra.ansible import message_echec
             from ..security.terminal import texte_affichable
 
-            return texte_affichable(message_echec(resultat))
+            message = message_echec(resultat)
+            return texte_affichable(message) if message != _("ansible_sans_message") else ""
         return ""
 
     def fin(self) -> Avancement:
