@@ -290,3 +290,41 @@ def test_periodic_remote_check_requires_opt_in(tmp_path: Path, monkeypatch: pyte
     assert workspace._periodic_snapshot("demo") == {"remote": True}
     monkeypatch.setattr(workspace.catalog_status, "due", lambda root, hours: False)
     assert workspace._periodic_snapshot("demo") == {"local": True}
+
+
+def test_admin_uses_canonical_preference_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin = workspace.workspace_admin
+    prefs = SimpleNamespace(
+        SETTINGS={"ansible.verbosity": object()},
+        show=lambda: {"ansible.verbosity": {"value": 2, "source": "user", "environment": "DSOXLAB_ANSIBLE_VERBOSITY"}},
+        get=lambda key: 120,
+    )
+    monkeypatch.setattr(admin, "preference_module", lambda: prefs)
+    monkeypatch.setattr(admin, "trace_module", lambda: None)
+    data = admin.projection()
+    assert data["settings"][0]["key"] == "ansible.verbosity"
+    assert data["traces"] is None
+    assert workspace.refresh_interval() == 120
+    assert workspace.command_for("config_edit", "@admin", "ansible.verbosity") == ["config", "set", "ansible.verbosity"]
+    with pytest.raises(ValueError):
+        workspace.command_for("config_edit", "@admin", "token")
+    with pytest.raises(ValueError):
+        workspace.command_for("config_edit", "demo", "ansible.verbosity")
+
+
+def test_admin_refuses_raw_trace_during_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
+    monkeypatch.setattr(workspace, "_offered", lambda root: [_lab()])
+    monkeypatch.setattr(workspace.workspace_admin, "command", lambda *args: ["logs", "show", "trace"])
+    with pytest.raises(ValueError):
+        workspace.command_for("show_log", "@admin", "trace")
+
+
+def test_failed_lab_opens_new_trace_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    trace_ids = iter([{"old"}, {"old", "new"}])
+    monkeypatch.setattr(workspace, "_trace_ids", lambda: next(trace_ids))
+    monkeypatch.setattr(workspace.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    _notice, diagnostics = workspace._execute_lab("start", ["start", "demo"], {})
+    assert diagnostics
