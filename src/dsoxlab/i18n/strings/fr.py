@@ -168,6 +168,8 @@ STRINGS: dict[str, str] = {
     "workspace_external_url": "URL Git HTTPS (vide pour annuler) : ",
     "workspace_external_trust": "Un catalogue peut exécuter du code sur votre poste lorsque vous jouez ses labs. Installez uniquement des catalogues de confiance.",
     "workspace_external_confirm": "Installer ce catalogue ? [oui/non] ",
+    "workspace_update_failed": "Échec de la mise à jour du catalogue.",
+    "workspace_update_all_counts": "Mises à jour : {updated} réussies, {skipped} ignorées (lab actif), {failed} en échec.",
     "workspace_update_unmeasured": "Catalogue mis à jour ; inventaire des labs indisponible.",
     "workspace_update_counts": "Catalogue mis à jour : {added} nouveaux, {removed} retirés, {total} disponibles.",
     "workspace_target_required": "Choisissez une cible d’exécution valide.",
