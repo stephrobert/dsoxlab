@@ -52,7 +52,7 @@ def _rotate(base: Path, keep: Path, count: int) -> None:
         if (path != keep and _TRACE_ID.fullmatch(path.name)
                 and stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.getuid()):
             candidates.append((metadata.st_mtime_ns, path))
-    for _, old in sorted(candidates, reverse=True)[count - 1:]:
+    for _mtime, old in sorted(candidates, reverse=True)[count - 1:]:
         old.unlink(missing_ok=True)
 
 
@@ -98,7 +98,7 @@ def _safe_info(path: Path) -> os.stat_result:
 def list_traces() -> list[dict[str, Any]]:
     """Metadata only; never load diagnostic content into a dashboard index."""
     base = _private_directory()
-    entries = []
+    entries: list[dict[str, Any]] = []
     for path in base.glob("run-*.log"):
         try:
             info = _safe_info(path)
