@@ -163,6 +163,30 @@ STRINGS: dict[str, str] = {
     "guide_opening":     "Opening the guide for {lab_id} in your browser…",
     "guide_no_url":      "Lab {lab_id} declares no doc_url: no guide to open.",
     "guide_no_browser":  "No browser could be opened. Copy the URL above.",
+    "workspace_unmanaged": "Unmanaged catalog",
+    "workspace_finish_first": "Clean or finish the active lab first",
+    "workspace_lab_missing": "Lab no longer available",
+    "workspace_resume_first": "Resume or explicitly clean the active lab first",
+    "workspace_no_preparation": "No matching preparation",
+    "workspace_cli_recover": "Use the CLI to recover the active environment",
+    "workspace_guide_restricted": "External resources are restricted",
+    "workspace_bad_action": "Unsupported workspace action",
+    "workspace_catalog_missing": "Catalog no longer available",
+    "workspace_installed": "Catalog already installed",
+    "workspace_install_first": "Install the catalog first",
+    "workspace_no_portal": "Catalog has no supported portal",
+    "workspace_login_first": "Log in to this portal first",
+    "workspace_bad_request": "Invalid handoff",
+    "workspace_confirm_remove": "Remove catalog and its local files? [yes/no] ",
+    "workspace_cancelled": "Cancelled",
+    "workspace_exit": "{action}: exit {code}",
+    "workspace_return": "Press Enter to return to the dashboard",
+    "workspace_plugin_required": "DSOXLab WASM plugin required; install the packaged build.",
+    "workspace_refused": "Action refused: {detail}",
+    "workspace_bad_receipt": "Push receipt unavailable",
+    "workspace_push_failed": "Push failed ({code})",
+    "workspace_push_written": "Push confirmed: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
+    "workspace_push_current": "Already up to date: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
     "cmd_tui_help": "Open the interactive learning workspace (catalogs, labs and account).",
     "cmd_start_help":
         "Play a lab end to end: context, prerequisites, infrastructure if needed, "
@@ -980,6 +1004,8 @@ Each lab declares:
 
   [cyan]show <id>[/cyan]            Full details of a lab (skills, runtime, links …).
     [dim]--json[/dim]               The lab and its runtime status, as a document.
+
+  [cyan]tui[/cyan]                  Open the interactive catalogue, lab and account dashboard.
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Play a lab end to end. Announces each step with the
                        single command that replays it alone: context, prerequisites,
