@@ -3,19 +3,20 @@
 //! serializes trusted cell attributes to ANSI for the Zellij WASM renderer.
 
 use std::fmt::Write;
+use crate::theme::Theme;
 use ratatui::{
     buffer::Buffer,
-    layout::Rect,
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style as RatStyle},
     text::Line,
-    widgets::{Block, BorderType, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
+    widgets::{Block, BorderType, Clear, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Sparkline, StatefulWidget, Widget},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo,
+    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize), Targets, Terminal(u32), NativeSelection,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,44 +28,45 @@ pub enum Style {
 }
 
 impl Style {
-    fn rat(self) -> RatStyle {
-        let color = Color::Indexed;
-        let base = RatStyle::default().fg(Color::Reset).bg(Color::Reset);
+    fn rat(self, theme: Theme) -> RatStyle {
+        let fg = |n| theme.color(n, true);
+        let bg = |n| theme.color(n, false);
+        let base = RatStyle::default().fg(theme.foreground()).bg(theme.background());
         match self {
             Self::Normal => base,
-            Self::Header => base.fg(color(231)).bg(color(24)).add_modifier(Modifier::BOLD),
-            Self::Active => base.fg(color(231)).bg(color(25)).add_modifier(Modifier::BOLD),
-            Self::Button => base.fg(color(255)).bg(color(238)),
-            Self::Primary => base.fg(color(231)).bg(color(22)).add_modifier(Modifier::BOLD),
-            Self::Disabled => base.fg(color(250)).bg(color(236)),
+            Self::Header => base.bg(bg(24)).add_modifier(Modifier::BOLD),
+            Self::Active => base.fg(fg(231)).bg(bg(25)).add_modifier(Modifier::BOLD),
+            Self::Button => base.fg(fg(255)).bg(bg(238)),
+            Self::Primary => base.fg(fg(231)).bg(bg(22)).add_modifier(Modifier::BOLD),
+            Self::Disabled => base.fg(fg(250)).bg(bg(236)),
             Self::Muted => base.add_modifier(Modifier::DIM),
-            Self::Good => base.fg(color(40)).add_modifier(Modifier::BOLD),
-            Self::Bad => base.fg(color(203)).add_modifier(Modifier::BOLD),
-            Self::Key => base.fg(color(16)).bg(color(114)).add_modifier(Modifier::BOLD),
-            Self::Hint => base.fg(color(252)).bg(color(238)),
-            Self::Bar => base.fg(color(250)).bg(color(235)),
-            Self::Match => base.fg(color(16)).bg(color(220)).add_modifier(Modifier::BOLD),
-            Self::H1 => base.fg(color(117)).add_modifier(Modifier::BOLD),
-            Self::H2 => base.fg(color(111)).add_modifier(Modifier::BOLD),
-            Self::H3 => base.fg(color(183)).add_modifier(Modifier::BOLD),
+            Self::Good => base.fg(fg(40)).add_modifier(Modifier::BOLD),
+            Self::Bad => base.fg(fg(203)).add_modifier(Modifier::BOLD),
+            Self::Key => base.fg(fg(16)).bg(bg(114)).add_modifier(Modifier::BOLD),
+            Self::Hint => base.fg(fg(252)).bg(bg(238)),
+            Self::Bar => base.fg(fg(250)).bg(bg(235)),
+            Self::Match => base.fg(fg(16)).bg(bg(220)).add_modifier(Modifier::BOLD),
+            Self::H1 => base.fg(fg(117)).add_modifier(Modifier::BOLD),
+            Self::H2 => base.fg(fg(111)).add_modifier(Modifier::BOLD),
+            Self::H3 => base.fg(fg(183)).add_modifier(Modifier::BOLD),
             Self::Strong => base.add_modifier(Modifier::BOLD),
             Self::Em => base.add_modifier(Modifier::ITALIC),
             Self::Strike => base.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM),
-            Self::CodeInline => base.fg(color(223)).bg(color(237)),
-            Self::Code => base.fg(color(252)).bg(color(235)),
-            Self::CodeBar => base.fg(color(75)).bg(color(235)),
-            Self::CodeComment => base.fg(color(102)).bg(color(235)).add_modifier(Modifier::ITALIC),
-            Self::CodeString => base.fg(color(150)).bg(color(235)),
-            Self::CodeNumber => base.fg(color(216)).bg(color(235)),
-            Self::Selected => base.fg(color(231)).bg(color(31)).add_modifier(Modifier::BOLD),
-            Self::Link => base.fg(color(75)).add_modifier(Modifier::UNDERLINED),
-            Self::Quote => base.fg(color(245)),
-            Self::Note => base.fg(color(75)).add_modifier(Modifier::BOLD),
-            Self::Tip => base.fg(color(114)).add_modifier(Modifier::BOLD),
-            Self::Important => base.fg(color(141)).add_modifier(Modifier::BOLD),
-            Self::Warn => base.fg(color(214)).add_modifier(Modifier::BOLD),
-            Self::Danger => base.fg(color(203)).add_modifier(Modifier::BOLD),
-            Self::TableHead => base.fg(color(231)).bg(color(239)).add_modifier(Modifier::BOLD),
+            Self::CodeInline => base.fg(fg(223)).bg(bg(237)),
+            Self::Code => base.fg(fg(252)).bg(bg(235)),
+            Self::CodeBar => base.fg(fg(75)).bg(bg(235)),
+            Self::CodeComment => base.fg(fg(102)).bg(bg(235)).add_modifier(Modifier::ITALIC),
+            Self::CodeString => base.fg(fg(150)).bg(bg(235)),
+            Self::CodeNumber => base.fg(fg(216)).bg(bg(235)),
+            Self::Selected => base.fg(fg(231)).bg(bg(31)).add_modifier(Modifier::BOLD),
+            Self::Link => base.fg(fg(75)).add_modifier(Modifier::UNDERLINED),
+            Self::Quote => base.fg(fg(245)),
+            Self::Note => base.fg(fg(75)).add_modifier(Modifier::BOLD),
+            Self::Tip => base.fg(fg(114)).add_modifier(Modifier::BOLD),
+            Self::Important => base.fg(fg(141)).add_modifier(Modifier::BOLD),
+            Self::Warn => base.fg(fg(214)).add_modifier(Modifier::BOLD),
+            Self::Danger => base.fg(fg(203)).add_modifier(Modifier::BOLD),
+            Self::TableHead => base.bg(bg(239)).add_modifier(Modifier::BOLD),
         }
     }
 }
@@ -82,6 +84,8 @@ pub struct Frame {
     rows: usize,
     cols: usize,
     buffer: Buffer,
+    theme: Theme,
+    hover: Option<(isize, usize)>,
     hits: Vec<Hit>,
     row: usize,
     col: usize,
@@ -172,13 +176,99 @@ impl Default for Frame {
 
 impl Frame {
     pub fn new(rows: usize, cols: usize) -> Self {
+        Self::themed(rows, cols, Theme::Dark, None)
+    }
+
+    pub fn themed(rows: usize, cols: usize, theme: Theme, hover: Option<(isize, usize)>) -> Self {
         // Bound memory use for pathological terminal dimensions.
         let rows = rows.min(512);
         let cols = cols.min(512);
+        let area = Rect::new(0, 0, cols as u16, rows as u16);
+        let mut buffer = Buffer::empty(area);
+        buffer.set_style(area, Style::Normal.rat(theme));
         Self {
-            rows, cols, buffer: Buffer::empty(Rect::new(0, 0, cols as u16, rows as u16)),
+            rows, cols, buffer, theme, hover,
             hits: Vec::new(), row: 0, col: 0, bar: None,
         }
+    }
+
+    /// Compose two independently rendered regions, translating click geometry.
+    /// The reader scrollbar remains in its original physical right-hand column.
+    pub fn join(side: Frame, reader: Frame) -> Self {
+        let offset = side.cols;
+        let mut out = Self::themed(reader.rows, offset + reader.cols, reader.theme, None);
+        for row in 0..out.rows {
+            for col in 0..out.cols {
+                let (src, x) = if col < offset { (&side, col) } else { (&reader, col - offset) };
+                out.buffer[(col as u16, row as u16)] = src.buffer[(x as u16, row as u16)].clone();
+            }
+        }
+        out.hits = side.hits;
+        out.hits.extend(reader.hits.into_iter().map(|mut hit| {
+            hit.start += offset; hit.end += offset; hit
+        }));
+        out.bar = reader.bar.map(|(col, top, height)| (col + offset, top, height));
+        out
+    }
+
+    /// Keep a visual boundary between the sidebar and the document.
+    pub fn sidebar_rule(&mut self) {
+        if self.cols == 0 { return; }
+        let area = Rect::new((self.cols - 1) as u16, 0, 1, self.rows as u16);
+        Block::default().borders(ratatui::widgets::Borders::RIGHT)
+            .border_style(Style::CodeBar.rat(self.theme))
+            .render(area, &mut self.buffer);
+        self.hits.retain(|h| h.end <= self.cols - 1);
+    }
+
+    /// Dialog limited to the reader pane. No underlying hit region survives.
+    /// Returns false when too little room is available for a readable dialog.
+    pub fn confirm_dialog(&mut self, title: &str, lines: &[(String, Style)],
+                          yes: &str, no: &str) -> bool {
+        if self.rows < 10 || self.cols < 32 { return false; }
+        let width = self.cols.saturating_sub(4).min(62) as u16;
+        let inner = width.saturating_sub(4) as usize;
+        let mut text = Vec::new();
+        for (line, style) in lines {
+            for part in crate::markdown::wrap_plain(line, inner) {
+                text.push((part, *style));
+            }
+        }
+        let height = (text.len() + 5).max(7);
+        if height + 2 > self.rows { return false; }
+        if UnicodeWidthStr::width(yes) + UnicodeWidthStr::width(no) + 5 > inner { return false; }
+        let area = Rect::new((self.cols as u16 - width) / 2,
+            ((self.rows - height) / 2) as u16, width, height as u16);
+        let shadow = Rect::new(area.x + 1, area.y + 1, area.width, area.height);
+        Clear.render(shadow, &mut self.buffer);
+        self.buffer.set_style(shadow, Style::Bar.rat(self.theme));
+        Clear.render(area, &mut self.buffer);
+        self.buffer.set_style(area, Style::Normal.rat(self.theme));
+        Block::bordered().border_type(BorderType::Rounded)
+            .border_style(Style::H2.rat(self.theme))
+            .title(Line::styled(format!(" {} ", clip(title, inner)), Style::H2.rat(self.theme)))
+            .render(area, &mut self.buffer);
+        self.hits.clear();
+        self.bar = None;
+        for (i, (line, style)) in text.iter().enumerate() {
+            Paragraph::new(clip(line, inner)).style(style.rat(self.theme))
+                .render(Rect::new(area.x + 2, area.y + 1 + i as u16, inner as u16, 1), &mut self.buffer);
+        }
+        let actions = Layout::default().direction(Direction::Horizontal)
+            .constraints([Constraint::Length((UnicodeWidthStr::width(yes) + 2) as u16),
+                          Constraint::Length(1),
+                          Constraint::Length((UnicodeWidthStr::width(no) + 2) as u16),
+                          Constraint::Min(0)])
+            .split(Rect::new(area.x + 2, area.bottom() - 2, inner as u16, 1));
+        for (rect, label, style, control) in [
+            (actions[0], yes, Style::Primary, Control::HintYes),
+            (actions[2], no, Style::Button, Control::HintNo),
+        ] {
+            Paragraph::new(format!(" {label} ")).style(style.rat(self.theme)).render(rect, &mut self.buffer);
+            self.hits.push(Hit { row: rect.y as usize, start: rect.x as usize,
+                end: rect.right() as usize, control, enabled: true });
+        }
+        true
     }
 
     pub fn row(&self) -> usize { self.row }
@@ -194,10 +284,10 @@ impl Frame {
         let area = Rect::new(0, top as u16, self.cols as u16, height as u16);
         let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Style::Muted.rat())
-            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), RatStyle::default().add_modifier(Modifier::BOLD)));
+            .border_style(Style::CodeBar.rat(self.theme).bg(self.theme.background()))
+            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), Style::H2.rat(self.theme)));
         if !right.is_empty() {
-            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat()).right_aligned());
+            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat(self.theme)).right_aligned());
         }
         block.render(area, &mut self.buffer);
         self.row = top + 1;
@@ -212,7 +302,7 @@ impl Frame {
         let width = UnicodeWidthStr::width(text.as_str());
         if width > 0 {
             let area = Rect::new(2, self.row as u16, width as u16, 1);
-            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
         }
         self.row += 1;
         self.col = 0;
@@ -229,7 +319,7 @@ impl Frame {
             let width = UnicodeWidthStr::width(text.as_str());
             if width == 0 { continue; }
             let area = Rect::new(col as u16, self.row as u16, width as u16, 1);
-            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
             col += width;
         }
         self.row += 1;
@@ -249,7 +339,7 @@ impl Frame {
             .end_symbol(None)
             .track_symbol(None)
             .thumb_symbol("┃")
-            .thumb_style(RatStyle::default().fg(Color::Indexed(75)).add_modifier(Modifier::BOLD))
+            .thumb_style(RatStyle::default().fg(self.theme.color(75, true)).add_modifier(Modifier::BOLD))
             .render(area, &mut self.buffer, &mut state);
         self.bar = Some((self.cols - 1, start, height));
     }
@@ -265,7 +355,7 @@ impl Frame {
     pub fn line(&mut self, text: &str, style: Style) {
         if style == Style::Header && self.row < self.rows {
             let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
-            Paragraph::new(clip(text, self.cols)).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(clip(text, self.cols)).style(style.rat(self.theme)).render(area, &mut self.buffer);
         } else {
             self.span(text, style);
         }
@@ -278,7 +368,7 @@ impl Frame {
         let width = UnicodeWidthStr::width(text.as_str());
         if width == 0 { return; }
         let area = Rect::new(self.col as u16, self.row as u16, width as u16, 1);
-        Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+        Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
         self.col += width;
     }
 
@@ -298,9 +388,16 @@ impl Frame {
         }
         if self.row >= self.rows { return; }
         let start = self.col;
-        self.span(&label, if enabled { style } else { Style::Disabled });
+        let painted = if enabled { style } else { Style::Disabled };
+        self.span(&label, painted);
+        if enabled && style == Style::Button && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1), painted.rat(self.theme).bg(self.theme.hover()).add_modifier(Modifier::BOLD));
+        }
         self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
-        self.span(" ", Style::Normal);
+        // A one-cell shadow preserves the compact one-line geometry.
+        if self.col < self.cols && self.theme != Theme::Classic {
+            self.span("▏", Style::Muted);
+        } else { self.span(" ", Style::Normal); }
     }
 
     pub fn end_buttons(&mut self) {
@@ -329,7 +426,7 @@ impl Frame {
         let row = self.rows - 1;
         self.hits.retain(|hit| hit.row != row);
         let area = Rect::new(0, row as u16, self.cols as u16, 1);
-        Paragraph::new("").style(Style::Bar.rat()).render(area, &mut self.buffer);
+        Paragraph::new("").style(Style::Bar.rat(self.theme)).render(area, &mut self.buffer);
         let width = |k: &str, l: &str| UnicodeWidthStr::width(k) + UnicodeWidthStr::width(l) + 4;
         let mut keep = vec![false; items.len()];
         let mut used = 0;
@@ -349,6 +446,18 @@ impl Frame {
         }
     }
 
+    /// Display measured score percentages without implying a new assessment.
+    pub fn score_history(&mut self, values: &[u64]) {
+        if values.is_empty() || self.cols < 12 || self.row + 2 >= self.rows.saturating_sub(5) { return; }
+        let count = values.len().min(self.cols.saturating_sub(4));
+        let area = Rect::new(2, self.row as u16, count as u16, 2);
+        Sparkline::default().data(&values[values.len() - count..]).max(100)
+            .style(Style::Good.rat(self.theme))
+            .render(area, &mut self.buffer);
+        self.row += 2;
+        self.col = 0;
+    }
+
     /// The stock Ratatui Gauge widget is responsible for both geometry and fill.
     pub fn gauge(&mut self, score: u64, max: u64) {
         if max == 0 || self.row >= self.rows || self.cols == 0 { return; }
@@ -357,7 +466,7 @@ impl Frame {
         Gauge::default()
             .ratio(ratio)
             .label("")
-            .gauge_style(RatStyle::default().fg(Color::Indexed(40)).bg(Color::Indexed(236)))
+            .gauge_style(RatStyle::default().fg(self.theme.color(40, true)).bg(self.theme.color(236, false)))
             .use_unicode(true)
             .render(area, &mut self.buffer);
         self.newline();
@@ -459,7 +568,7 @@ mod tests {
 
     #[test]
     fn progress_is_bounded_even_for_large_values() {
-        let mut f = Frame::new(3, 10);
+        let mut f = Frame::themed(3, 10, Theme::Classic, None);
         f.gauge(50, 100);
         assert_eq!(f.row(), 1);
         assert!(f.ansi().contains("\x1b[38;5;40m") || f.ansi().contains("\x1b[48;5;40m"));
@@ -471,13 +580,45 @@ mod tests {
 
     #[test]
     fn button_and_header_are_real_ratatui_cells() {
-        let mut f = Frame::new(3, 24);
+        let mut f = Frame::themed(3, 24, Theme::Classic, None);
         f.line("DSOXLab", Style::Header);
         f.button("Cours", Control::Course, Style::Active, true);
         assert_eq!(f.buffer[(0, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn composed_regions_keep_distinct_click_coordinates() {
+        let mut side = Frame::new(12, 16);
+        side.button("Heading", Control::Heading(1), Style::Button, true);
+        let mut reader = Frame::new(12, 30);
+        reader.button("Course", Control::Course, Style::Active, true);
+        let joined = Frame::join(side, reader);
+        assert_eq!(joined.width(), 46);
+        assert_eq!(joined.click(0, 2), Some(Control::Heading(1)));
+        assert_eq!(joined.click(0, 18), Some(Control::Course));
+    }
+
+    #[test]
+    fn confirm_dialog_replaces_background_actions() {
+        let mut frame = Frame::new(24, 70);
+        frame.button("Check", Control::Check, Style::Primary, true);
+        assert!(frame.confirm_dialog("Hint", &[("Cost: 5 points".into(), Style::Warn)], "Yes", "No"));
+        assert!(frame.click(0, 2).is_none());
+        assert_eq!(frame.hits.len(), 2);
+    }
+
+    #[test]
+    fn hover_styles_only_the_enabled_button_and_preserves_geometry() {
+        let mut f = Frame::themed(4, 40, Theme::Dark, Some((0, 2)));
+        f.button("Cours", Control::Course, Style::Button, true);
+        f.button("Valider", Control::Check, Style::Button, false);
+        assert_eq!(f.buffer[(2, 0)].bg, Theme::Dark.hover());
+        assert_ne!(f.buffer[(10, 0)].bg, Theme::Dark.hover());
+        assert_eq!(f.click(0, 2), Some(Control::Course));
+        assert_eq!(f.click(0, 10), None);
     }
 
     #[test]

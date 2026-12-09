@@ -32,6 +32,59 @@ mouse_hover_tips false
 #: souris, la console garde sa sélection et son clic droit natifs (coller le
 #: presse-papier) ; les boutons du cours ne répondent alors qu'au clavier.
 VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
+VARIABLE_THEME = "DSOXLAB_IMMERSIVE_THEME"
+VARIABLE_LAYOUT = "DSOXLAB_IMMERSIVE_LAYOUT"
+VARIABLE_LOGO = "DSOXLAB_IMMERSIVE_LOGO"
+VARIABLE_CLIPBOARD = "DSOXLAB_IMMERSIVE_CLIPBOARD"
+VARIABLE_MULTILINE = "DSOXLAB_IMMERSIVE_MULTILINE_PASTE"
+
+
+def disposition_active() -> str:
+    """Initial workspace balance; changes never provision or reset a lab."""
+    value = os.environ.get(VARIABLE_LAYOUT, "").strip().lower()
+    return value if value in {"standard", "reading", "practice", "classic"} else "standard"
+
+
+def chrome_actif() -> bool:
+    """Allow the original two-pane layout, including older local WASM overrides."""
+    return disposition_active() != "classic"
+
+
+def largeur_lecteur() -> str:
+    return {"standard": "50%", "reading": "65%", "practice": "35%", "classic": "45%"}[disposition_active()]
+
+
+def theme_actif() -> str:
+    """Palette of the reader. Keep a classic fallback for limited terminals."""
+    value = os.environ.get(VARIABLE_THEME, "").strip().lower()
+    return value if value in {"dark", "light", "contrast", "classic"} else "dark"
+
+
+def logo_actif() -> bool:
+    return theme_actif() != "classic" and os.environ.get(VARIABLE_LOGO, "").strip().lower() not in {
+        "0", "false", "non", "no", "off",
+    }
+
+
+def commande_presse_papiers() -> str | None:
+    """Only fixed, known commands; OSC 52 stays available for remote clients."""
+    mode = os.environ.get(VARIABLE_CLIPBOARD, "auto").strip().lower()
+    if mode == "osc52" or any(os.environ.get(key) for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+        return None
+    if mode == "auto":
+        if os.environ.get("WSL_DISTRO_NAME") and shutil.which("clip.exe"):
+            return "clip.exe"
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            return "wl-copy"
+        if os.environ.get("DISPLAY") and shutil.which("xclip"):
+            return "xclip -selection clipboard"
+        if sys.platform == "darwin" and shutil.which("pbcopy"):
+            return "pbcopy"
+        return None
+    commands = {"wayland": ("wl-copy", "wl-copy"), "x11": ("xclip", "xclip -selection clipboard"),
+                "mac": ("pbcopy", "pbcopy"), "wsl": ("clip.exe", "clip.exe")}
+    command = commands.get(mode)
+    return command[1] if command and shutil.which(command[0]) else None
 
 
 def souris_active() -> bool:
@@ -68,11 +121,16 @@ def construire_config(spec: SessionSpec, root: Path) -> str:
     if spec.env:
         argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
     commande = " ".join(_quote(a) for a in argv)
+    clipboard = commande_presse_papiers()
     return (
         f"mouse_mode {'true' if souris_active() else 'false'}\n"
         + _CONFIG_TETE
+        + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"
         "    normal {\n"
+        '        bind "F3" { Resize "Decrease"; }\n'
+        '        bind "F4" { Resize "Increase"; }\n'
+        '        bind "F5" { ToggleFocusFullscreen; }\n'
         '        bind "F6" { SwitchFocus; }\n'
         '        bind "F7" { MoveFocus "Up"; }\n'
         '        bind "F8" { MoveFocus "Down"; }\n'
@@ -154,6 +212,7 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
 
 def _plugin_pane(
     plugin: Path, root: Path, lab_id: str, target: str | None, *, draft: bool,
+    global_chrome: bool = False,
 ) -> str:
     fields = {
         "python": sys.executable,
@@ -162,12 +221,33 @@ def _plugin_pane(
         "target": target or "",
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
+        "theme": theme_actif(),
+        "global_chrome": "true" if global_chrome else "false",
+        "multiline_paste": "true" if os.environ.get(VARIABLE_MULTILINE) == "1" else "false",
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
         # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
         # plugin dessine déjà son propre en-tête.
-        'pane size="45%" borderless=true {\n'
+        f'pane size="{largeur_lecteur() if global_chrome else "45%"}" borderless=true {{\n'
+        f"    plugin location={_quote('file:' + str(plugin))} {{\n"
+        + config + "    }\n}\n"
+    )
+
+
+def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None) -> str:
+    """A passive full-width pane; no interpreter or repository access supplied."""
+    fields = {
+        "role": role,
+        "lab": lab_id,
+        "target": target or "",
+        "lang": langue_a_transmettre(),
+        "theme": theme_actif(),
+    }
+    config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
+    height = 5 if role == "header" and logo_actif() else 1
+    return (
+        f'pane size={height} borderless=true {{\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
@@ -205,11 +285,15 @@ def construire_layout(
     """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles."""
     terminal = _terminaux(root, spec, additional, primary_name=primary_name)
     if plugin is not None:
-        return (
-            'layout {\n    pane split_direction="vertical" {\n'
-            + _plugin_pane(plugin, root, lab_id, target, draft=draft)
-            + terminal + "    }\n}\n"
-        )
+        chrome = chrome_actif()
+        reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome)
+        body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
+        if chrome:
+            return (
+                "layout {\n" + _chrome_pane(plugin, "header", lab_id, target)
+                + body + _chrome_pane(plugin, "footer", lab_id, target) + "}\n"
+            )
+        return "layout {\n" + body + "}\n"
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     options = ["--lab-home", str(root)]
     course = [*cli, "course", lab_id, *options]

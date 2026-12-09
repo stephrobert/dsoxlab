@@ -4,9 +4,11 @@ name: Zellij plugin
 
 on:
   push:
-    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui]
+    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui, feat/zellij-workspace-style]
     paths:
       - "plugins/zellij-dsoxlab/**"
+      - "src/dsoxlab/services/immersive.py"
+      - "tests/test_immersive*.py"
       - ".github/workflows/zellij-plugin.yml"
   pull_request:
     branches: [main, feat/immersive-zellij, feat/resume-lab]
@@ -64,10 +66,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p preview
-          cargo run --locked --quiet -- --preview 32 52 mission > preview/mission.ansi
+          cargo run --locked --quiet -- --preview 32 52 challenge > preview/mission.ansi
           cargo run --locked --quiet -- --preview 32 52 course > preview/course.ansi
           cargo run --locked --quiet -- --preview 32 52 results > preview/results.ansi
           cargo run --locked --quiet -- --preview 24 28 course > preview/compact.ansi
+          DSOXLAB_IMMERSIVE_THEME=light cargo run --locked --quiet -- --preview 32 60 course > preview/light.ansi
+          DSOXLAB_IMMERSIVE_THEME=contrast cargo run --locked --quiet -- --preview 32 60 results > preview/contrast.ansi
+          cargo run --locked --quiet -- --preview 5 120 header > preview/header.ansi
+          cargo run --locked --quiet -- --preview 36 120 course > preview/wide-reader.ansi
+          cargo run --locked --quiet -- --preview 1 120 footer > preview/footer.ansi
 
       - name: Compile the WASM plugin
         run: cargo build --locked --release --target wasm32-wasip1
@@ -87,5 +94,48 @@ jobs:
             plugins/zellij-dsoxlab/target/wasm32-wasip1/release/dsoxlab-ui.wasm.sha256
             plugins/zellij-dsoxlab/Cargo.lock
             plugins/zellij-dsoxlab/preview/*.ansi
+          if-no-files-found: error
+          retention-days: 7
+
+  sdk-046:
+    name: Zellij 0.46.1 SDK compatibility (experimental)
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'feat/zellij-workspace-style' || github.head_ref == 'feat/zellij-workspace-style'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: plugins/zellij-dsoxlab
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Rust toolchain
+        run: rustup target add wasm32-wasip1
+      - name: Resolve SDK from pinned upstream 0.46.1 source
+        run: |
+          set -euo pipefail
+          # Never publish this candidate or replace the production lockfile.
+          sed -i 's|zellij-tile = "=0.44.3"|zellij-tile = { git = "https://github.com/zellij-org/zellij.git", rev = "af1cb35679f933382fd846325babe1a080508c5c" }|' Cargo.toml
+          cargo generate-lockfile
+      - name: Check native logic
+        run: cargo test --locked
+      - name: Compile SDK candidate
+        run: cargo build --locked --release --target wasm32-wasip1
+      - name: Upload candidate lock and WASM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dsoxlab-zellij-sdk-046-candidate
+          path: |
+            plugins/zellij-dsoxlab/Cargo.lock
+            plugins/zellij-dsoxlab/Cargo.toml
+            plugins/zellij-dsoxlab/target/wasm32-wasip1/release/dsoxlab-ui.wasm
           if-no-files-found: error
           retention-days: 7

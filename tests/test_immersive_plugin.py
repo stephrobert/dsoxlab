@@ -81,3 +81,63 @@ def test_plugin_layout_uses_fixed_context(tmp_path: Path) -> None:
     default = immersive.construire_layout(tmp_path, "lab", "target", spec)
     assert "start_suspended=true" in default
     assert "plugin location" not in default
+
+
+def test_modern_chrome_is_passive_and_classic_is_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    monkeypatch.setenv(immersive.VARIABLE_THEME, "dark")
+    monkeypatch.setenv(immersive.VARIABLE_LOGO, "1")
+    spec = SessionSpec(command=["bash"])
+    plugin = tmp_path / "plugin.wasm"
+    layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
+    assert layout.count('pane size=1 borderless=true') == 1
+    assert 'pane size=5 borderless=true' in layout
+    assert 'role "header"' in layout
+    assert 'role "footer"' in layout
+    assert 'global_chrome "true"' in layout
+    assert layout.count('python "') == 1
+    assert layout.count('root "') == 1
+    assert 'pane size="50%"' in layout
+    monkeypatch.setenv(immersive.VARIABLE_LAYOUT, "classic")
+    legacy = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
+    assert legacy.count("plugin location=") == 1
+    assert 'pane size="45%"' in legacy
+    assert 'global_chrome "false"' in legacy
+
+
+def test_logo_can_be_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(immersive.VARIABLE_LOGO, "0")
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    layout = immersive.construire_layout(
+        tmp_path, "demo", None, SessionSpec(command=["bash"]), plugin=tmp_path / "plugin.wasm",
+    )
+    assert layout.count("pane size=1 borderless=true") == 2
+    assert "pane size=5 borderless=true" not in layout
+
+
+def test_clipboard_selection_and_remote_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "WSL_DISTRO_NAME", "DISPLAY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv(immersive.VARIABLE_CLIPBOARD, "auto")
+    monkeypatch.setattr(immersive.shutil, "which", lambda name: "/usr/bin/wl-copy" if name == "wl-copy" else None)
+    assert immersive.commande_presse_papiers() == "wl-copy"
+    monkeypatch.setenv("SSH_CONNECTION", "remote")
+    assert immersive.commande_presse_papiers() is None
+    monkeypatch.delenv("SSH_CONNECTION")
+    monkeypatch.setenv(immersive.VARIABLE_CLIPBOARD, "osc52")
+    assert immersive.commande_presse_papiers() is None
+
+
+@pytest.mark.parametrize(("mode", "width"), [("standard", "50%"), ("reading", "65%"), ("practice", "35%")])
+def test_workspace_layout_presets(mode: str, width: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(immersive.VARIABLE_LAYOUT, mode)
+    spec = SessionSpec(command=["bash"])
+    layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=tmp_path / "plugin.wasm")
+    assert f'pane size="{width}" borderless=true' in layout
+    assert layout.count('command="bash"') == 1
+    config = immersive.construire_config(spec, tmp_path)
+    assert 'bind "F3" { Resize "Decrease"; }' in config
+    assert 'bind "F4" { Resize "Increase"; }' in config

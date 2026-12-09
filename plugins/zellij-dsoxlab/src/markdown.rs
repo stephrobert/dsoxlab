@@ -48,6 +48,7 @@ pub struct Doc {
     pub refs: std::collections::BTreeMap<usize, CodeRef>,
     /// Source lines of each code block, as written (tabs kept).
     pub blocks: Vec<Vec<String>>,
+    pub languages: Vec<String>,
     /// Headings: (document line, level 1..=3, text).
     pub heads: Vec<(usize, u8, String)>,
 }
@@ -56,6 +57,7 @@ struct Reader {
     heads: Vec<(usize, u8, String)>,
     refs: std::collections::BTreeMap<usize, CodeRef>,
     blocks: Vec<Vec<String>>,
+    languages: Vec<String>,
     width: usize,
     fr: bool,
     out: Vec<DocLine>,
@@ -83,7 +85,7 @@ pub fn render_doc(src: &str, width: usize, fr: bool) -> Doc {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS | Options::ENABLE_GFM;
     let mut reader = Reader {
-        refs: Default::default(), blocks: Vec::new(), heads: Vec::new(),
+        refs: Default::default(), blocks: Vec::new(), languages: Vec::new(), heads: Vec::new(),
         width: width.max(12), fr, out: Vec::new(), levels: Vec::new(), toks: Vec::new(),
         styles: Vec::new(), lists: Vec::new(), heading: None, code: None, table: None,
     };
@@ -92,7 +94,7 @@ pub fn render_doc(src: &str, width: usize, fr: bool) -> Doc {
     }
     reader.flush();
     while reader.out.last().is_some_and(|l| l.is_empty()) { reader.out.pop(); }
-    Doc { lines: reader.out, refs: reader.refs, blocks: reader.blocks, heads: reader.heads }
+    Doc { lines: reader.out, refs: reader.refs, blocks: reader.blocks, languages: reader.languages, heads: reader.heads }
 }
 
 impl Reader {
@@ -432,6 +434,7 @@ impl Reader {
         let with_chips = outer >= 3 + text_width(&label) + chips_width + 2;
         let fill = outer.saturating_sub(3 + text_width(&label) + if with_chips { chips_width + 1 } else { 0 }).max(0);
         let block = self.blocks.len();
+        self.languages.push(lang.to_owned());
         self.blocks.push(code.trim_end_matches('\n').split('\n').map(str::to_owned).collect());
         self.refs.insert(self.out.len(), CodeRef { block, line: None });
         let mut top = vec![("╭─".into(), Style::CodeBar), (label.clone(), Style::Note), ("─".repeat(fill), Style::CodeBar)];

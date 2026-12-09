@@ -169,3 +169,16 @@ def test_local_vm_retains_local_shell_and_target(
     assert '"--target" "second"' in layout
     assert 'command="env"' in layout
     assert 'command="ssh"' in layout
+
+
+def test_workspace_theme_and_fullscreen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(immersive.VARIABLE_THEME, "light")
+    spec = SessionSpec(command=["bash"])
+    layout = immersive.construire_layout(
+        tmp_path, "demo", None, spec, plugin=tmp_path / "dsoxlab-ui.wasm",
+    )
+    assert 'theme "light"' in layout
+    config = immersive.construire_config(spec, tmp_path)
+    assert 'bind "F5" { ToggleFocusFullscreen; }' in config
+    monkeypatch.setenv(immersive.VARIABLE_THEME, 'invalid"\n')
+    assert immersive.theme_actif() == "dark"
