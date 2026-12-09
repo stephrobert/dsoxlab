@@ -120,6 +120,10 @@ the dashboard. Existing immersive lab commands remain unchanged.
 - **1 Catalogs:** select a known/installed catalogue using the mouse or
   arrows and Enter. Explicitly install, update, activate or remove a
   managed catalogue. A local checkout/demo is browsable but not removed.
+  The overview reports measured local progress across installed catalogues,
+  with a per-catalogue passed/total count. Unavailable catalogues are explicitly
+  excluded rather than counted as zero progress. The counts reflect the latest
+  permitted verdict, not a remote synchronization or lifetime achievement.
 - **2 Labs:** browse the selected installed catalogue. Search with `/`
   by title, ID, section, level, kind, skill or difficulty; cycle filters
   with `f`. Progress distinguishes unattempted, passed, failed and unknown.
@@ -127,6 +131,11 @@ the dashboard. Existing immersive lab commands remain unchanged.
   exams expose no score or criteria. Counts reflect the last recorded
   verdict, not an assertion that the current lab files match an old score.
 - **Enter / s / r:** start or resume the selected lab after confirmation.
+  For a VM lab, the confirmation lists the selected target and its declared
+  hosts. Choose among multiple targets with Up/Down (or the arrow buttons),
+  then confirm. A single target is preselected. Shell labs need no target.
+  The host resolves the lab again and validates the target before passing
+  `--target` to `start`; resume retains its original preparation.
   The parent invokes the existing CLI with an explicit catalogue root.
   An active or prepared environment must be explicitly cleaned first.
   If a marker is missing or no longer valid, use the normal CLI to recover.
@@ -137,6 +146,8 @@ the dashboard. Existing immersive lab commands remain unchanged.
   OAuth and the browser callback stay in Python/the host TTY. No token is
   serialized to the plugin. Push retains the engine's existing merge semantics
   and does not import distant progress. Nothing is sent automatically.
+  The receipt from `push --json` distinguishes additions, duplicates,
+  exclusions and the total on the portal. A missing receipt is not a success.
 - **R / F10:** refresh or quit.
 
 The first version uses an explicit handoff: the dashboard's private Zellij
@@ -154,6 +165,6 @@ cargo run --locked -- --preview 24 40 dashboard
 
 Previews use synthetic data in the real renderer. A live test with the installed
 Zellij client, shell/VM labs and the browser callback is required before
-shipping. External repository URL entry, catalogue-wide aggregate navigation,
+shipping. External repository URL entry, global search across all catalogues,
 persistent synchronization receipts and a single-session controller are
 follow-up work. The graphical refactoring in #433 is a separate branch.
