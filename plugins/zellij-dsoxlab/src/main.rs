@@ -105,16 +105,27 @@ fn parse_doc(stdout: &[u8]) -> Option<DocJson> {
 /// source as written, minus a leading shell prompt (`$ `) that would not run.
 /// Choose the terminal pane that receives a paste, among the panes of the
 /// plugin's own tab: `(id, is_plugin, is_focused, is_selectable, is_suppressed)`.
-fn choose_terminal(panes: &[(u32, bool, bool, bool, bool)]) -> Option<u32> {
-    let usable = |p: &&(u32, bool, bool, bool, bool)| !p.1 && p.3 && !p.4;
-    panes.iter().filter(usable).find(|p| p.2).or_else(|| panes.iter().find(usable)).map(|p| p.0)
+fn choose_terminal(panes: &[(u32, bool, bool, bool, bool)], previous: Option<u32>) -> Option<u32> {
+    let usable = |p: && (u32, bool, bool, bool, bool)| !p.1 && p.3 && !p.4;
+    let mut candidates = panes.iter().filter(usable);
+    if let Some(p) = candidates.clone().find(|p| p.2) { return Some(p.0); }
+    if let Some(p) = candidates.clone().find(|p| Some(p.0) == previous) { return Some(p.0); }
+    // Never silently switch to a different machine after closing a pane.
+    if previous.is_some() { return None; }
+    let first = candidates.next()?;
+    if candidates.next().is_none() { Some(first.0) } else { None }
 }
 
-/// What is written to the terminal. Never a newline of ours: the learner reads
-/// the line and presses Enter. Several lines go as one bracketed paste, so a
-/// shell shows them without running the first one.
-fn paste_payload(text: &str) -> String {
-    if text.contains('\n') { format!("\x1b[200~{text}\x1b[201~") } else { text.to_owned() }
+/// Direct input is not the same as a clipboard paste. A program may not
+/// support bracketed paste; multiline injection is opt-in. Reject all
+/// other control characters, including CR, ESC and shell-completion tabs.
+fn paste_payload(text: &str, multiline: bool) -> Option<String> {
+    if text.is_empty() || text.chars().any(|c| c.is_control() && c != '\n') { return None; }
+    if text.contains('\n') {
+        multiline.then(|| format!("\x1b[200~{text}\x1b[201~"))
+    } else {
+        Some(text.to_owned())
+    }
 }
 
 /// Byte ranges of every case-insensitive occurrence of `needle` in `text`.
@@ -401,6 +412,7 @@ struct Config {
     // Passive chrome panes use the same binary but never request permissions.
     role: String,
     global_chrome: bool,
+    multiline_paste: bool,
     python: String,
     root: String,
     lab: String,
@@ -416,6 +428,7 @@ impl Config {
         Self {
             role: get("role"),
             global_chrome: get("global_chrome") == "true",
+            multiline_paste: get("multiline_paste") == "true",
             python: get("python"),
             root: get("root"),
             lab: get("lab"),
@@ -854,6 +867,11 @@ impl Ui {
     }
 
     fn select(&mut self, view: View) {
+        if self.selected != view {
+            self.sel = None;
+            self.drag = None;
+            self.inline_sel = None;
+        }
         self.selected = view;
         // Reading a previous result must not trigger a new graded attempt.
         if !self.page().loaded && !self.busy(view) {
@@ -1076,12 +1094,27 @@ impl Ui {
     }
 
     fn can_paste(&self) -> bool {
-        self.terminal.is_some() && !self.copied.is_empty()
+        self.allowed && self.terminal.is_some() && !self.copied.is_empty()
     }
 
     fn paste(&mut self) {
-        let Some(id) = self.terminal.filter(|_| !self.copied.is_empty()) else { return };
-        let payload = paste_payload(&self.copied);
+        if !self.can_paste() { return; }
+        let Some(id) = self.terminal else { return };
+        let Some(payload) = paste_payload(&self.copied, self.config.multiline_paste) else {
+            // Preserve the original snippet on the clipboard, but do not
+            // send newlines, tabs or escape sequences to an unknown program.
+            #[cfg(target_arch = "wasm32")]
+            {
+                copy_to_clipboard(self.copied.clone());
+                focus_pane_with_id(PaneId::Terminal(id), false, false);
+            }
+            self.copy_note = if self.config.fr() {
+                "Copie demandée : collez avec le raccourci de votre terminal"
+            } else {
+                "Copy requested: use your terminal paste shortcut"
+            }.into();
+            return;
+        };
         #[cfg(target_arch = "wasm32")]
         {
             write_chars_to_pane_id(&payload, PaneId::Terminal(id));
@@ -1091,7 +1124,7 @@ impl Ui {
         self.pasted = payload;
         self.sel = None;
         self.inline_sel = None;
-        self.copy_note = if self.config.fr() { "Collé : Entrée pour lancer" } else { "Pasted: press Enter to run" }.into();
+        self.copy_note = if self.config.fr() { "Texte envoyé au terminal" } else { "Text sent to terminal" }.into();
     }
 
     fn nav(&self) -> Option<&Nav> {
@@ -1398,7 +1431,8 @@ impl Ui {
                     tr("clic sur le cadre d'un bloc : tout copier", "click a block's frame to copy it all"),
                     tr("clic sur du code dans le texte : le copier", "click inline code in the text to copy it"),
                     tr("le $ de début de ligne n'est pas copié", "a leading $ is not copied"),
-                    tr("v  coller dans le terminal (sans lancer)", "v  paste into the terminal (no run)"),
+                    tr("v  envoyer une ligne au dernier terminal actif", "v  send one line to the last active terminal"),
+                    tr("Multiligne : presse-papiers puis raccourci du terminal", "Multiline: clipboard then terminal paste shortcut"),
                 ]),
                 (tr("Chercher et naviguer", "Search and navigate"), vec![
                     tr("s  sommaire des titres (clic ou Entrée pour y aller)", "s  table of contents (click or Enter to jump)"),
@@ -1689,7 +1723,7 @@ impl ZellijPlugin for Ui {
                     .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own))
                     .and_then(|panes| choose_terminal(&panes.iter()
                         .map(|p| (p.id, p.is_plugin, p.is_focused, p.is_selectable, p.is_suppressed))
-                        .collect::<Vec<_>>()));
+                        .collect::<Vec<_>>(), self.terminal));
                 if found == self.terminal { return false; }
                 self.terminal = found;
             }
@@ -2372,10 +2406,10 @@ mod copy_tests {
         assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
         assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
         assert!(ui.pasted.is_empty());
-        // Paste button: copies, then writes to the terminal without a newline of ours.
+        // A multiline block containing a tab must go via the clipboard.
         assert!(ui.click_code(row_of(&ui, top), chips[1].0 + 1));
-        assert!(ui.pasted.starts_with("\x1b[200~") && ui.pasted.ends_with("\x1b[201~"));
-        assert!(ui.copy_note.starts_with("Pasted"));
+        assert!(ui.pasted.is_empty());
+        assert!(ui.copy_note.starts_with("Copy requested"));
     }
 
     #[test]
@@ -2398,17 +2432,25 @@ mod copy_tests {
         ui.copied = "ls".into();
         ui.paste();
         assert!(ui.pasted.is_empty());
-        assert_eq!(paste_payload("ls -l"), "ls -l");
-        assert_eq!(paste_payload("a\nb"), "\x1b[200~a\nb\x1b[201~");
+        assert_eq!(paste_payload("ls -l", false).as_deref(), Some("ls -l"));
+        assert_eq!(paste_payload("a\nb", false), None);
+        assert_eq!(paste_payload("a\nb", true).as_deref(), Some("\x1b[200~a\nb\x1b[201~"));
+        assert_eq!(paste_payload("a\rb", true), None);
+        assert_eq!(paste_payload("a\tb", true), None);
+        assert_eq!(paste_payload("\x1b[201~", true), None);
     }
 
     #[test]
     fn the_terminal_is_the_focused_selectable_one_of_the_tab() {
         // (id, plugin, focused, selectable, suppressed)
-        assert_eq!(choose_terminal(&[(1, true, true, true, false), (4, false, false, true, false)]), Some(4));
-        assert_eq!(choose_terminal(&[(1, true, false, true, false), (4, false, false, true, false), (5, false, true, true, false)]), Some(5));
-        assert_eq!(choose_terminal(&[(4, false, true, true, true), (6, false, false, true, false)]), Some(6));
-        assert_eq!(choose_terminal(&[(1, true, true, true, false)]), None);
+        assert_eq!(choose_terminal(&[(1, true, true, true, false), (4, false, false, true, false)], None), Some(4));
+        assert_eq!(choose_terminal(&[(1, true, false, true, false), (4, false, false, true, false), (5, false, true, true, false)], None), Some(5));
+        assert_eq!(choose_terminal(&[(4, false, true, true, true), (6, false, false, true, false)], None), Some(6));
+        assert_eq!(choose_terminal(&[(1, true, true, true, false)], None), None);
+        let panes = [(4, false, false, true, false), (5, false, false, true, false)];
+        assert_eq!(choose_terminal(&panes, Some(5)), Some(5));
+        assert_eq!(choose_terminal(&panes, None), None);
+        assert_eq!(choose_terminal(&panes, Some(9)), None);
     }
 
     const LONG: &str = "# Titre\n\nIntro sur Kubernetes.\n\n## Les nœuds\n\nUn nœud est une machine. kubernetes encore.\n\n### Détail\n\nFin.\n";
