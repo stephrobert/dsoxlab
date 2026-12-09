@@ -31,6 +31,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from .config import xdg_state_home
+from .preferences import get
 
 #: Niveau affiché sur stderr selon le nombre de ``-v``. Au-delà de deux, on
 #: reste en DEBUG : il n'existe pas de niveau plus bavard.
@@ -134,9 +135,9 @@ def configurer(verbosite: int = 0, *, debug: bool = False) -> None:
     _verbosite = verbosite
 
     niveau_console = _NIVEAUX.get(verbosite, logging.DEBUG)
-    force = _niveau_depuis_env()
-    if force is not None:
-        niveau_console = force
+    if verbosite == 0:
+        force = _niveau_depuis_env()
+        niveau_console = force if force is not None else getattr(logging, str(get("logging.level")).upper())
 
     racine = logging.getLogger("dsoxlab")
     _retirer_les_notres(racine)
