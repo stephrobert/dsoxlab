@@ -234,6 +234,37 @@ def message_echec(resultat: dict[str, Any]) -> str:
     return "\n".join(messages)[:8192] or _("ansible_sans_message")
 
 
+def _failure_handler(
+    echecs: list[TacheEnEchec], on_event: Callable[[dict[str, Any]], None] | None,
+) -> Callable[[dict[str, Any]], bool]:
+    def collect(event: dict[str, Any]) -> None:
+        nom = event.get("event")
+        if nom not in {"runner_on_failed", "runner_on_unreachable"}:
+            return
+        donnees = event.get("event_data") or {}
+        resultat = donnees.get("res") or {}
+        echecs.append(TacheEnEchec(
+            tache=str(donnees.get("task") or "(tâche sans nom)"),
+            hote=str(donnees.get("host") or "?"),
+            message=message_echec(resultat),
+            injoignable=nom == "runner_on_unreachable",
+        ))
+
+    def handler(event: dict[str, Any]) -> bool:
+        try:
+            collect(event)
+        except Exception:
+            logger.exception("could not collect the ansible failure event")
+        if on_event is not None:
+            try:
+                on_event(event)
+            except Exception:
+                logger.exception("on_event callback failed")
+        return True
+
+    return handler
+
+
 def run_playbook(
     playbook_path: Path,
     inventory: dict[str, Any] | Path,
@@ -314,47 +345,8 @@ def run_playbook(
         if not project_link.exists():
             project_link.symlink_to(project_dir, target_is_directory=True)
 
-        # Les échecs, captés au vol. L'événement porte déjà le nom de la
-        # tâche, l'hôte et le message : il suffisait de les garder.
         echecs: list[TacheEnEchec] = []
-
-        def _collecter(event: dict[str, Any]) -> None:
-            nom = event.get("event")
-            if nom not in {"runner_on_failed", "runner_on_unreachable"}:
-                return
-            donnees = event.get("event_data") or {}
-            resultat = donnees.get("res") or {}
-            message = message_echec(resultat)
-            echecs.append(TacheEnEchec(
-                tache=str(donnees.get("task") or "(tâche sans nom)"),
-                hote=str(donnees.get("host") or "?"),
-                message=message,
-                injoignable=nom == "runner_on_unreachable",
-            ))
-
-        # Le handler est installé SANS CONDITION, et c'est le fond du sujet : il
-        # collecte les tâches en échec, ce dont le diagnostic a besoin même
-        # quand aucun appelant ne veut d'événements. Il était enveloppé dans un
-        # `if True:` resté d'une version où il ne servait qu'à `on_event` : la
-        # condition ne gardait plus rien, elle indentait 20 lignes pour rien.
-        def _safe_handler(event: dict[str, Any]) -> bool:
-            """ansible-runner event_handler : doit retourner True
-            pour continuer (False arrête le run). On wrap le
-            callback utilisateur pour ne pas tuer le playbook si
-            la CLI plante."""
-            # La collecte d'abord, et hors du try de l'appelant : perdre
-            # le diagnostic parce que la barre de progression a planté
-            # serait exactement le défaut qu'on corrige.
-            try:
-                _collecter(event)
-            except Exception:
-                logger.exception("could not collect the ansible failure event")
-            if on_event is not None:
-                try:
-                    on_event(event)
-                except Exception:  # le callback ne doit pas tuer le playbook
-                    logger.exception("on_event callback failed")
-            return True
+        _safe_handler = _failure_handler(echecs, on_event)
 
         kwargs: dict[str, Any] = {"event_handler": _safe_handler, **({"passwords": mots_de_passe} if mots_de_passe else {})}
 
