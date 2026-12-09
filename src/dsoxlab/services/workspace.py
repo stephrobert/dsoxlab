@@ -8,6 +8,7 @@ or silently reset a lab. The private mailbox carries IDs, not shell commands.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -27,6 +28,8 @@ from ..sync import SyncIndisponible, jetons
 from . import catalog, immersive, reprise, sync_service, vue_resultats
 from .lab_state import est_nettoye
 from .progress_service import pedagogical_sort_key
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = 1
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
@@ -159,8 +162,14 @@ def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _search_item(catalog_id: str, item: dict[str, Any]) -> dict[str, Any]:
+    """Compact cross-catalogue index: no runtime credentials or test details."""
+    fields = ("id", "title", "section", "level", "kind", "skills", "difficulty", "state")
+    return {"catalog": catalog_id, **{key: item[key] for key in fields}}
+
+
 def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
-              selected: str) -> list[dict[str, Any]] | None:
+              selected: str, index: list[dict[str, Any]] | None = None) -> list[dict[str, Any]] | None:
     current = None
     for entry in entries:
         entry["progress"] = None
@@ -170,8 +179,12 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
         try:
             items = _catalog_items(root)
         except Exception:  # noqa: BLE001 — isolate one unavailable catalogue
+            # Do not log exception text or Git URLs: they may contain credentials.
+            logger.warning("workspace_catalog_unavailable")
             continue
         entry["progress"] = _progress(items)
+        if index is not None:
+            index.extend(_search_item(entry["id"], item) for item in items)
         if entry["id"] == selected:
             current = items
     return current
@@ -184,9 +197,9 @@ def snapshot(selected: str = "") -> dict[str, Any]:
         selected = next((e["id"] for e in entries if e["active"]),
                         next(iter(roots), entries[0]["id"] if entries else ""))
     data: dict[str, Any] = {"schema": SCHEMA, "catalogs": entries, "selected": selected,
-                           "labs": [], "active_lab": None, "resume_lab": None,
+                           "labs": [], "search_index": [], "active_lab": None, "resume_lab": None,
                            "account": {"state": "unavailable", "portal": ""}, "error": None}
-    items = _overview(entries, roots, selected)
+    items = _overview(entries, roots, selected, data["search_index"])
     root = roots.get(selected)
     if root is None:
         return data
