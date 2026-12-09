@@ -72,6 +72,7 @@ pub struct Dashboard {
     mailbox: String,
     lang: String,
     selected: String,
+    focus_lab: String,
     data: Option<Snapshot>,
     allowed: bool,
     pending: bool,
@@ -90,8 +91,8 @@ impl Dashboard {
     pub fn from_map(map: &BTreeMap<String, String>) -> Self {
         let get = |key: &str| map.get(key).cloned().unwrap_or_default();
         Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
-            selected: get("selected"), lang: get("lang"), notice: get("notice"),
-            catalog_view: true, ..Self::default() }
+            selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), notice: get("notice"),
+            catalog_view: get("view") != "labs", ..Self::default() }
     }
 
     fn fr(&self) -> bool { self.lang == "fr" }
@@ -143,6 +144,12 @@ impl Dashboard {
     }
 
     fn refresh(&mut self) {
+        // Never allow actions using an old catalogue projection while a new one loads.
+        if self.pending || !self.allowed || !self.valid() { return; }
+        if !self.catalog_view {
+            if let Some(lab) = self.selected_lab() { self.focus_lab = lab.id.clone(); }
+        }
+        self.data = None;
         self.command("snapshot", &["snapshot".into(), self.selected.clone()]);
     }
 
@@ -158,7 +165,8 @@ impl Dashboard {
             "install" => !catalog.installed,
             "update" | "remove" => catalog.installed && catalog.managed && data.active_lab.is_none() && data.error.is_none(),
             "use" => catalog.installed && catalog.managed,
-            "login" | "logout" | "push" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
+            "login" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
+            "logout" | "push" => catalog.installed && data.error.is_none() && matches!(data.account.state.as_str(), "local_session" | "expired"),
             "start" => !self.catalog_view && data.active_lab.is_none() && data.error.is_none(),
             "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
             "clean" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
@@ -178,7 +186,7 @@ impl Dashboard {
     }
 
     fn activate(&mut self, intent: Intent) {
-        if self.pending { return; }
+        if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel) { return; }
         match intent {
             Intent::Catalogs => { self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
@@ -189,6 +197,8 @@ impl Dashboard {
                     self.catalog_view = true;
                     self.cursor = 0;
                     self.query.clear();
+                    self.focus_lab.clear();
+                    self.data = None;
                     self.refresh();
                 }
             }
@@ -203,7 +213,7 @@ impl Dashboard {
     }
 
     fn key(&mut self, key: Key) -> bool {
-        if self.pending { return false; }
+        if self.pending || !self.allowed { return false; }
         if self.confirmation.is_some() {
             match key {
                 Key::Esc => self.activate(Intent::Cancel),
@@ -304,9 +314,15 @@ impl Dashboard {
             Ok(data) if data.schema == 1 => {
                 self.selected = data.selected.clone();
                 self.data = Some(data);
+                if !self.catalog().is_some_and(|c| c.installed) { self.catalog_view = true; }
                 self.cursor = if self.catalog_view {
                     self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0)
-                } else { self.cursor.min(self.matches().len().saturating_sub(1)) };
+                } else {
+                    let matches = self.matches();
+                    let index = self.data.as_ref().and_then(|d| matches.iter().position(|i| d.labs[*i].id == self.focus_lab));
+                    index.unwrap_or_else(|| self.cursor.min(matches.len().saturating_sub(1)))
+                };
+                self.focus_lab.clear();
             }
             _ => { self.notice = "Invalid dashboard schema / Schéma invalide".into(); self.data = None; }
         }
@@ -446,8 +462,8 @@ impl Dashboard {
                 frame.line(&format!(" {} · {}", account, data.account.portal), Style::Muted);
                 let available = ready && data.account.state != "unavailable" && data.error.is_none();
                 Self::button(&mut actions, &mut frame, tr("l Connexion", "l Login"), Intent::Request("login"), Style::Button, available);
-                Self::button(&mut actions, &mut frame, tr("p Envoyer", "p Push"), Intent::Request("push"), Style::Button, available);
-                Self::button(&mut actions, &mut frame, tr("o Déconnexion", "o Logout"), Intent::Request("logout"), Style::Button, available);
+                Self::button(&mut actions, &mut frame, tr("p Envoyer", "p Push"), Intent::Request("push"), Style::Button, available && matches!(data.account.state.as_str(), "local_session" | "expired"));
+                Self::button(&mut actions, &mut frame, tr("o Déconnexion", "o Logout"), Intent::Request("logout"), Style::Button, available && matches!(data.account.state.as_str(), "local_session" | "expired"));
                 frame.end_buttons();
             }
         }
