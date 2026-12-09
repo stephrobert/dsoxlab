@@ -164,6 +164,30 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "workspace_unmanaged": "Catalogue non géré",
+    "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
+    "workspace_lab_missing": "Lab indisponible",
+    "workspace_resume_first": "Reprenez ou nettoyez explicitement le lab actif",
+    "workspace_no_preparation": "Aucun environnement correspondant",
+    "workspace_cli_recover": "Utilisez la CLI pour récupérer l’environnement actif",
+    "workspace_guide_restricted": "L’accès aux ressources externes est restreint",
+    "workspace_bad_action": "Action non prise en charge",
+    "workspace_catalog_missing": "Catalogue indisponible",
+    "workspace_installed": "Catalogue déjà installé",
+    "workspace_install_first": "Installez d’abord le catalogue",
+    "workspace_no_portal": "Ce catalogue ne propose pas de portail compatible",
+    "workspace_login_first": "Connectez-vous d’abord à ce portail",
+    "workspace_bad_request": "Transfert invalide",
+    "workspace_confirm_remove": "Supprimer le catalogue et ses fichiers locaux ? [oui/non] ",
+    "workspace_cancelled": "Annulé",
+    "workspace_exit": "{action} : code de sortie {code}",
+    "workspace_return": "Entrée : retour au tableau de bord",
+    "workspace_plugin_required": "Le plugin WASM DSOXLab est requis ; installez le paquet qui l’embarque.",
+    "workspace_refused": "Action refusée : {detail}",
+    "workspace_bad_receipt": "Accusé de réception indisponible",
+    "workspace_push_failed": "Envoi échoué ({code})",
+    "workspace_push_written": "Envoi confirmé : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "workspace_push_current": "Déjà à jour : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
     "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte).",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
@@ -997,6 +1021,8 @@ Chaque lab déclare :
 
   [cyan]show <id>[/cyan]            Détail complet d'un lab (compétences, runtime, liens…).
     [dim]--json[/dim]               Le lab et l'état de son runtime, en document.
+
+  [cyan]tui[/cyan]                  Ouvre le tableau de bord interactif des catalogues, labs et du compte.
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
                        commande unique qui la rejoue seule : contexte, prérequis,
