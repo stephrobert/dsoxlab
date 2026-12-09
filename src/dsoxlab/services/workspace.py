@@ -105,9 +105,9 @@ def _result_state(result: dict[str, Any]) -> tuple[str, Any]:
     if result["state"] not in {"withheld", "measured"}:
         return "unknown", None
     verdict = last.get("verdict")
+    state = "passed" if verdict is True else "failed" if verdict is False else None
     if result["state"] == "withheld":
-        return {True: "passed", False: "failed"}.get(verdict, "unknown"), None
-    state = {True: "passed", False: "failed"}.get(verdict)
+        return state or "unknown", None
     if state is None:
         status = last.get("status")
         state = status if status in {"passed", "failed"} else "unknown"
@@ -347,7 +347,7 @@ def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
         notice = push_notice(result.returncode, result.stdout)
         print(notice)
     else:
-        result = subprocess.run([*cli, *argv], env=env, check=False)
+        result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
         notice = _("workspace_exit", action=action, code=result.returncode)
     if result.returncode or action not in {"start", "resume"}:
         input(_("workspace_return"))
