@@ -54,7 +54,9 @@ from . import (  # noqa: F401  (importés pour leur effet d'enregistrement)
     indices,
     infrastructure,
     instructeur,
+    logs,
     parcours,
+    preferences,
     progression,
     vm,
 )
@@ -97,7 +99,7 @@ _ORDRE_COMMANDES = (
 )
 
 #: Même chose pour les sous-applications.
-_ORDRE_GROUPES = ("new", "instructor", "completion", "catalog", "infra", "vm")
+_ORDRE_GROUPES = ("new", "instructor", "completion", "catalog", "infra", "vm", "config", "logs")
 
 
 def _rang(nom: str | None, ordre: tuple[str, ...]) -> int:

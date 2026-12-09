@@ -27,6 +27,10 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab clean` | Remove all resources created by the lab. |
 | `dsoxlab completion install` | Install completion for the current shell (zsh, bash). |
 | `dsoxlab completion show` | Print the completion script on stdout, writing nothing. |
+| `dsoxlab config get` | Read an effective preference. |
+| `dsoxlab config reset` | Remove a stored preference. |
+| `dsoxlab config set` | Set a supported user preference. |
+| `dsoxlab config show` | Show effective preferences and their sources. |
 | `dsoxlab course` | Display the whole course; --section, --next or --prev show one section at a time. |
 | `dsoxlab demo` | Install a demonstration catalog and play a first lab, with nothing to clone and nothing to provision. |
 | `dsoxlab destroy` | Destroy the lab infrastructure (terraform destroy), including machines left outside the state. |
@@ -46,6 +50,8 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab list-labs` | List all available labs (filtered by active context if set). |
 | `dsoxlab login` | Sign in to the portal this catalog declares, so proofs can be pushed |
 | `dsoxlab logout` | Forget the local session for this portal |
+| `dsoxlab logs list` | List retained Ansible traces. |
+| `dsoxlab logs show` | Read a local Ansible trace. |
 | `dsoxlab new catalog` | Scaffold an empty but complete catalog: meta.yml, labs/, ssh/, conftest.py, CI and release workflows, pre-commit, governance files and its own tests. |
 | `dsoxlab new lab` | Scaffold a lab, discovered by the next list-labs. |
 | `dsoxlab next` | Recommend the next lab or challenge to complete in the active context. |

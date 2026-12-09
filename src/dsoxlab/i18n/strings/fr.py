@@ -997,6 +997,10 @@ Chaque lab déclare :
   [cyan]show <id>[/cyan]            Détail complet d'un lab (compétences, runtime, liens…).
     [dim]--json[/dim]               Le lab et l'état de son runtime, en document.
 
+  [cyan]logs[/cyan]                   Liste ou consulte les diagnostics Ansible locaux.
+
+  [cyan]config[/cyan]                 Gère les préférences locales (show, get, set, reset).
+
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
                        commande unique qui la rejoue seule : contexte, prérequis,
                        infrastructure quand le lab en a besoin, puis la session.
@@ -2280,6 +2284,23 @@ hors ligne, elle se tait.
         "Vérifiez-la avec dsoxlab infra status, puis relancez dsoxlab reset {lab_id}.",
     "err_vm_setup_failed":
         "setup.yaml a échoué pour {lab_id} sur la target « {target} » (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Consulte les diagnostics Ansible locaux.",
+    "cmd_logs_list": "Liste les traces Ansible conservées.",
+    "cmd_logs_show": "Lit une trace Ansible locale.",
+    "logs_unavailable": "Trace indisponible ou identifiant invalide.",
+    "logs_sensitive": "La sortie locale peut contenir des données sensibles. Vérifiez-la avant tout partage.",
+    "cmd_config_help": "Gère les préférences locales de l’utilisateur.",
+    "cmd_config_get": "Lit une préférence effective.",
+    "cmd_config_reset": "Retire une préférence enregistrée.",
+    "cmd_config_set": "Modifie une préférence utilisateur prise en charge.",
+    "cmd_config_show": "Affiche les préférences effectives et leur provenance.",
+    "prefs_unknown": "Préférence inconnue : {setting}",
+    "prefs_invalid": "Préférence invalide : {setting}",
+    "prefs_schema": "Schéma de configuration absent ou non pris en charge.",
+    "prefs_saved": "Préférence enregistrée. Les surcharges d’environnement restent actives.",
+    "ansible_censored": "Sortie masquée par Ansible no_log.",
+    "ansible_interrupted_trace": "Playbook interrompu.",
+    "ansible_no_diagnostic": "Aucun détail disponible ; vérifiez les prérequis du poste et le journal.",
     "ansible_sans_message": "(aucun message)",
     "ansible_autres_echecs":
         "  … et {count} autre(s) tâche(s) en échec, voir la trace",

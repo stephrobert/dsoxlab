@@ -125,7 +125,6 @@ SENTINELLE = "catalogue-sentinelle"
 #: réel (la découverte multi-catalogues de #78, par exemple), la page qui
 #: l'annonce absent devient fausse à son tour, et le contrôle le dit.
 CHEMINS_ABSENTS = {
-    "~/.config/dsoxlab": {"docs/files.md", "docs/files.fr.md"},
     "~/.config/dsoxlab/config.yaml": {"docs/files.md", "docs/files.fr.md"},
     "~/.local/share/dsoxlab/progress.db": {"docs/files.md", "docs/files.fr.md"},
     # Écrit jusqu'en 0.1.61, plus depuis : les pages le disent pour qui en
@@ -144,7 +143,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from dsoxlab import config, locking, logging_setup
+from dsoxlab import config, locking, logging_setup, preferences
 from dsoxlab.discovery.repo import read_repo_metadata
 from dsoxlab.infra import inventory, terraform
 from dsoxlab.services import (
@@ -207,6 +206,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     rendus.update(str(c) for c in (
         logging_setup.chemin_journal(),
+        preferences.chemin(),
         locking.lock_path(racine),
         demo.destination(),
         update_check.cache_path(),
@@ -240,7 +240,7 @@ _MORCEAU = re.compile(r'f?"([^"]*)"')
 #: Racines XDG dont le code ne construit que la valeur par défaut. Les retenir
 #: comme références ouvertes rendrait acceptable n'importe quoi sous elles,
 #: c'est-à-dire précisément les chemins que ce contrôle existe pour attraper.
-_RACINES_XDG = frozenset({"~/.local/state", "~/.local/share", "~/.cache"})
+_RACINES_XDG = frozenset({"~/.local/state", "~/.local/share", "~/.cache", "~/.config"})
 
 _BLOC_CODE = re.compile(r"```.*?```", re.DOTALL)
 _CODE_EN_LIGNE = re.compile(r"`([^`\n]+)`")
@@ -303,7 +303,7 @@ def chemins_reels() -> tuple[set[str], set[str]]:
         )
         # Un XDG_* hérité de la session déplacerait les chemins hors de ce HOME
         # jetable, et la mesure ne porterait plus sur rien.
-        for variable in ("XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+        for variable in ("XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
             env.pop(variable, None)
         proc = subprocess.run(
             [sys.executable, "-c", _CHEMINS_REELS.replace("__SENTINELLE__", SENTINELLE)],
