@@ -997,6 +997,8 @@ Chaque lab déclare :
   [cyan]show <id>[/cyan]            Détail complet d'un lab (compétences, runtime, liens…).
     [dim]--json[/dim]               Le lab et l'état de son runtime, en document.
 
+  [cyan]logs[/cyan]                   Liste ou consulte les diagnostics Ansible locaux.
+
   [cyan]config[/cyan]                 Gère les préférences locales (show, get, set, reset).
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
@@ -2282,6 +2284,11 @@ hors ligne, elle se tait.
         "Vérifiez-la avec dsoxlab infra status, puis relancez dsoxlab reset {lab_id}.",
     "err_vm_setup_failed":
         "setup.yaml a échoué pour {lab_id} sur la target « {target} » (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Consulte les diagnostics Ansible locaux.",
+    "cmd_logs_list": "Liste les traces Ansible conservées.",
+    "cmd_logs_show": "Lit une trace Ansible locale.",
+    "logs_unavailable": "Trace indisponible ou identifiant invalide.",
+    "logs_sensitive": "La sortie locale peut contenir des données sensibles. Vérifiez-la avant tout partage.",
     "cmd_config_help": "Gère les préférences locales de l’utilisateur.",
     "cmd_config_get": "Lit une préférence effective.",
     "cmd_config_reset": "Retire une préférence enregistrée.",
