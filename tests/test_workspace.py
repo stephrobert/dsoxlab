@@ -44,12 +44,12 @@ def test_start_resume_and_cleanup_are_separate(tmp_path: Path, monkeypatch: pyte
         "start", "lab", "--immersive", "--lab-home", str(tmp_path),
     ]
     monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
-    with pytest.raises(ValueError, match="clean"):
+    with pytest.raises(ValueError, match="clean|nettoy"):
         workspace.command_for("start", "demo", "lab")
-    with pytest.raises(ValueError, match="Clean"):
+    with pytest.raises(ValueError, match="Clean|Nettoy"):
         workspace.command_for("remove", "demo")
     assert workspace.command_for("resume", "demo", "lab")[0:3] == ["resume", "lab", "--immersive"]
-    with pytest.raises(ValueError, match="restricted"):
+    with pytest.raises(ValueError, match="restricted|restreint"):
         workspace.command_for("guide", "demo", "lab")
 
 
@@ -88,7 +88,7 @@ def test_mailbox_is_exclusive_and_never_accepts_arbitrary_command(tmp_path: Path
         workspace._request(path, "remove", "demo", "")
 
 
-def test_layout_contains_only_dashboard_role(tmp_path: Path) -> None:
+def test_layout_has_dashboard_role(tmp_path: Path) -> None:
     text = workspace._layout(tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "notice")
     assert 'role "dashboard"' in text
     assert 'selected "demo"' in text
@@ -97,7 +97,9 @@ def test_layout_contains_only_dashboard_role(tmp_path: Path) -> None:
 
 
 def test_push_receipt_reports_only_confirmed_counts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(workspace, "langue_a_transmettre", lambda: "fr")
+    from dsoxlab.i18n import _load
+
+    monkeypatch.setattr(workspace, "_", lambda key, **params: _load("fr")[key].format(**params))
     receipt = {"schema": 1, "dry_run": False, "added": 3, "duplicates": 2,
                "total": 9, "excluded": {"old": 1}, "written": True}
     assert workspace.push_notice(0, json.dumps(receipt)) == (
