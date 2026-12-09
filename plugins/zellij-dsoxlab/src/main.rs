@@ -509,20 +509,17 @@ impl Ui {
         if available > 0 {
             let total = body.len();
             let scroll = page.scroll;
-            for (index, line) in body.iter().enumerate().skip(scroll).take(available) {
+            let content_start = frame.row();
+            for line in body.iter().skip(scroll).take(available) {
                 frame.span(" ", Style::Normal);
                 let style = if !query.is_empty() && line.to_lowercase().contains(&query) { Style::Match }
                     else if line.starts_with("[passed]") { Style::Good }
                     else if line.starts_with("[failed]") { Style::Bad }
                     else { Style::Normal };
                 frame.span(line, style);
-                if total > available {
-                    let marker = if index == scroll { "▲" }
-                        else if index == scroll + available - 1 { "▼" } else { "│" };
-                    frame.right(marker, Style::Muted);
-                }
                 frame.newline();
             }
+            frame.scrollbar(content_start, available, total, scroll);
             if frame.row() < rows - 1 {
                 frame.button("↑", Control::Up, Style::Button, page.scroll > 0);
                 frame.button("↓", Control::Down, Style::Button, page.scroll < page.max_scroll);
