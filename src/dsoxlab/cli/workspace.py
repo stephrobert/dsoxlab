@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import typer
 
+from ..exit_codes import ExitCode
 from ..i18n import _
 from ..reporting.console import error
 from ..services import workspace
@@ -14,7 +15,7 @@ def tui() -> None:
     try:
         workspace.ouvrir()
     except KeyboardInterrupt:
-        raise typer.Exit(130) from None
+        raise typer.Exit(ExitCode.INTERROMPU) from None
     except (RuntimeError, OSError, ValueError) as exc:
         error(str(exc))
         raise typer.Exit(2) from None
