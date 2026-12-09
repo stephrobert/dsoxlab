@@ -63,6 +63,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab status` | Où en est le lab actif : non commencé, prêt, en cours, validé. |
 | `dsoxlab submit` | Soumission finale : lance les tests, enregistre le score, puis tapez 'exit' pour quitter la session. |
 | `dsoxlab support` | Produit un rapport de diagnostic anonymisé, à coller dans une issue. |
+| `dsoxlab tui` | Ouvre l’espace de formation interactif (catalogues, labs et compte). |
 | `dsoxlab use` | Définit le contexte actif (section et/ou niveau par défaut). Utilisez --reset pour l'effacer. |
 | `dsoxlab validate-structure` | Vérifie la structure et les métadonnées de tous les labs. |
 | `dsoxlab vm create` | Crée une VM et rend la main quand elle répond en SSH. Aucun fichier à écrire. |
