@@ -127,6 +127,8 @@ STRINGS: dict[str, str] = {
     "opt_run_target":    "Execution target for this run (overrides --target from 'use'). Must match a runtime.targets[].name.",
     "opt_run_immersive": "Open a local Zellij workspace with course, challenge, checks and SSH (experimental).",
     "immersive_missing": "Zellij is missing. Install it from https://zellij.dev/ or run without --immersive.",
+    "immersive_plugin_missing": "The local WASM plugin specified by DSOXLAB_ZELLIJ_PLUGIN is missing. Check the path or unset the variable.",
+    "immersive_plugin_invalid": "The plugin file does not have a valid WebAssembly header.",
     "immersive_nested": "Leave the existing Zellij session before running --immersive.",
     "immersive_tty": "Immersive mode requires an interactive terminal.",
     "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
