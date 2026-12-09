@@ -506,3 +506,18 @@ personnelle. Pour revenir au comportement habituel, omettez --immersive.
 7. Tester un lab shell, une session VM locale et un lab multimachine ; vérifier le répertoire de travail, les hôtes ouverts et la validation.
 
 Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement.
+
+## Reprendre un lab sans le réinitialiser
+
+Après avoir lancé un lab avec `start` ou `run`, quittez le terminal puis revenez dans le même catalogue :
+
+```bash
+dsoxlab resume
+dsoxlab resume --immersive
+```
+
+La reprise ouvre une **nouvelle session** sur le dernier environnement préparé. Elle ne rejoue ni `setup.yaml`, ni les hooks de services, ni le provisionnement. Le répertoire de travail et les résultats enregistrés restent en place. Le mode immersif réutilise la disposition du lab, y compris les rôles SSH. Il ne restaure pas les processus Vim ou les terminaux fermés.
+
+La trace locale sous XDG state mémorise le lab, la cible et le provider. Pour un lab VM, une modification du state Terraform entraîne un refus prudent, même si elle est sans rapport avec le lab ; les hôtes requis doivent répondre au contrôle SSH existant. Ce contrôle peut refuser un hôte privé uniquement joignable par bastion. Pour un lab shell, le répertoire initial doit toujours exister. Les services déclarés doivent tourner.
+
+La reprise ne concerne que le dernier lab actif lancé avec cette version. Un autre run, clean, reset ou destroy invalide la trace, y compris lorsqu'une opération échoue après son lancement. Aucun changement de cible ou de provider n'est réalisé automatiquement. Une trace absente ou un environnement différent est un refus, jamais un prétexte pour réinitialiser le travail. La trace ne prouve pas l'absence de modifications externes.
