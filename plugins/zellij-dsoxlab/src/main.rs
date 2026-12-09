@@ -397,6 +397,9 @@ struct ResultView {
 
 #[derive(Default)]
 struct Config {
+    // Passive chrome panes use the same binary but never request permissions.
+    role: String,
+    global_chrome: bool,
     python: String,
     root: String,
     lab: String,
@@ -410,6 +413,8 @@ impl Config {
     fn from_map(map: &BTreeMap<String, String>) -> Self {
         let get = |key: &str| map.get(key).cloned().unwrap_or_default();
         Self {
+            role: get("role"),
+            global_chrome: get("global_chrome") == "true",
             python: get("python"),
             root: get("root"),
             lab: get("lab"),
@@ -807,7 +812,7 @@ fn main() {
         _ => View::Course,
     };
     let mut demo = Ui {
-        config: Config { lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
+        config: Config { role: args.get(4).filter(|v| matches!(v.as_str(), "header" | "footer")).cloned().unwrap_or_default(), theme: Theme::parse(&std::env::var("DSOXLAB_IMMERSIVE_THEME").unwrap_or_default()), lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
             lang: "fr".into(), ..Config::default() },
         allowed: true, selected: view, score: (view == View::Results).then_some((60, 100)), ..Ui::default()
     };
@@ -1309,6 +1314,23 @@ impl Ui {
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        // Full-width passive bars are separate real Zellij panes.
+        // They do not execute actions, grade or show cached results.
+        if self.config.role == "header" {
+            let target = if self.config.target.is_empty() { "local" } else { &self.config.target };
+            frame.line(&format!(" DSOXLab  /  {}  /  {} ", self.config.lab, target), Style::Header);
+            return frame;
+        }
+        if self.config.role == "footer" {
+            frame.hint_bar(&[
+                ("F5", tr("Plein écran", "Fullscreen"), 1),
+                ("F6", tr("Changer de panneau", "Switch pane"), 0),
+                ("F7/F8", tr("Haut/bas", "Up/down"), 3),
+                ("F9", tr("Terminal +", "Terminal +"), 2),
+                ("F10", tr("Quitter", "Quit"), 0),
+            ]);
+            return frame;
+        }
         if rows < 16 || cols < 24 {
             frame.line(" DSOXLab ", Style::Header);
             frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
@@ -1316,7 +1338,9 @@ impl Ui {
             return frame;
         }
         let target = if self.config.target.is_empty() { tr("local", "local") } else { &self.config.target };
-        frame.line(&format!(" DSOXLab  ▸  {} · {} ", self.config.lab, target), Style::Header);
+        if !self.config.global_chrome {
+            frame.line(&format!(" DSOXLab  ▸  {} · {} ", self.config.lab, target), Style::Header);
+        }
 
         if self.hint.is_some() {
             self.hint_view(&mut frame, cols, fr);
@@ -1615,6 +1639,10 @@ impl Ui {
 impl ZellijPlugin for Ui {
     fn load(&mut self, configuration: BTreeMap<String, String>) {
         self.config = Config::from_map(&configuration);
+        if matches!(self.config.role.as_str(), "header" | "footer") {
+            set_selectable(false);
+            return;
+        }
         subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
                     EventType::Key, EventType::Mouse, EventType::PaneUpdate]);
         if self.config.valid() {
@@ -1630,6 +1658,7 @@ impl ZellijPlugin for Ui {
     }
 
     fn update(&mut self, event: Event) -> bool {
+        if matches!(self.config.role.as_str(), "header" | "footer") { return false; }
         match event {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
@@ -2145,6 +2174,20 @@ mod history_tests {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn passive_chrome_fits_a_single_terminal_row() {
+        let mut ui = Ui::default();
+        ui.config.role = "header".into();
+        ui.config.lab = "linux-demo".into();
+        let frame = ui.build_frame(1, 80);
+        assert!(frame.visible_rows()[0].contains("linux-demo"));
+        assert!(frame.click(0, 0).is_none());
+        ui.config.role = "footer".into();
+        let frame = ui.build_frame(1, 80);
+        assert!(frame.visible_rows()[0].contains("F6"));
+        assert!(frame.click(0, 0).is_none());
+    }
 
     #[test]
     fn course_is_the_default_view_and_first_button() {
