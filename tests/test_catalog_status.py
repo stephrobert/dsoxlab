@@ -62,6 +62,8 @@ def test_git_preserves_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "agent.sock"))
     monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
     monkeypatch.setenv("GIT_OPTIONAL_LOCKS", "1")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other.git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path / "other"))
     captured: dict[str, str] = {}
 
     def fake_run(cmd: list[str], *, check: bool, timeout: int,
@@ -78,3 +80,5 @@ def test_git_preserves_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert captured["SSH_AUTH_SOCK"] == str(tmp_path / "agent.sock")
     assert captured["GIT_TERMINAL_PROMPT"] == "0"
     assert captured["GIT_OPTIONAL_LOCKS"] == "0"
+    assert "GIT_DIR" not in captured
+    assert "GIT_WORK_TREE" not in captured
