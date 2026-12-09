@@ -87,10 +87,13 @@ def test_modern_chrome_is_passive_and_classic_is_available(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    monkeypatch.setenv(immersive.VARIABLE_THEME, "dark")
+    monkeypatch.setenv(immersive.VARIABLE_LOGO, "1")
     spec = SessionSpec(command=["bash"])
     plugin = tmp_path / "plugin.wasm"
     layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
-    assert layout.count('pane size=1 borderless=true') == 2
+    assert layout.count('pane size=1 borderless=true') == 1
+    assert 'pane size=5 borderless=true' in layout
     assert 'role "header"' in layout
     assert 'role "footer"' in layout
     assert 'global_chrome "true"' in layout
@@ -102,3 +105,27 @@ def test_modern_chrome_is_passive_and_classic_is_available(
     assert legacy.count("plugin location=") == 1
     assert 'pane size="45%"' in legacy
     assert 'global_chrome "false"' in legacy
+
+
+def test_logo_can_be_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(immersive.VARIABLE_LOGO, "0")
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    layout = immersive.construire_layout(
+        tmp_path, "demo", None, SessionSpec(command=["bash"]), plugin=tmp_path / "plugin.wasm",
+    )
+    assert layout.count("pane size=1 borderless=true") == 2
+    assert "pane size=5 borderless=true" not in layout
+
+
+def test_clipboard_selection_and_remote_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "WSL_DISTRO_NAME", "DISPLAY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv(immersive.VARIABLE_CLIPBOARD, "auto")
+    monkeypatch.setattr(immersive.shutil, "which", lambda name: "/usr/bin/wl-copy" if name == "wl-copy" else None)
+    assert immersive.commande_presse_papiers() == "wl-copy"
+    monkeypatch.setenv("SSH_CONNECTION", "remote")
+    assert immersive.commande_presse_papiers() is None
+    monkeypatch.delenv("SSH_CONNECTION")
+    monkeypatch.setenv(immersive.VARIABLE_CLIPBOARD, "osc52")
+    assert immersive.commande_presse_papiers() is None
