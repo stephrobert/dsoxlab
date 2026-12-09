@@ -9,6 +9,8 @@ zellij-tile = "=0.44.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-width = "0.2"
+# Render to an in-memory Buffer; Zellij owns the terminal and event loop.
+ratatui = { version = "=0.30.2", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "s"
