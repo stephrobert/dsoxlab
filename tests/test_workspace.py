@@ -246,5 +246,25 @@ def test_catalog_update_reports_real_inventory(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(workspace, "_lab_ids", lambda root: next(inventories))
     monkeypatch.setattr(workspace.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0))
     monkeypatch.setattr(workspace, "_", lambda key, **params: f"{key}:{params}")
-    notice = workspace._update_catalogue(["catalog", "update", "demo"], {})
+    ok, notice = workspace._update_catalogue(["catalog", "update", "demo"], {})
+    assert ok
     assert notice == "workspace_update_counts:{'added': 1, 'removed': 1, 'total': 2}"
+
+
+def test_batch_update_preserves_active_labs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed = [SimpleNamespace(id=name, racine=tmp_path / name) for name in ("active", "ok", "fail")]
+    monkeypatch.setattr(workspace.catalog, "installes", lambda: installed)
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", None) if root.name == "active" else (None, None))
+    called: list[str] = []
+
+    def update(argv: list[str], env: dict[str, str]) -> tuple[bool, str]:
+        called.append(argv[-1])
+        return argv[-1] == "ok", "result"
+
+    monkeypatch.setattr(workspace, "_update_catalogue", update)
+    monkeypatch.setattr(workspace, "_", lambda key, **params: f"{key}:{params}")
+    assert workspace.command_for("update_all", "@all") == ["catalog", "update"]
+    with pytest.raises(ValueError):
+        workspace.command_for("update_all", "active")
+    assert workspace._update_all({}) == "workspace_update_all_counts:{'updated': 1, 'skipped': 1, 'failed': 1}"
+    assert called == ["ok", "fail"]
