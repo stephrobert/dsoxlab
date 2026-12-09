@@ -47,7 +47,8 @@ def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
     lang = langue_a_transmettre()
     entries = [
         {"id": item.id, "title": item.id, "installed": True, "managed": True,
-         "active": item.actif, "description": "", "repository": item.depot or ""}
+         # A configured Git remote may embed credentials. Do not copy it to the UI.
+         "active": item.actif, "description": "", "repository": ""}
         for item in installed
     ]
     for key in ("@local", "@active"):
@@ -169,7 +170,7 @@ def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
             raise ValueError("Catalog has no supported portal")
         return [action, *options]
     labs = {lab.id: lab for lab in discover_labs(root, lang=langue_a_transmettre()) if lab.is_offered}
-    if lab_id not in labs:
+    if lab_id not in labs or lab_id.startswith("-") or any(ord(c) < 32 for c in lab_id):
         raise ValueError("Lab no longer available")
     if action == "start":
         if active:
@@ -183,6 +184,8 @@ def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
         if lab_id != active or resumable != lab_id:
             raise ValueError("Use the CLI to recover the active environment")
         preparation = reprise.lire(root)
+        # Never clean a different provider or a replacement environment.
+        reprise.verifier(root, labs[lab_id], preparation)
         target = ["--target", preparation.target] if preparation.target else []
         return ["clean", lab_id, *target, *options]
     if action == "guide":
@@ -194,6 +197,7 @@ def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
 
 
 def _layout(plugin: Path, mailbox: Path, selected: str, notice: str) -> str:
+    notice = "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in notice)[:400]
     fields = {"role": "dashboard", "python": sys.executable, "root": str(Path.cwd()),
               "mailbox": str(mailbox), "selected": selected, "notice": notice,
               "lang": langue_a_transmettre()}
@@ -206,7 +210,7 @@ def _layout(plugin: Path, mailbox: Path, selected: str, notice: str) -> str:
 def _request(path: Path, action: str, selected: str, lab: str) -> None:
     # Parent creates the private directory; exclusive creation prevents replacing
     # a request or following a symlink. Never accept arbitrary argv.
-    if action not in ACTIONS or any(len(v) > 1024 or any(ord(c) < 32 for c in v)
+    if action not in ACTIONS or not selected or any(len(v) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in v)
                                     for v in (selected, lab)):
         raise ValueError("Invalid request")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
