@@ -70,6 +70,15 @@ impl Frame {
 
     pub fn row(&self) -> usize { self.row }
 
+    pub fn width(&self) -> usize { self.cols }
+
+    pub fn right(&mut self, text: &str, style: Style) {
+        let width = UnicodeWidthStr::width(text);
+        let padding = self.cols.saturating_sub(self.col.saturating_add(width));
+        self.span(&" ".repeat(padding), Style::Normal);
+        self.span(text, style);
+    }
+
     pub fn line(&mut self, text: &str, style: Style) {
         self.span(text, style);
         self.newline();
