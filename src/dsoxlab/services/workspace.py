@@ -26,15 +26,16 @@ from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
 from ..sessions.store import get_best_scores
 from ..sync import SyncIndisponible, jetons
-from . import catalog, catalog_status, immersive, reprise, sync_service, vue_resultats
+from . import catalog, catalog_status, immersive, reprise, sync_service, vue_resultats, workspace_admin
 from .lab_state import est_nettoye
 from .progress_service import pedagogical_sort_key
 
 logger = logging.getLogger(__name__)
 
 SCHEMA = 1
+ADMIN_ACTIONS = frozenset({"config_edit", "config_reset", "show_log", "doctor", "support"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"})
+                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) | ADMIN_ACTIONS
 
 
 def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
@@ -202,7 +203,8 @@ def snapshot(selected: str = "") -> dict[str, Any]:
                         next(iter(roots), entries[0]["id"] if entries else ""))
     data: dict[str, Any] = {"schema": SCHEMA, "catalogs": entries, "selected": selected,
                            "labs": [], "search_index": [], "active_lab": None, "resume_lab": None,
-                           "account": {"state": "unavailable", "portal": ""}, "error": None}
+                           "account": {"state": "unavailable", "portal": ""}, "error": None,
+                           "admin": workspace_admin.projection()}
     items = _overview(entries, roots, selected, data["search_index"])
     root = roots.get(selected)
     if root is None:
@@ -288,10 +290,28 @@ def _special_command(action: str, selected: str, lab_id: str, target: str) -> li
     return ["catalog", command]
 
 
+def _admin_command(action: str, selected: str, item: str) -> list[str]:
+    if selected != "@admin":
+        raise ValueError(_("workspace_bad_action"))
+    if action == "show_log":
+        # Do not expose raw diagnostic output through an active exam. If
+        # an environment cannot be identified, require recovery via CLI.
+        for root in _catalogs()[1].values():
+            active, _resume = _active(root)
+            if active and not any(lab.id == active and lab.feedback_policy != "verdict" for lab in _offered(root)):
+                raise ValueError(_("workspace_guide_restricted"))
+    argv = workspace_admin.command(action, item)
+    if argv is None:
+        raise ValueError(_("workspace_bad_action"))
+    return argv
+
+
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
     if action not in ACTIONS or (target and action != "start"):
         raise ValueError(_("workspace_bad_action"))
+    if action in ADMIN_ACTIONS:
+        return _admin_command(action, selected, lab_id)
     if action in {"install_external", "update_all"}:
         return _special_command(action, selected, lab_id, target)
     entries, roots = _catalogs()
@@ -314,6 +334,8 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
 
 
 def refresh_interval() -> int:
+    if workspace_admin.preference_module() is not None:
+        return int(workspace_admin.setting("interface.refresh_interval_seconds", 60))
     raw = os.environ.get("DSOXLAB_REFRESH_INTERVAL", "60")
     if raw.isascii() and raw.isdecimal() and len(raw) <= 4:
         value = int(raw)
@@ -449,7 +471,22 @@ def _update_all(env: dict[str, str]) -> str:
     return _("workspace_update_all_counts", updated=updated, skipped=skipped, failed=failed)
 
 
+def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action == "config_edit":
+        raw = input(_("workspace_setting_value", setting=argv[-1])).strip()
+        if not raw:
+            return _("workspace_cancelled")
+        # No shell; use the typed CLI validator. '--' stops option parsing.
+        argv = [*argv[:2], "--", argv[-1], raw]
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    input(_("workspace_return"))
+    return _("workspace_exit", action=action, code=result.returncode)
+
+
 def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action in ADMIN_ACTIONS:
+        return _execute_admin(action, argv, env)
     if action in {"update", "update_all"}:
         notice = _update_all(env) if action == "update_all" else _update_catalogue(argv, env)[1]
         print(notice)
@@ -496,8 +533,11 @@ def ouvrir() -> None:
             continue
         if request is None:
             return
+        previous_selected = selected
         action, selected, lab, target = request
-        if action in {"start", "resume", "clean", "guide"}:
+        if action in ADMIN_ACTIONS:
+            view = "logs" if action in {"show_log", "doctor", "support"} else "settings"
+        elif action in {"start", "resume", "clean", "guide"}:
             view, focus_lab = "labs", lab
         elif action in {"install", "install_external", "update", "update_all", "remove", "use"}:
             view, focus_lab = "catalogs", ""
@@ -506,8 +546,10 @@ def ouvrir() -> None:
             notice = _execute(action, argv, env)
             if action in {"install_external", "update_all"}:
                 selected = ""  # select the actual active catalogue on return
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, OSError) as exc:
             notice = _("workspace_refused", detail=str(exc))
+        if action in ADMIN_ACTIONS:
+            selected = previous_selected
 
 
 def _receipt(stdout: str) -> tuple[bool, int, int, int, int]:
@@ -547,13 +589,14 @@ def _check_updates(selected: str) -> dict[str, Any]:
 
 def _periodic_snapshot(selected: str) -> dict[str, Any]:
     """Local refresh by default. Optional remote check of selected catalogue only."""
-    if os.environ.get("DSOXLAB_CATALOG_CHECK_UPDATES", "").strip().lower() not in {
+    enabled = os.environ.get("DSOXLAB_CATALOG_CHECK_UPDATES", "").strip().lower() in {
         "1", "true", "yes", "on", "oui",
-    }:
+    }
+    if not workspace_admin.setting("catalogs.check_updates", enabled):
         return snapshot(selected)
     raw = os.environ.get("DSOXLAB_CATALOG_CHECK_INTERVAL", "24")
     hours = int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else 24
-    hours = hours if 1 <= hours <= 168 else 24
+    hours = int(workspace_admin.setting("catalogs.check_interval_hours", hours if 1 <= hours <= 168 else 24))
     entries, roots = _catalogs()
     entry = next((e for e in entries if e["id"] == selected), None)
     root = roots.get(selected)
