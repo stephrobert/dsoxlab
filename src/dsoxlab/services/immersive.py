@@ -33,6 +33,12 @@ mouse_hover_tips false
 #: presse-papier) ; les boutons du cours ne répondent alors qu'au clavier.
 VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
 VARIABLE_THEME = "DSOXLAB_IMMERSIVE_THEME"
+VARIABLE_LAYOUT = "DSOXLAB_IMMERSIVE_LAYOUT"
+
+
+def chrome_actif() -> bool:
+    """Allow the original two-pane layout, including older local WASM overrides."""
+    return os.environ.get(VARIABLE_LAYOUT, "").strip().lower() != "classic"
 
 
 def theme_actif() -> str:
@@ -162,6 +168,7 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
 
 def _plugin_pane(
     plugin: Path, root: Path, lab_id: str, target: str | None, *, draft: bool,
+    global_chrome: bool = False,
 ) -> str:
     fields = {
         "python": sys.executable,
@@ -171,12 +178,30 @@ def _plugin_pane(
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
         "theme": theme_actif(),
+        "global_chrome": "true" if global_chrome else "false",
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
         # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
         # plugin dessine déjà son propre en-tête.
-        'pane size="45%" borderless=true {\n'
+        ('pane size="50%" borderless=true {\n' if global_chrome else 'pane size="45%" borderless=true {\n')
+        + f"    plugin location={_quote('file:' + str(plugin))} {{\n"
+        + config + "    }\n}\n"
+    )
+
+
+def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None) -> str:
+    """A passive full-width pane; no interpreter or repository access supplied."""
+    fields = {
+        "role": role,
+        "lab": lab_id,
+        "target": target or "",
+        "lang": langue_a_transmettre(),
+        "theme": theme_actif(),
+    }
+    config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
+    return (
+        'pane size=1 borderless=true {\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
@@ -214,11 +239,15 @@ def construire_layout(
     """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles."""
     terminal = _terminaux(root, spec, additional, primary_name=primary_name)
     if plugin is not None:
-        return (
-            'layout {\n    pane split_direction="vertical" {\n'
-            + _plugin_pane(plugin, root, lab_id, target, draft=draft)
-            + terminal + "    }\n}\n"
-        )
+        chrome = chrome_actif()
+        reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome)
+        body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
+        if chrome:
+            return (
+                "layout {\n" + _chrome_pane(plugin, "header", lab_id, target)
+                + body + _chrome_pane(plugin, "footer", lab_id, target) + "}\n"
+            )
+        return "layout {\n" + body + "}\n"
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     options = ["--lab-home", str(root)]
     course = [*cli, "course", lab_id, *options]
