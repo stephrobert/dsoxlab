@@ -76,3 +76,36 @@ The plugin is currently plain-text, not a full Markdown renderer.
 API references: https://zellij.dev/documentation/plugin-api-commands,
 https://zellij.dev/documentation/plugin-api-events and
 https://zellij.dev/documentation/plugin-api-configuration.html.
+
+## Rich workspace interface
+
+The plugin pane is now rendered using reusable ANSI terminal components, which
+Zellij supports via its stdout renderer. There are colored tabs, a primary
+validation button, disabled controls during checks, course navigation buttons,
+a score progress bar, a search field, viewport controls and a help view.
+
+Click the painted buttons or use the existing keyboard shortcuts. Search is
+local to the currently loaded document/section: type / or click Search, enter
+text, then press Enter or click Next match. The matching lines are highlighted;
+no search request reaches the host. Esc closes search or help. Result reading
+still does not start a check; scores and criteria remain hidden for
+verdict-only labs. The pane must have at least 24 columns and 16 rows; enlarge
+it when the compact warning appears. This version does not add a Markdown
+parser, file explorer, hints, push, machine management actions or a global
+toolbar outside the plugin pane. No additional Zellij permission is requested.
+
+### Preview the actual renderer without Zellij
+
+```sh
+cargo run --manifest-path plugins/zellij-dsoxlab/Cargo.toml -- --preview 32 52 mission
+cargo run --manifest-path plugins/zellij-dsoxlab/Cargo.toml -- --preview 32 52 course
+cargo run --manifest-path plugins/zellij-dsoxlab/Cargo.toml -- --preview 32 52 results
+```
+
+These are synthetic demonstration data rendered by the same component code
+as the WASM; they are not live grading results or screenshots of a running
+Zellij session. The CI artifact also contains ANSI versions of the previews.
+
+Manual acceptance: resize the pane, click each button at both widths, try
+disabled validation while a check runs, use mouse and keyboard search, verify
+no score bar on a verdict-only exam, and focus the real SSH pane to test Vim.
