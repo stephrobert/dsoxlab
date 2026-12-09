@@ -4,12 +4,12 @@ name: Zellij plugin
 
 on:
   push:
-    branches: [main, feat/zellij-wasm-plugin]
+    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui]
     paths:
       - "plugins/zellij-dsoxlab/**"
       - ".github/workflows/zellij-plugin.yml"
   pull_request:
-    branches: [main, feat/immersive-zellij]
+    branches: [main, feat/immersive-zellij, feat/resume-lab]
     paths:
       - "plugins/zellij-dsoxlab/**"
       - ".github/workflows/zellij-plugin.yml"
