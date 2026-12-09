@@ -49,6 +49,19 @@ struct Lab {
     targets: Vec<Target>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+struct SearchItem {
+    catalog: String,
+    id: String,
+    title: String,
+    section: String,
+    level: String,
+    kind: String,
+    skills: Vec<String>,
+    difficulty: String,
+    state: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 struct Account { state: String, portal: String }
 
@@ -58,6 +71,8 @@ struct Snapshot {
     catalogs: Vec<Catalog>,
     selected: String,
     labs: Vec<Lab>,
+    #[serde(default)]
+    search_index: Vec<SearchItem>,
     active_lab: Option<String>,
     resume_lab: Option<String>,
     account: Account,
@@ -68,6 +83,7 @@ struct Snapshot {
 enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
+    Global, GlobalHit(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -93,6 +109,9 @@ pub struct Dashboard {
     query: String,
     filter: usize,
     catalog_view: bool,
+    global_view: bool,
+    global_query: String,
+    global_cursor: usize,
     cursor: usize,
     confirmation: Option<Request>,
     notice: String,
@@ -134,6 +153,34 @@ impl Dashboard {
         }).map(|(i, _)| i).collect()
     }
 
+    fn global_matches(&self) -> Vec<usize> {
+        let Some(data) = &self.data else { return Vec::new() };
+        let query = self.global_query.to_lowercase();
+        data.search_index.iter().enumerate().filter(|(_, l)| {
+            let haystack = format!("{} {} {} {} {} {} {} {}", l.catalog, l.id, l.title,
+                l.section, l.level, l.kind, l.skills.join(" "), l.difficulty).to_lowercase();
+            query.split_whitespace().all(|word| haystack.contains(word))
+        }).map(|(i, _)| i).collect()
+    }
+
+    fn open_global_hit(&mut self, index: usize) {
+        let Some(data) = &self.data else { return };
+        let Some(i) = self.global_matches().get(index).copied() else { return };
+        let Some(hit) = data.search_index.get(i) else { return };
+        // A hit is navigation only. Re-read the selected catalogue before
+        // allowing any action; IDs are scoped to their catalogue.
+        self.selected = hit.catalog.clone();
+        self.focus_lab = hit.id.clone();
+        self.catalog_view = false;
+        self.global_view = false;
+        self.search = false;
+        self.query.clear();
+        self.filter = 0;
+        self.cursor = 0;
+        self.data = None;
+        self.refresh();
+    }
+
     fn selected_lab(&self) -> Option<&Lab> {
         let i = *self.matches().get(self.cursor)?;
         self.data.as_ref()?.labs.get(i)
@@ -167,7 +214,7 @@ impl Dashboard {
     }
 
     fn request(&mut self, action: &'static str) {
-        if !self.allowed || self.pending || self.confirmation.is_some() { return; }
+        if !self.allowed || self.pending || self.confirmation.is_some() || self.global_view { return; }
         let Some(catalog) = self.catalog() else { return };
         let Some(data) = self.data.as_ref() else { return };
         let lab = self.selected_lab();
@@ -225,8 +272,10 @@ impl Dashboard {
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
-            Intent::Catalogs => { self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
-            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.catalog_view = false; self.cursor = 0; self.search = false; },
+            Intent::Global => { self.global_view = true; self.search = false; }
+            Intent::GlobalHit(i) => self.open_global_hit(i),
+            Intent::Catalogs => { self.global_view = false; self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
+            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.global_view = false; self.catalog_view = false; self.cursor = 0; self.search = false; },
             Intent::Catalog(i) => {
                 if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.get(i)) {
                     self.selected = c.id.clone();
@@ -239,7 +288,7 @@ impl Dashboard {
                 }
             }
             Intent::Lab(i) => self.cursor = i,
-            Intent::Search => if !self.catalog_view { self.search = true; },
+            Intent::Search => if !self.catalog_view || self.global_view { self.search = true; },
             Intent::Filter => { self.filter = (self.filter + 1) % 5; self.cursor = 0; }
             Intent::Refresh => self.refresh(),
             Intent::Request(action) => self.request(action),
@@ -262,6 +311,7 @@ impl Dashboard {
             }
             return true;
         }
+        if self.global_view { return self.global_key(key); }
         if self.search {
             match key {
                 Key::Esc | Key::Enter => self.search = false,
@@ -287,6 +337,7 @@ impl Dashboard {
             }
             Key::Char('1') => self.activate(Intent::Catalogs),
             Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('3') => self.activate(Intent::Global),
             Key::Char('/') => self.activate(Intent::Search),
             Key::Char('f') => self.activate(Intent::Filter),
             Key::Char('R') => self.activate(Intent::Refresh),
@@ -301,6 +352,34 @@ impl Dashboard {
             Key::Char('l') => self.request("login"),
             Key::Char('o') => self.request("logout"),
             Key::Char('p') => self.request("push"),
+            _ => return false,
+        }
+        true
+    }
+
+    fn global_key(&mut self, key: Key) -> bool {
+        if self.search {
+            match key {
+                Key::Esc | Key::Enter => self.search = false,
+                Key::Backspace => { self.global_query.pop(); self.global_cursor = 0; }
+                Key::Char(c) if !c.is_control() && self.global_query.chars().count() < 128 => {
+                    self.global_query.push(c); self.global_cursor = 0;
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        let count = self.global_matches().len();
+        match key {
+            Key::Up => self.global_cursor = self.global_cursor.saturating_sub(1),
+            Key::Down => self.global_cursor = (self.global_cursor + 1).min(count.saturating_sub(1)),
+            Key::Home => self.global_cursor = 0,
+            Key::End => self.global_cursor = count.saturating_sub(1),
+            Key::Enter => self.activate(Intent::GlobalHit(self.global_cursor)),
+            Key::Char('/') => self.search = true,
+            Key::Char('1') | Key::Esc => self.activate(Intent::Catalogs),
+            Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('R') => self.refresh(),
             _ => return false,
         }
         true
@@ -339,6 +418,8 @@ impl Dashboard {
                     if let Some(intent) = self.actions.get(i).cloned() { self.activate(intent); }
                 } else { return false; }
             }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_sub(n),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_add(n).min(self.global_matches().len().saturating_sub(1)),
             Event::Mouse(Mouse::ScrollUp(n)) => self.cursor = self.cursor.saturating_sub(n),
             Event::Mouse(Mouse::ScrollDown(n)) => {
                 let count = if self.catalog_view { self.data.as_ref().map_or(0, |d| d.catalogs.len()) } else { self.matches().len() };
@@ -363,6 +444,7 @@ impl Dashboard {
                     index.unwrap_or_else(|| self.cursor.min(matches.len().saturating_sub(1)))
                 };
                 self.focus_lab.clear();
+                self.global_cursor = self.global_cursor.min(self.global_matches().len().saturating_sub(1));
             }
             _ => { self.notice = "Invalid dashboard schema / Schéma invalide".into(); self.data = None; }
         }
@@ -386,6 +468,7 @@ impl Dashboard {
             self.actions.clear();
             return frame;
         }
+        if self.global_view { return self.build_global(frame, rows, cols); }
         if let Some(req) = &self.confirmation {
             frame.line(tr(" Confirmer l'action", " Confirm action"), Style::H1);
             frame.line(&format!(" {} · {} · {}", req.action, req.catalog, req.lab), Style::Normal);
@@ -427,6 +510,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, if self.catalog_view { Style::Active } else { Style::Button }, ready);
         Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready && self.catalog().is_some_and(|c| c.installed));
+        Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("R Actualiser", "R Refresh"), Intent::Refresh, Style::Button, ready);
         frame.end_buttons();
         if self.pending {
@@ -545,6 +629,53 @@ impl Dashboard {
         frame
     }
 
+    fn build_global(&mut self, mut frame: Frame, rows: usize, cols: usize) -> Frame {
+        let mut actions = Vec::new();
+        let fr = self.fr();
+        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let ready = self.allowed && !self.pending;
+        Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, Style::Button, ready);
+        Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, Style::Button, ready && self.catalog().is_some_and(|c| c.installed));
+        Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Active, ready);
+        frame.end_buttons();
+        frame.line(tr(" Recherche dans les catalogues installés", " Search installed catalogues"), Style::H1);
+        Self::button(&mut actions, &mut frame, &ui::clip(&format!(" / {}{}", self.global_query,
+            if self.search { "▏" } else { "" }), cols.saturating_sub(4)),
+            Intent::Search, Style::Button, ready);
+        frame.end_buttons();
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if let Some(data) = &self.data {
+            let matches = self.global_matches();
+            let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+            frame.line(&format!(" {} {}", matches.len(), tr("résultats", "results")), Style::TableHead);
+            if missing > 0 {
+                frame.line(&format!(" {} {missing}", tr("Catalogues indisponibles :", "Unavailable catalogues:")), Style::Warn);
+            }
+            let count = rows.saturating_sub(frame.row() + 4).max(1);
+            let start = self.global_cursor.saturating_sub(count - 1);
+            for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+                let item = &data.search_index[*index];
+                let mark = match item.state.as_str() { "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?" };
+                let label = ui::clip(&format!("{mark} [{}] {}", item.catalog, item.title), cols.saturating_sub(3));
+                Self::button(&mut actions, &mut frame, &label, Intent::GlobalHit(i),
+                    if i == self.global_cursor { Style::Active } else { Style::Button }, ready);
+                frame.end_buttons();
+            }
+            if matches.is_empty() {
+                frame.line(tr(" Aucun lab correspondant", " No matching labs"), Style::Muted);
+            }
+            if let Some(item) = matches.get(self.global_cursor).and_then(|i| data.search_index.get(*i)) {
+                frame.line(&ui::clip(&format!(" {} / {} · {}", item.section, item.level, item.id), cols), Style::Muted);
+            }
+        } else {
+            frame.line(tr(" Index indisponible : actualiser avec R", " Index unavailable: refresh with R"), Style::Warn);
+        }
+        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("Esc", tr("Retour", "Back"), 0)]);
+        self.actions = actions;
+        frame
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub fn render(&mut self, rows: usize, cols: usize) {
         self.frame = self.build(rows.min(512), cols.min(512));
@@ -583,6 +714,21 @@ mod tests {
         assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("ubuntu"));
         d.change_target(true);
         assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("rhel"));
+    }
+
+    #[test]
+    fn global_search_scopes_duplicate_lab_ids() {
+        let mut d = Dashboard { allowed: true, global_view: true, ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"a","catalogs":[],"labs":[],"search_index":[{"catalog":"linux","id":"same","title":"Services","section":"linux","level":"l1","kind":"lab","skills":["systemd"],"difficulty":"","state":"new"},{"catalog":"kubernetes","id":"same","title":"Services","section":"network","level":"l1","kind":"lab","skills":["kube-proxy"],"difficulty":"","state":"passed"}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.global_query = "services KUBERNETES".into();
+        assert_eq!(d.global_matches(), vec![1]);
+        d.request("push");
+        assert!(d.confirmation.is_none());
+        d.open_global_hit(0);
+        assert_eq!(d.selected, "kubernetes");
+        assert_eq!(d.focus_lab, "same");
+        assert!(d.data.is_none());
+        assert!(!d.global_view);
     }
 
     #[test]
