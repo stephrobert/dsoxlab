@@ -1,6 +1,7 @@
 mod markdown;
 mod ui;
 mod theme;
+mod brand;
 use theme::Theme;
 use markdown::DocLine;
 use ui::{strip_terminal, Control, Frame, Style};
@@ -1318,7 +1319,19 @@ impl Ui {
         // They do not execute actions, grade or show cached results.
         if self.config.role == "header" {
             let target = if self.config.target.is_empty() { "local" } else { &self.config.target };
-            frame.line(&format!(" DSOXLab  /  {}  /  {} ", self.config.lab, target), Style::Header);
+            if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
+                for (i, glyphs) in brand::ICON.iter().enumerate() {
+                    frame.span(glyphs, Style::H2);
+                    match i {
+                        1 => frame.span("  DSOXLab  /  Workspace", Style::Strong),
+                        2 => frame.span(&format!("  {}  /  {}", self.config.lab, target), Style::Normal),
+                        _ => {}
+                    }
+                    frame.newline();
+                }
+            } else {
+                frame.line(&format!(" DSOXLab  /  {}  /  {} ", self.config.lab, target), Style::Header);
+            }
             return frame;
         }
         if self.config.role == "footer" {
@@ -2183,6 +2196,9 @@ mod layout_tests {
         let frame = ui.build_frame(1, 80);
         assert!(frame.visible_rows()[0].contains("linux-demo"));
         assert!(frame.click(0, 0).is_none());
+        let large = ui.build_frame(5, 80).visible_rows();
+        assert!(large[0].contains(brand::ICON[0].trim()));
+        assert!(large[2].contains("linux-demo"));
         ui.config.role = "footer".into();
         let frame = ui.build_frame(1, 80);
         assert!(frame.visible_rows()[0].contains("F6"));
