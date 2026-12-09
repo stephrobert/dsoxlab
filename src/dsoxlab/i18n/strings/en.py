@@ -1085,7 +1085,7 @@ Each lab declares:
                        asking for your password once.
                        Each step is checked again; the first failure stops.
     [dim]--yes[/dim]                Run the plan without asking (needed without a terminal).
-    [dim]--clients[/dim]            With --fix, also install the optional Docker and Incus.
+    [dim]--clients[/dim]            With --fix, also install the optional Docker, Incus and Zellij.
     [dim]--all[/dim]                With --fix, install every supported component: KVM,
                        Docker, Incus, Terraform, Ansible and its collections.
     [dim]-v[/dim]                   Every check, and the warnings on green lines.
@@ -1782,6 +1782,21 @@ silent.
     # ── git and docker: two tools nothing declared ──────────────────────────
     "check_git": "git",
     "check_docker": "Docker",
+    "check_zellij": "Zellij",
+    "etape_zellij": "Install Zellij, the release checked against its SHA256",
+    "detail_zellij_missing":
+        "zellij is missing: 'run --immersive' falls back to the ordinary session",
+    "detail_zellij_muet":
+        "zellij is present but does not answer: cannot tell whether it works",
+    "detail_zellij_hors_path":
+        "zellij is installed in {dossier} but that folder is not in your PATH",
+    "zellij_install_trop_gros": "the downloaded file is larger than expected",
+    "zellij_install_archive_sans_binaire": "the archive holds no zellij binary",
+    "zellij_install_architecture":
+        "no Zellij release for the {machine} architecture: install it by hand",
+    "zellij_install_echec": "could not install zellij: {detail}",
+    "zellij_install_somme":
+        "SHA256 mismatch, nothing installed (expected {attendue}, got {obtenue})",
     "check_egress": "Outbound access",
     "detail_egress_absent":
         "no image mirror is reachable ({hosts}): provisioning will download an "
@@ -1931,8 +1946,8 @@ silent.
         "`dsoxlab doctor --json` to read the diagnosis, then `dsoxlab doctor "
         "--fix` to act on it.",
     "opt_doctor_yes": 'With --fix: run the plan without asking for confirmation',
-    "opt_doctor_clients": 'With --fix: also install the optional components (Docker, Incus)',
-    "opt_doctor_all": 'With --fix: install every supported component (KVM, Docker, Incus, Terraform, Ansible)',
+    "opt_doctor_clients": 'With --fix: also install the optional components (Docker, Incus, Zellij)',
+    "opt_doctor_all": 'With --fix: install every supported component (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
     "doctor_profil_sans_fix": '--clients and --all only choose what --fix installs: add --fix.',
     "fix_plan_composants": 'Playbook components: {composants} (already in place: left unchanged)',
     "opt_doctor_verbose": 'Show every check, and the warnings on green lines',

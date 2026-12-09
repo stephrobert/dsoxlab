@@ -9,6 +9,18 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.12.1] - 2026-12-09
+
+### Ajouté
+
+- **`doctor` contrôle Zellij, et `doctor --fix --clients` l'installe.** Zellij
+  ne sert qu'à `--immersive` : le contrôle est informatif, jamais requis. Aucun
+  dépôt de base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04) :
+  `--fix` télécharge la release éprouvée avec dsoxlab (0.45.1), contrôle sa
+  somme SHA256 (celle du fichier de la release porte sur le binaire extrait, pas
+  sur l'archive) et l'installe dans `~/.local/bin`, sans `sudo`. Un zellij
+  installé là mais absent du `PATH` est signalé comme tel, pas comme « absent ».
+
 ## [0.12.0] - 2026-12-09
 
 ### Ajouté

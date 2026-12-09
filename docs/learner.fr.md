@@ -207,6 +207,17 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
+Zellij ne sert qu'à `run --immersive` et `start --immersive` ; sans lui, la
+session ordinaire reste utilisée. `dsoxlab doctor --fix --clients` l'installe
+dans `~/.local/bin` (ce dossier doit être dans votre `PATH`). Aucun dépôt de
+base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04). `doctor`
+télécharge la release éprouvée avec dsoxlab (0.45.1) et contrôle sa somme SHA256 avant de
+l'installer. À la main :
+
+```bash
+cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
+```
+
 Incus est packagé sur Debian et Ubuntu (`sudo apt install incus genisoimage qemu-system-x86 ovmf`, puis `sudo usermod -aG incus-admin $USER` et `sudo incus admin init --auto`, et une reconnexion), et dans
 aucun dépôt de base de la famille RHEL.
 

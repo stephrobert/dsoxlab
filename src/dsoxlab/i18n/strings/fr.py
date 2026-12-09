@@ -1104,7 +1104,7 @@ Chaque lab déclare :
                        qui demande votre mot de passe une fois.
                        Chaque étape est revérifiée ; le premier échec arrête tout.
     [dim]--yes[/dim]                Lance le plan sans demander (nécessaire sans terminal).
-    [dim]--clients[/dim]            Avec --fix, installe aussi Docker et Incus facultatifs.
+    [dim]--clients[/dim]            Avec --fix, installe aussi Docker, Incus et Zellij facultatifs.
     [dim]--all[/dim]                Avec --fix, installe tous les composants pris en charge :
                        KVM, Docker, Incus, Terraform, Ansible et ses collections.
     [dim]-v[/dim]                   Chaque contrôle, et les mises en garde des lignes vertes.
@@ -1814,6 +1814,21 @@ hors ligne, elle se tait.
     # ── git et docker : deux outils que rien ne déclarait ───────────────────
     "check_git": "git",
     "check_docker": "Docker",
+    "check_zellij": "Zellij",
+    "etape_zellij": "Installer Zellij, la release contrôlée par sa somme SHA256",
+    "detail_zellij_missing":
+        "zellij est absent : « run --immersive » retombe sur la session ordinaire",
+    "detail_zellij_muet":
+        "zellij est présent mais ne répond pas : impossible de dire s'il marche",
+    "detail_zellij_hors_path":
+        "zellij est installé dans {dossier} mais ce dossier n'est pas dans votre PATH",
+    "zellij_install_trop_gros": "le fichier téléchargé est plus gros que prévu",
+    "zellij_install_archive_sans_binaire": "l'archive ne contient aucun binaire zellij",
+    "zellij_install_architecture":
+        "aucune release de Zellij pour l'architecture {machine} : installez-le à la main",
+    "zellij_install_echec": "installation de zellij impossible : {detail}",
+    "zellij_install_somme":
+        "somme SHA256 différente, rien n'est installé (attendue {attendue}, obtenue {obtenue})",
     "check_egress": "Accès sortant",
     "detail_egress_absent":
         "aucun miroir d'images n'est joignable ({hosts}) : le provisionnement "
@@ -1978,8 +1993,8 @@ hors ligne, elle se tait.
         "illisible. Lancez `dsoxlab doctor --json` pour lire le diagnostic, "
         "puis `dsoxlab doctor --fix` pour agir dessus.",
     "opt_doctor_yes": 'Avec --fix : lancer le plan sans demander de confirmation',
-    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus)',
-    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Terraform, Ansible)',
+    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus, Zellij)',
+    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
     "doctor_profil_sans_fix": '--clients et --all choisissent seulement ce que --fix installe : ajoutez --fix.',
     "fix_plan_composants": 'Composants du playbook : {composants} (ce qui est déjà en place n\'est pas modifié)',
     "opt_doctor_verbose": 'Montrer chaque contrôle, et les mises en garde des lignes vertes',

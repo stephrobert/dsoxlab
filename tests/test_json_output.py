@@ -266,7 +266,7 @@ def test_doctor_rend_des_cles_stables(catalogue: Path, sans_hyperviseur: None) -
     # Un catalogue 100 % shell et SANS bloc `infra:` : aucun hyperviseur ni
     # accès sortant, même informatif. Le kvm en échec du banc ne peint donc
     # rien en rouge, et il n'est pas listé.
-    assert [c["key"] for c in document["informational"]] == ["docker"]
+    assert [c["key"] for c in document["informational"]] == ["docker", "zellij"]
 
 
 def test_un_correctif_expose_sa_categorie(

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-09
+
+### Added
+
+- **`doctor` checks Zellij, and `doctor --fix --clients` installs it.** Zellij
+  only serves `--immersive`, so the check is informational and never required.
+  No Debian or Ubuntu base repository ships it (nothing on Ubuntu 24.04), so
+  `--fix` downloads the release tested with dsoxlab (0.45.1), checks its SHA256
+  (the release file covers the extracted binary, not the archive) and installs
+  it into `~/.local/bin`, with no `sudo`. A zellij installed there but missing
+  from the `PATH` is reported as such instead of « missing ».
+
 ## [0.12.0] - 2026-12-09
 
 ### Added
