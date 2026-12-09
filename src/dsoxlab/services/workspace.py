@@ -129,10 +129,11 @@ def snapshot(selected: str = "") -> dict[str, Any]:
                 elif result["state"] != "none":
                     state = "unknown"
             data["labs"].append({
-                "id": lab.id, "title": lab.title, "section": lab.section,
+                "id": lab.id, "title": lab.title, "section": lab.section or "",
                 "level": lab.level, "kind": lab.lab_type, "bloc": lab.bloc or None,
                 "skills": list(lab.skills), "difficulty": lab.difficulty or "",
                 "duration": lab.estimated_time or "", "state": state, "best": best,
+                "guide_allowed": lab.feedback_policy != "verdict",
             })
     except Exception:  # noqa: BLE001 — isolate a broken catalog; do not claim zero progress
         data["labs"] = []
@@ -237,10 +238,19 @@ def ouvrir() -> None:
             config.write_text(cfg, encoding="utf-8")
             result = subprocess.run([executable, "--config", str(config), "--layout", str(layout)],
                                     env=env, check=False)
-            if result.returncode or not mailbox.is_file():
+            if result.returncode:
+                raise RuntimeError(f"Zellij exited with status {result.returncode}")
+            if not mailbox.is_file():
                 return
-            request = json.loads(mailbox.read_text(encoding="utf-8"))
-        action, selected, lab = request["action"], request["selected"], request["lab"]
+            try:
+                request = json.loads(mailbox.read_text(encoding="utf-8"))
+                action, selected, lab = (request[key] for key in ("action", "selected", "lab"))
+                if not all(isinstance(value, str) for value in (action, selected, lab)):
+                    raise ValueError("Invalid request")
+            except (OSError, ValueError, KeyError, TypeError):
+                notice = "Invalid handoff / Transfert invalide"
+                selected = ""
+                continue
         try:
             argv = command_for(action, selected, lab)
         except (ValueError, RuntimeError) as exc:
@@ -249,8 +259,8 @@ def ouvrir() -> None:
         # The UI asks before every handoff. Destructive catalogue removal
         # deserves a second TTY confirmation; clean already prompts in CLI.
         if action == "remove":
-            answer = input("Remove catalog and its local files? / Supprimer le catalogue et ses fichiers ? [yes/non] ")
-            if answer.strip().lower() != "yes":
+            answer = input("Remove catalog and its local files? / Supprimer le catalogue et ses fichiers ? [yes/oui] ")
+            if answer.strip().lower() not in {"yes", "oui"}:
                 notice = "Cancelled / Annulé"
                 continue
         result = subprocess.run([*cli, *argv], env=env, check=False)
