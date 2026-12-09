@@ -257,8 +257,10 @@ impl Dashboard {
 
     fn request(&mut self, action: &'static str) {
         if !self.allowed || self.pending || self.confirmation.is_some() || self.global_view { return; }
-        if action == "install_external" && self.catalog_view {
-            self.confirmation = Some(Request { action, catalog: "@external".into(), lab: String::new(), target: None });
+        if self.catalog_view && matches!(action, "install_external" | "update_all") {
+            if action == "update_all" && !self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)) { return; }
+            let catalog = if action == "update_all" { "@all" } else { "@external" };
+            self.confirmation = Some(Request { action, catalog: catalog.into(), lab: String::new(), target: None });
             return;
         }
         let Some(catalog) = self.catalog() else { return };
@@ -392,6 +394,7 @@ impl Dashboard {
             Key::Char('i') => self.request("install"),
             Key::Char('e') => self.request("install_external"),
             Key::Char('u') => self.request("update"),
+            Key::Char('A') => self.request("update_all"),
             Key::Char('d') => self.request("remove"),
             Key::Char('a') => self.request("use"),
             Key::Char('s') => self.request("start"),
@@ -547,6 +550,9 @@ impl Dashboard {
             if req.action == "install_external" {
                 frame.line(tr(" Vous saisirez l’URL HTTPS dans le terminal hôte.", " Enter the HTTPS URL in the host terminal."), Style::Normal);
             }
+            if req.action == "update_all" {
+                frame.line(tr(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs."), Style::Warn);
+            }
             if req.action == "start" {
                 if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
                     frame.line(&format!(" {} : {}", tr("Exécution", "Runtime"), lab.runtime), Style::Muted);
@@ -578,6 +584,7 @@ impl Dashboard {
         frame.end_buttons();
         if self.catalog_view {
             Self::button(&mut actions, &mut frame, tr("e + Catalogue externe", "e + External catalogue"), Intent::Request("install_external"), Style::Button, ready);
+            Self::button(&mut actions, &mut frame, tr("A Tout mettre à jour", "A Update all"), Intent::Request("update_all"), Style::Button, ready && self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)));
             frame.end_buttons();
         }
         if self.pending {
