@@ -163,6 +163,7 @@ STRINGS: dict[str, str] = {
     "guide_opening":     "Opening the guide for {lab_id} in your browser…",
     "guide_no_url":      "Lab {lab_id} declares no doc_url: no guide to open.",
     "guide_no_browser":  "No browser could be opened. Copy the URL above.",
+    "workspace_target_required": "Choose a valid execution target.",
     "workspace_unmanaged": "Unmanaged catalog",
     "workspace_finish_first": "Clean or finish the active lab first",
     "workspace_lab_missing": "Lab no longer available",
