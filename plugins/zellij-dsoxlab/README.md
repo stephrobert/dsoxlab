@@ -109,3 +109,47 @@ disabled validation while a check runs, use mouse and keyboard search, verify
 no score bar on a verdict-only exam, and focus the real SSH pane to test Vim.
 
 References: https://ratatui.rs/concepts/backends/ and https://docs.rs/ratatui/0.30.2/ratatui/buffer/struct.Buffer.html. The click map uses the same rectangles as the widgets. The output adapter does not interpret catalog text as ANSI, and emits only typed colors/modifiers. Review the CI-generated Cargo.lock before distribution; no new plugin permissions are needed.
+
+
+## Workspace appearance
+
+The default immersive layout has a full-width header and status bar, a
+50/50 reader/terminal split, and a semantic dark palette inspired by Catppuccin.
+The header and status bar are passive instances of the same WASM: they receive
+no interpreter or repository path and request no permissions. The interactive
+reader retains its existing permissions and grading policy. Global status
+shortcuts are not clickable buttons; validation and other interactive actions
+remain in the reader.
+
+Choose a palette or keep the original two-pane layout:
+
+```sh
+DSOXLAB_IMMERSIVE_THEME=dark dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_THEME=light dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_THEME=contrast dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_THEME=classic DSOXLAB_IMMERSIVE_LAYOUT=classic dsoxlab start --immersive
+```
+
+Classic layout is also recommended for an older local WASM override that does
+not implement header/footer roles. F5 toggles fullscreen on the focused pane
+without restarting the lab or changing its target. F6–F10 retain their existing
+behavior. Hover highlights enabled secondary buttons when Zellij sends mouse
+hover events. A first click may still be consumed by Zellij's focus behavior.
+Copy no longer triggers paste from the French copy chip.
+
+Developer previews use the actual renderer:
+
+```sh
+cargo run --locked -- --preview 32 60 course
+DSOXLAB_IMMERSIVE_THEME=light cargo run --locked -- --preview 32 60 course
+cargo run --locked -- --preview 1 120 header
+cargo run --locked -- --preview 1 120 footer
+```
+
+This first appearance increment deliberately retains the locked zellij-tile
+0.44.3 dependency. Test against the Zellij 0.46.1 host, then migrate the SDK
+to its published 0.46 series in a separate lockfile-reviewed change.
+A coordinated navigation sidebar, global clickable action bar, native popup
+integration and adaptive swap layouts are subsequent increments, not features
+of this change. See https://zellij.dev/documentation/creating-a-layout.html
+and https://zellij.dev/documentation/keybindings-possible-actions.html.
