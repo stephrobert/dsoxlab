@@ -22,9 +22,26 @@ struct Catalog {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct GitStatus { revision: Option<String>, state: String, ahead: Option<u64>, behind: Option<u64>, dirty: Option<bool> }
+struct GitStatus {
+    revision: Option<String>, state: String, ahead: Option<u64>, behind: Option<u64>, dirty: Option<bool>,
+    #[serde(default)]
+    checked_at: Option<String>,
+    #[serde(default)]
+    check_ok: Option<bool>,
+}
 
 impl GitStatus {
+    fn check_label(&self, fr: bool) -> String {
+        match (&self.checked_at, self.check_ok) {
+            (Some(at), Some(ok)) => format!("{} · {at}", if ok {
+                if fr { "Vérifié" } else { "Checked" }
+            } else {
+                if fr { "Échec vérification" } else { "Check failed" }
+            }),
+            _ => if fr { "Date de vérification inconnue" } else { "Check date unknown" }.into(),
+        }
+    }
+
     fn label(&self, fr: bool) -> String {
         let state = match self.state.as_str() {
             "behind" => format!("↓{}", self.behind.unwrap_or(0)),
@@ -134,6 +151,7 @@ pub struct Dashboard {
     global_cursor: usize,
     global_focus: Option<(String, String)>,
     timer_armed: bool,
+    refresh_interval: u32,
     cursor: usize,
     confirmation: Option<Request>,
     notice: String,
@@ -146,7 +164,9 @@ impl Dashboard {
         let get = |key: &str| map.get(key).cloned().unwrap_or_default();
         Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
             selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), notice: get("notice"),
-            catalog_view: get("view") != "labs", ..Self::default() }
+            catalog_view: get("view") != "labs",
+            refresh_interval: get("refresh_interval").parse::<u32>().ok().filter(|v| *v <= 3600).unwrap_or(60),
+            ..Self::default() }
     }
 
     fn fr(&self) -> bool { self.lang == "fr" }
@@ -249,9 +269,9 @@ impl Dashboard {
 
     #[cfg(target_arch = "wasm32")]
     fn arm_timer(&mut self) {
-        if self.allowed && !self.timer_armed {
+        if self.allowed && !self.timer_armed && self.refresh_interval > 0 {
             self.timer_armed = true;
-            set_timeout(60.0);
+            set_timeout(f64::from(self.refresh_interval));
         }
     }
 
@@ -617,7 +637,7 @@ impl Dashboard {
                     frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
                 }
                 // Fixed room for actions, account and footer.
-                let count = rows.saturating_sub(frame.row() + 13).max(1);
+                let count = rows.saturating_sub(frame.row() + 14).max(1);
                 let start = self.cursor.saturating_sub(count - 1);
                 for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
                     let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
@@ -632,6 +652,7 @@ impl Dashboard {
                     if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
                     if let Some(git) = &c.git {
                         frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
+                        frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
                     }
                     Self::button(&mut actions, &mut frame, tr("U Vérifier", "U Check"), Intent::CheckUpdates, Style::Button, ready && c.installed && c.managed);
                     Self::button(&mut actions, &mut frame, tr("i Installer", "i Install"), Intent::Request("install"), Style::Primary, ready && !c.installed);
@@ -819,6 +840,14 @@ mod tests {
         assert_eq!(d.request_target(req).as_deref(), Some(""));
         d.activate(Intent::Cancel);
         assert!(d.confirmation.is_none());
+    }
+
+    #[test]
+    fn refresh_interval_can_be_disabled() {
+        let map = BTreeMap::from([("refresh_interval".into(), "0".into())]);
+        assert_eq!(Dashboard::from_map(&map).refresh_interval, 0);
+        let map = BTreeMap::from([("refresh_interval".into(), "9999".into())]);
+        assert_eq!(Dashboard::from_map(&map).refresh_interval, 60);
     }
 
     #[test]
