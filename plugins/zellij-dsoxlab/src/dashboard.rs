@@ -15,7 +15,15 @@ struct Catalog {
     active: bool,
     description: String,
     repository: String,
+    #[serde(default)]
+    progress: Option<Progress>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct Progress { total: u64, attempted: u64, passed: u64, failed: u64, unknown: u64 }
+
+#[derive(Clone, Debug, Deserialize)]
+struct Target { id: String, label: String, hosts: Vec<String> }
 
 #[derive(Clone, Debug, Deserialize)]
 struct Score { score: u64, max: u64 }
@@ -35,6 +43,10 @@ struct Lab {
     best: Option<Score>,
     #[serde(default)]
     guide_allowed: bool,
+    #[serde(default)]
+    runtime: String,
+    #[serde(default)]
+    targets: Vec<Target>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -55,7 +67,7 @@ struct Snapshot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
-    Request(&'static str), Confirm, Cancel,
+    Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +75,7 @@ struct Request {
     action: &'static str,
     catalog: String,
     lab: String,
+    target: Option<usize>,
 }
 
 #[derive(Default)]
@@ -167,7 +180,8 @@ impl Dashboard {
             "use" => catalog.installed && catalog.managed,
             "login" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
             "logout" | "push" => catalog.installed && data.error.is_none() && matches!(data.account.state.as_str(), "local_session" | "expired"),
-            "start" => !self.catalog_view && data.active_lab.is_none() && data.error.is_none(),
+            "start" => !self.catalog_view && data.active_lab.is_none() && data.error.is_none()
+                && lab.is_some_and(|l| l.runtime == "shell" || !l.targets.is_empty()),
             "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
             "clean" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
             "guide" => !self.catalog_view && lab.is_some_and(|l| l.guide_allowed),
@@ -175,19 +189,41 @@ impl Dashboard {
         };
         if permitted {
             self.confirmation = Some(Request { action, catalog: catalog.id.clone(),
-                lab: if lab_action { id.to_owned() } else { String::new() } });
+                lab: if lab_action { id.to_owned() } else { String::new() },
+                target: lab.filter(|l| action == "start" && l.targets.len() == 1).map(|_| 0) });
         }
     }
 
+    fn request_target(&self, req: &Request) -> Option<String> {
+        if req.action != "start" { return Some(String::new()); }
+        let lab = self.data.as_ref()?.labs.iter().find(|l| l.id == req.lab)?;
+        if lab.runtime == "shell" { return Some(String::new()); }
+        Some(lab.targets.get(req.target?)?.id.clone())
+    }
+
+    fn change_target(&mut self, forward: bool) {
+        let Some(req) = &mut self.confirmation else { return };
+        if req.action != "start" { return; }
+        let count = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(0, |l| l.targets.len());
+        if count == 0 { return; }
+        req.target = Some(match req.target {
+            None => if forward { 0 } else { count - 1 },
+            Some(i) if forward => (i + 1) % count,
+            Some(i) => (i + count - 1) % count,
+        });
+    }
+
     fn confirm(&mut self) {
+        let Some(req) = self.confirmation.as_ref() else { return };
+        let Some(target) = self.request_target(req) else { return };
         let Some(req) = self.confirmation.take() else { return };
         self.command("request", &["request".into(), self.mailbox.clone(),
-            req.action.into(), req.catalog, req.lab]);
+            req.action.into(), req.catalog, req.lab, target]);
     }
 
     fn activate(&mut self, intent: Intent) {
         if self.pending || !self.allowed { return; }
-        if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel) { return; }
+        if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
             Intent::Catalogs => { self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
             Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.catalog_view = false; self.cursor = 0; self.search = false; },
@@ -209,6 +245,8 @@ impl Dashboard {
             Intent::Request(action) => self.request(action),
             Intent::Confirm => self.confirm(),
             Intent::Cancel => self.confirmation = None,
+            Intent::TargetNext => self.change_target(true),
+            Intent::TargetPrev => self.change_target(false),
         }
     }
 
@@ -218,6 +256,8 @@ impl Dashboard {
             match key {
                 Key::Esc => self.activate(Intent::Cancel),
                 Key::Enter => self.activate(Intent::Confirm),
+                Key::Down => self.activate(Intent::TargetNext),
+                Key::Up => self.activate(Intent::TargetPrev),
                 _ => return false,
             }
             return true;
@@ -361,8 +401,25 @@ impl Dashboard {
             if req.action == "install" {
                 frame.line(tr(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog."), Style::Warn);
             }
+            if req.action == "start" {
+                if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
+                    frame.line(&format!(" {} : {}", tr("Exécution", "Runtime"), lab.runtime), Style::Muted);
+                    if !lab.targets.is_empty() {
+                        let label = req.target.and_then(|i| lab.targets.get(i))
+                            .map(|t| format!("{} · {}", t.label, t.id))
+                            .unwrap_or_else(|| tr("Choisir une cible", "Choose a target").into());
+                        frame.line(&ui::clip(&label, cols), Style::H2);
+                        if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
+                            frame.line(&ui::clip(&t.hosts.join(", "), cols), Style::Normal);
+                        }
+                        Self::button(&mut actions, &mut frame, tr("↑ Précédente", "↑ Previous"), Intent::TargetPrev, Style::Button, lab.targets.len() > 1);
+                        Self::button(&mut actions, &mut frame, tr("↓ Suivante", "↓ Next"), Intent::TargetNext, Style::Button, lab.targets.len() > 1);
+                        frame.end_buttons();
+                    }
+                }
+            }
             frame.newline();
-            Self::button(&mut actions, &mut frame, tr(" Confirmer [Entrée]", " Confirm [Enter]"), Intent::Confirm, Style::Primary, true);
+            Self::button(&mut actions, &mut frame, tr(" Confirmer [Entrée]", " Confirm [Enter]"), Intent::Confirm, Style::Primary, self.request_target(req).is_some());
             Self::button(&mut actions, &mut frame, tr(" Annuler [Esc]", " Cancel [Esc]"), Intent::Cancel, Style::Button, true);
             self.actions = actions;
             return frame;
@@ -386,13 +443,29 @@ impl Dashboard {
             let catalog = self.catalog();
             if self.catalog_view {
                 frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
+                let known: Vec<&Progress> = data.catalogs.iter().filter_map(|c| c.progress.as_ref()).collect();
+                let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+                if !known.is_empty() {
+                    let totals = known.iter().fold(Progress::default(), |mut acc, p| {
+                        acc.total += p.total; acc.passed += p.passed; acc.attempted += p.attempted;
+                        acc.failed += p.failed; acc.unknown += p.unknown; acc
+                    });
+                    frame.line(&format!(" {} {}/{} · {} {} · {} {}", tr("Validés", "Passed"),
+                        totals.passed, totals.total, tr("Tentés", "Attempted"), totals.attempted,
+                        tr("À reprendre", "To redo"), totals.failed), Style::Normal);
+                    frame.gauge(totals.passed, totals.total);
+                }
+                if missing > 0 {
+                    frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
+                }
                 // Fixed room for actions, account and footer.
                 let count = rows.saturating_sub(frame.row() + 11).max(1);
                 let start = self.cursor.saturating_sub(count - 1);
                 for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
                     let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
                         else { tr("disponible", "available") };
-                    let label = ui::clip(&format!("{}  {}  ·  {}", if i == self.cursor { "›" } else { " " }, c.title, state), cols.saturating_sub(3));
+                    let progress = c.progress.as_ref().map(|p| format!(" {}/{}", p.passed, p.total)).unwrap_or_else(|| if c.installed { " ?".into() } else { String::new() });
+                    let label = ui::clip(&format!("{}  {}  ·  {}{}", if i == self.cursor { "›" } else { " " }, c.title, state, progress), cols.saturating_sub(3));
                     Self::button(&mut actions, &mut frame, &label, Intent::Catalog(i), if i == self.cursor { Style::Active } else { Style::Button }, ready);
                     frame.end_buttons();
                 }
@@ -440,7 +513,7 @@ impl Dashboard {
                 if let Some(l) = self.selected_lab() {
                     let bloc = l.bloc.map_or(String::new(), |b| format!(" · B{b}"));
                     frame.line(&format!(" {} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), Style::Muted);
-                    let can_start = data.active_lab.is_none() && data.error.is_none();
+                    let can_start = data.active_lab.is_none() && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
                     let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
                     Self::button(&mut actions, &mut frame, tr("s Lancer", "s Start"), Intent::Request("start"), Style::Primary, ready && can_start);
                     Self::button(&mut actions, &mut frame, tr("r Reprendre", "r Resume"), Intent::Request("resume"), Style::Button, ready && can_resume);
@@ -481,7 +554,7 @@ impl Dashboard {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(rows: usize, cols: usize) -> String {
         let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
-        d.receive(br#"{"schema":1,"selected":"demo","catalogs":[{"id":"demo","title":"DEMONSTRATION Linux","installed":true,"managed":true,"active":true,"description":"Exemple","repository":""}],"labs":[{"id":"a","title":"Services systemd","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":["systemd"],"difficulty":"","duration":"30m","state":"passed","best":{"score":100,"max":100}},{"id":"b","title":"Permissions et utilisateurs","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":["chmod"],"difficulty":"","duration":"20m","state":"new","best":null}],"active_lab":null,"resume_lab":null,"account":{"state":"disconnected","portal":"example.invalid"},"error":null}"#);
+        d.receive(br#"{"schema":1,"selected":"demo","catalogs":[{"id":"demo","title":"DEMONSTRATION Linux","installed":true,"managed":true,"active":true,"description":"Exemple","repository":""}],"labs":[{"id":"a","title":"Services systemd","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":["systemd"],"difficulty":"","duration":"30m","runtime":"shell","state":"passed","best":{"score":100,"max":100}},{"id":"b","title":"Permissions et utilisateurs","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":["chmod"],"difficulty":"","duration":"20m","runtime":"shell","state":"new","best":null}],"active_lab":null,"resume_lab":null,"account":{"state":"disconnected","portal":"example.invalid"},"error":null}"#);
         d.catalog_view = false;
         d.build(rows, cols).ansi()
     }
@@ -499,6 +572,19 @@ mod tests {
         d.filter = 3;
         assert!(d.matches().is_empty());
     }
+    #[test]
+    fn multi_target_start_requires_explicit_choice() {
+        let mut d = Dashboard { allowed: true, ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"demo","catalogs":[{"id":"demo","title":"Linux","installed":true,"managed":true,"active":true,"description":"","repository":"","progress":{"total":1,"attempted":0,"passed":0,"failed":0,"unknown":0}}],"labs":[{"id":"a","title":"Services","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"","state":"new","best":null,"runtime":"vm","targets":[{"id":"ubuntu","label":"Ubuntu","hosts":["host1"]},{"id":"rhel","label":"RHEL","hosts":["host2"]}]}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.catalog_view = false;
+        d.request("start");
+        assert!(d.request_target(d.confirmation.as_ref().unwrap()).is_none());
+        d.change_target(true);
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("ubuntu"));
+        d.change_target(true);
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("rhel"));
+    }
+
     #[test]
     fn invalid_schema_never_becomes_a_catalog() {
         let mut d = Dashboard::default();
