@@ -272,6 +272,15 @@ def _clean_command(root: Path, lab: LabDefinition, active: str | None,
     return ["clean", lab.id, *target, "--lab-home", str(root)]
 
 
+def _account_command(action: str, root: Path) -> list[str]:
+    account = _account(root)["state"]
+    if account == "unavailable":
+        raise ValueError(_("workspace_no_portal"))
+    if action != "login" and account not in {"local_session", "expired"}:
+        raise ValueError(_("workspace_login_first"))
+    return [action, "--lab-home", str(root)]
+
+
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
     if action not in ACTIONS or (target and action != "start"):
@@ -295,12 +304,7 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     if action in {"update", "remove", "use"}:
         return _catalog_command(action, selected, entry, active)
     if action in {"login", "logout", "push"}:
-        account = _account(root)["state"]
-        if account == "unavailable":
-            raise ValueError(_("workspace_no_portal"))
-        if action != "login" and account not in {"local_session", "expired"}:
-            raise ValueError(_("workspace_login_first"))
-        return [action, "--lab-home", str(root)]
+        return _account_command(action, root)
     return _lab_command(action, root, lab_id, active, resumable, target)
 
 
@@ -382,7 +386,38 @@ def _ask_external() -> str | None:
     return reference if answer.strip().lower() in {"yes", "oui"} else None
 
 
+def _lab_ids(root: Path) -> set[str] | None:
+    try:
+        return {lab.id for lab in _offered(root)}
+    except Exception:  # noqa: BLE001 — no count is better than a false count
+        logger.warning("Cannot compare catalogue lab inventories")
+        return None
+
+
+def _update_catalogue(argv: list[str], env: dict[str, str]) -> str:
+    selected = argv[-1]
+    # Repeat the safety checks immediately before the interactive handoff.
+    command_for("update", selected)
+    _, roots = _catalogs()
+    root = roots[selected]
+    before = _lab_ids(root)
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    if result.returncode:
+        return _("workspace_exit", action="update", code=result.returncode)
+    after = _lab_ids(root)
+    if before is None or after is None:
+        return _("workspace_update_unmeasured")
+    return _("workspace_update_counts", added=len(after - before),
+             removed=len(before - after), total=len(after))
+
+
 def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action == "update":
+        notice = _update_catalogue(argv, env)
+        print(notice)
+        input(_("workspace_return"))
+        return notice
     if action == "install_external":
         reference = _ask_external()
         if reference is None:
