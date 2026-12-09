@@ -7,6 +7,8 @@ use zellij_tile::prelude::*;
 enum Action {
     Challenge,
     Course,
+    CourseNext,
+    CoursePrev,
     Check,
 }
 
@@ -14,10 +16,34 @@ impl Action {
     fn command(self) -> &'static str {
         match self {
             Self::Challenge => "challenge",
-            Self::Course => "course",
+            Self::Course | Self::CourseNext | Self::CoursePrev => "course",
             Self::Check => "check",
         }
     }
+
+    fn view(self) -> View {
+        match self {
+            Self::Challenge => View::Challenge,
+            Self::Course | Self::CourseNext | Self::CoursePrev => View::Course,
+            Self::Check => View::Results,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum View {
+    #[default]
+    Challenge,
+    Course,
+    Results,
+}
+
+#[derive(Default)]
+struct Page {
+    text: String,
+    scroll: usize,
+    max_scroll: usize,
+    loaded: bool,
 }
 
 #[derive(Default)]
@@ -67,7 +93,12 @@ impl Config {
             args.extend(["--json".into(), "--target".into(), self.target.clone()]);
         } else {
             args.push("--no-pager".into());
-            if action == Action::Course && self.draft {
+            match action {
+                Action::CourseNext => args.push("--next".into()),
+                Action::CoursePrev => args.push("--prev".into()),
+                _ => {},
+            }
+            if action != Action::Challenge && self.draft {
                 args.push("--drafts".into());
             }
         }
@@ -160,24 +191,48 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 struct Ui {
     config: Config,
     allowed: bool,
-    pending: Option<Action>,
-    selected: Option<Action>,
-    text: String,
-    scroll: usize,
-    max_scroll: usize,
+    pending: BTreeMap<u64, Action>,
+    request_id: u64,
+    selected: View,
+    pages: BTreeMap<View, Page>,
+    notice: String,
 }
 
 register_plugin!(Ui);
 
 impl Ui {
-    fn start(&mut self, action: Action) {
-        if !self.allowed || !self.config.valid() || self.pending.is_some() {
-            return;
+    fn page(&mut self) -> &mut Page {
+        self.pages.entry(self.selected).or_default()
+    }
+
+    fn busy(&self, view: View) -> bool {
+        self.pending.values().any(|a| a.view() == view)
+    }
+
+    fn select(&mut self, view: View) {
+        self.selected = view;
+        // Reading a previous result must not trigger a new graded attempt.
+        if !self.page().loaded && !self.busy(view) {
+            match view {
+                View::Challenge => self.start(Action::Challenge),
+                View::Course => self.start(Action::Course),
+                View::Results => {},
+            }
         }
-        self.selected = Some(action);
-        self.pending = Some(action);
-        self.scroll = 0;
-        self.text = if self.config.fr() { "Chargement…" } else { "Loading…" }.into();
+    }
+
+    fn reserve(&mut self, action: Action) -> Option<u64> {
+        if !self.allowed || !self.config.valid() || self.busy(action.view()) {
+            return None;
+        }
+        self.selected = action.view();
+        self.request_id = self.request_id.checked_add(1)?;
+        self.pending.insert(self.request_id, action);
+        Some(self.request_id)
+    }
+
+    fn start(&mut self, action: Action) {
+        let Some(id) = self.reserve(action) else { return };
         let argv = self.config.argv(action);
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
         let env = BTreeMap::from([
@@ -185,37 +240,44 @@ impl Ui {
             ("DSOXLAB_TARGET".into(), self.config.target.clone()),
             ("NO_COLOR".into(), "1".into()),
             ("TERM".into(), "dumb".into()),
+            ("COLUMNS".into(), "80".into()),
         ]);
         run_command_with_env_variables_and_cwd(
             &args, env, PathBuf::from(&self.config.root),
-            BTreeMap::from([("action".into(), action.command().into())]),
+            BTreeMap::from([("request_id".into(), id.to_string())]),
         );
     }
 
     fn finish(&mut self, code: Option<i32>, stdout: &[u8], context: &BTreeMap<String, String>) {
-        let Some(action) = self.pending else { return };
-        if context.get("action").map(String::as_str) != Some(action.command()) {
-            return;
-        }
-        self.pending = None;
-        self.scroll = 0;
+        let Some(id) = context.get("request_id").and_then(|id| id.parse::<u64>().ok()) else { return };
+        let Some(action) = self.pending.remove(&id) else { return };
         let fr = self.config.fr();
         let failure = if fr {
             "Commande en échec. Consultez la CLI DSOXLab sur l’hôte."
         } else {
             "Command failed. Consult the DSOXLab CLI on the host."
         };
-        self.text = if action == Action::Check && matches!(code, Some(0 | 1)) {
+        let text = if stdout.len() > 2 * 1024 * 1024 {
+            if fr { "Réponse trop volumineuse. Utilisez la CLI." }
+            else { "Response too large. Use the CLI." }.into()
+        } else if action == Action::Check && matches!(code, Some(0 | 1)) {
             check_summary(stdout, fr).unwrap_or_else(|| failure.into())
         } else if action != Action::Check && code == Some(0) {
             clean(&String::from_utf8_lossy(stdout))
         } else {
             failure.into()
         };
+        self.pages.insert(action.view(), Page { text, loaded: true, ..Page::default() });
     }
 
     fn down(&mut self, n: usize) {
-        self.scroll = self.scroll.saturating_add(n).min(self.max_scroll);
+        let page = self.page();
+        page.scroll = page.scroll.saturating_add(n).min(page.max_scroll);
+    }
+
+    fn up(&mut self, n: usize) {
+        let page = self.page();
+        page.scroll = page.scroll.saturating_sub(n);
     }
 }
 
@@ -225,10 +287,10 @@ impl ZellijPlugin for Ui {
         subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
                     EventType::Key, EventType::Mouse]);
         if self.config.valid() {
-            self.text = "Autorisation / Permission: RunCommands".into();
+            self.notice = "Autorisation / Permission: RunCommands".into();
             request_permission(&[PermissionType::RunCommands]);
         } else {
-            self.text = "Configuration DSOXLab invalide / Invalid configuration".into();
+            self.notice = "Configuration DSOXLab invalide / Invalid configuration".into();
         }
     }
 
@@ -236,29 +298,37 @@ impl ZellijPlugin for Ui {
         match event {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
-                self.start(Action::Challenge);
+                self.notice.clear();
+                self.select(View::Challenge);
             }
             Event::PermissionRequestResult(PermissionStatus::Denied) => {
                 self.allowed = false;
-                self.text = "Permission refusée / denied. CLI: dsoxlab run".into();
+                self.notice = "Permission refusée / denied. CLI: dsoxlab run".into();
             }
             Event::RunCommandResult(code, stdout, _, context) => {
                 self.finish(code, &stdout, &context);
             }
             Event::Key(key) if key.key_modifiers.is_empty() => match key.bare_key {
-                BareKey::Char('1') => self.start(Action::Challenge),
-                BareKey::Char('2') => self.start(Action::Course),
-                BareKey::Char('3') => self.start(Action::Check),
-                BareKey::Up => self.scroll = self.scroll.saturating_sub(1),
+                BareKey::Char('1') => self.select(View::Challenge),
+                BareKey::Char('2') => self.select(View::Course),
+                BareKey::Char('3') => self.select(View::Results),
+                BareKey::Char('4') => self.start(Action::Check),
+                BareKey::Char('n') if self.selected == View::Course => self.start(Action::CourseNext),
+                BareKey::Char('p') if self.selected == View::Course => self.start(Action::CoursePrev),
+                BareKey::Char('a') if self.selected == View::Course => self.start(Action::Course),
+                BareKey::Up => self.up(1),
                 BareKey::Down => self.down(1),
-                BareKey::PageUp => self.scroll = self.scroll.saturating_sub(10),
+                BareKey::PageUp => self.up(10),
                 BareKey::PageDown => self.down(10),
+                BareKey::Home => self.page().scroll = 0,
+                BareKey::End => { let page = self.page(); page.scroll = page.max_scroll; },
                 _ => return false,
             },
-            Event::Mouse(Mouse::LeftClick(1, _)) => self.start(Action::Challenge),
-            Event::Mouse(Mouse::LeftClick(2, _)) => self.start(Action::Course),
-            Event::Mouse(Mouse::LeftClick(3, _)) => self.start(Action::Check),
-            Event::Mouse(Mouse::ScrollUp(n)) => self.scroll = self.scroll.saturating_sub(n),
+            Event::Mouse(Mouse::LeftClick(1, _)) => self.select(View::Challenge),
+            Event::Mouse(Mouse::LeftClick(2, _)) => self.select(View::Course),
+            Event::Mouse(Mouse::LeftClick(3, _)) => self.select(View::Results),
+            Event::Mouse(Mouse::LeftClick(4, _)) => self.start(Action::Check),
+            Event::Mouse(Mouse::ScrollUp(n)) => self.up(n),
             Event::Mouse(Mouse::ScrollDown(n)) => self.down(n),
             _ => return false,
         }
@@ -268,20 +338,33 @@ impl ZellijPlugin for Ui {
     fn render(&mut self, rows: usize, cols: usize) {
         if rows == 0 || cols == 0 { return; }
         let fr = self.config.fr();
-        let menu = if fr { ["1  Mission", "2  Cours", "3  Valider"] }
-                   else { ["1  Challenge", "2  Course", "3  Check"] };
+        let menu = if fr { ["1  Mission", "2  Cours", "3  Résultats", "4  Lancer validation"] }
+                   else { ["1  Challenge", "2  Course", "3  Results", "4  Run check"] };
         let mut lines = vec!["DSOXLab".to_owned()];
         for (i, label) in menu.iter().enumerate() {
-            let action = [Action::Challenge, Action::Course, Action::Check][i];
-            let prefix = if self.selected == Some(action) { "> " } else { "  " };
-            lines.push(format!("{prefix}{label}"));
+            let view = [View::Challenge, View::Course, View::Results, View::Results][i];
+            let prefix = if i < 3 && self.selected == view { "> " } else { "  " };
+            let busy = if self.busy(view) { " …" } else { "" };
+            lines.push(format!("{prefix}{label}{busy}"));
         }
-        lines.push(if self.pending.is_some() { "…".into() } else { "----------------".into() });
-        let body = wrap(&self.text, cols);
+        lines.push(if self.selected == View::Course {
+            if fr { "p Préc. / n Suiv. / a Tout" } else { "p Prev / n Next / a All" }.into()
+        } else { "----------------".into() });
+        let busy = self.busy(self.selected);
+        let notice = self.notice.clone();
+        let selected = self.selected;
+        let page = self.page();
+        let content = if !notice.is_empty() { notice.as_str() }
+            else if busy && !page.loaded { if fr { "Chargement…" } else { "Loading…" } }
+            else if !page.loaded && selected == View::Results {
+                if fr { "Aucune tentative. Choisissez 4 pour valider." }
+                else { "No attempt yet. Choose 4 to run checks." }
+            } else { page.text.as_str() };
+        let body = wrap(content, cols);
         let available = rows.saturating_sub(lines.len());
-        self.max_scroll = body.len().saturating_sub(available.max(1));
-        self.scroll = self.scroll.min(self.max_scroll);
-        lines.extend(body.into_iter().skip(self.scroll).take(available));
+        page.max_scroll = body.len().saturating_sub(available.max(1));
+        page.scroll = page.scroll.min(page.max_scroll);
+        lines.extend(body.into_iter().skip(page.scroll).take(available));
         for line in lines.into_iter().take(rows) {
             // Menus occupy exactly one row even on a narrow terminal.
             let clipped = wrap(&line, cols).into_iter().next().unwrap_or_default();
@@ -329,6 +412,48 @@ mod tests {
         assert_eq!(argv.last().unwrap(), "x; touch /tmp/no");
         assert!(argv.contains(&"--json".to_owned()));
         assert!(!argv.contains(&"--no-pager".to_owned()));
+    }
+
+    #[test]
+    fn opening_results_never_reserves_a_check() {
+        let mut ui = Ui::default();
+        ui.select(View::Results);
+        assert!(ui.pending.is_empty());
+    }
+
+    fn ready_ui() -> Ui {
+        Ui { allowed: true, config: Config {
+            python: "/usr/bin/python".into(), root: "/catalog".into(),
+            lab: "lab".into(), target: "vm".into(), ..Config::default()
+        }, ..Ui::default() }
+    }
+
+    #[test]
+    fn check_and_course_can_complete_independently() {
+        let mut ui = ready_ui();
+        let check = ui.reserve(Action::Check).unwrap();
+        assert!(ui.reserve(Action::Check).is_none());
+        let course = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(0), b"chapter", &BTreeMap::from([("request_id".into(), course.to_string())]));
+        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":true}}"#,
+            &BTreeMap::from([("request_id".into(), check.to_string())]));
+        assert_eq!(ui.selected, View::Course);
+        assert_eq!(ui.pages[&View::Course].text, "chapter");
+        assert_eq!(ui.pages[&View::Results].text, "Validation failed");
+        assert!(ui.pending.is_empty());
+    }
+
+    #[test]
+    fn navigation_preserves_cached_page_and_scroll() {
+        let mut ui = ready_ui();
+        ui.pages.insert(View::Course, Page { text: "course".into(), scroll: 4, loaded: true, ..Page::default() });
+        ui.select(View::Course);
+        ui.select(View::Results);
+        ui.select(View::Course);
+        assert_eq!(ui.page().scroll, 4);
+        assert!(ui.pending.is_empty());
+        assert!(ui.config.argv(Action::CourseNext).contains(&"--next".into()));
+        assert!(ui.config.argv(Action::CoursePrev).contains(&"--prev".into()));
     }
 
     #[test]
