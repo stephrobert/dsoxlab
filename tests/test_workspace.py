@@ -327,3 +327,36 @@ def test_failed_lab_opens_new_trace_index(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     _notice, diagnostics = workspace._execute_lab("start", ["start", "demo"], {})
     assert diagnostics
+
+
+def test_catalogue_result_batch_matches_single_lab_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dsoxlab.sessions import store
+
+    # Same timestamp on purpose: the most recently inserted attempt must win.
+    monkeypatch.setattr(store, "_now", lambda: "2026-01-01T00:00:00+00:00")
+    for lab_id, score in (("a", 10), ("b", 20), ("a", 30), ("a", 40), ("old", 50)):
+        store.record_result(
+            tmp_path, lab_id=lab_id, section="linux", score=score,
+            max_score=100, passed_tests=0, total_tests=1, hints_used=0,
+        )
+    original = store._get_db
+    opened: list[Path] = []
+
+    def counted(root: Path) -> object:
+        opened.append(root)
+        return original(root)
+
+    monkeypatch.setattr(store, "_get_db", counted)
+    # More than one batch; absent and duplicate IDs must not produce results.
+    ids = ["a", "b", "a", *[f"missing-{i}" for i in range(510)]]
+    grouped = store.get_recent_results_by_lab(tmp_path, ids, limit=2)
+    assert opened == [tmp_path]
+    assert set(grouped) == {"a", "b"}
+    assert [row["score"] for row in grouped["a"]] == [40, 30]
+    for lab_id, rows in grouped.items():
+        assert rows == store.get_results(tmp_path, lab_id=lab_id, limit=2)
+    opened.clear()
+    assert store.get_recent_results_by_lab(tmp_path, [], limit=2) == {}
+    assert opened == []
