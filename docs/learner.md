@@ -457,7 +457,7 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # silence the check
 - [Running the machines a `vm` lab needs](./trainer.md)
 - [The appliance](./appliance.md), if installing the tool is not an option
 
-## Experimental immersive mode (VM labs)
+## Experimental immersive mode
 
 Install [Zellij](https://zellij.dev/) (0.41 or newer recommended) on the
 workstation running dsoxlab, not in the VM. From an interactive terminal
@@ -471,7 +471,7 @@ dsoxlab run <id> --target <target> --immersive
 ```
 
 Click the titles of the stacked Challenge, Course and Check panes on the left.
-The SSH terminal on the right stays connected when you switch documents.
+The work terminal on the right stays available when you switch documents.
 F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
 passed to the terminal; F6 and F10 are reserved. Results are not automatically
 sent to a portal.
@@ -481,8 +481,7 @@ re-runs an exited command. Use the usual pager keys in reading panes (arrows,
 Page Up/Down, q). The catalog and grading engine stay on the workstation; no
 course files, tests or credentials are installed in the VM.
 
-The prototype supports VM labs with an SSH session, including KVM and Incus.
-Shell labs, local sessions and multiple SSH terminals are not supported yet.
+The prototype supports shell labs (in their work directory), local VM sessions (at the catalog root), and SSH sessions on KVM and Incus. For multi-host labs, additional stacked terminals correspond only to the hosts of the selected target and its roles. Click their titles to switch.
 It neither installs Zellij nor changes your personal configuration. Omit
 --immersive to return to the ordinary CLI.
 
@@ -494,5 +493,6 @@ It neither installs Zellij nor changes your personal configuration. Omit
 4. Run checks twice and verify results and history on the workstation.
 5. Close with F10 and verify that the VMs and results remain available.
 6. Repeat with another --target and verify SSH and check address the same VM.
+7. Test a shell lab, local VM session and multi-host lab; verify cwd, opened hosts and validation.
 
-With `start --immersive`, the Zellij preflight runs before context changes, diagnostics and provisioning. If the suggested next lab uses a shell or local session, rerun `start` without this option: the prototype remains limited to SSH sessions.
+With `start --immersive`, the Zellij preflight runs before context changes, diagnostics and provisioning.
