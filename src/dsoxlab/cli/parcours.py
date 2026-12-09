@@ -186,11 +186,8 @@ def run(
     _dire_si_brouillon(lab)
     zellij: str | None = None
     if mode_immersif:
-        if lab.runtime.type.value not in ("vm", "kvm", "incus") or lab.runtime.session == "local":
-            error(_("immersive_vm_only"))
-            raise typer.Exit(2)
         try:
-            zellij = immersive.verifier()
+            zellij = immersive.verifier_lab(lab)
         except RuntimeError as exc:
             error(str(exc))
             raise typer.Exit(2) from None
