@@ -42,6 +42,13 @@ def verifier() -> str:
     return executable
 
 
+def verifier_lab(lab: LabDefinition) -> str:
+    """Même précontrôle pour start et run, avant toute écriture."""
+    if lab.runtime.type.value not in ("vm", "kvm", "incus") or lab.runtime.session == "local":
+        raise RuntimeError(_("immersive_vm_only"))
+    return verifier()
+
+
 def _quote(value: str) -> str:
     # KDL et JSON partagent l'échappement des guillemets et antislashs.
     # Les contrôles et les retours à la ligne n'ont rien à faire dans un argv.
