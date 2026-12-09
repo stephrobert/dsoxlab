@@ -765,6 +765,9 @@ struct Ui {
     chips: BTreeMap<usize, Vec<(usize, usize, String)>>,
     // The terminal pane of this tab, where "paste" writes, and the last text sent.
     terminal: Option<u32>,
+    terminals: Vec<(u32, String)>,
+    targets_open: bool,
+    native_selection: bool,
     pasted: String,
     // Table of contents (headings of the visible document) and search.
     heads: Vec<(usize, u8, String)>,
@@ -1046,6 +1049,18 @@ impl Ui {
             Control::Paste => self.paste(),
             Control::ToggleSidebar => self.sidebar_hidden = !self.sidebar_hidden,
             Control::Heading(index) => self.jump_to_heading(index),
+            Control::Targets => self.targets_open = !self.targets_open,
+            Control::Terminal(id) => {
+                if self.terminals.iter().any(|(candidate, _)| *candidate == id) {
+                    self.terminal = Some(id);
+                    self.targets_open = false;
+                }
+            }
+            Control::NativeSelection => {
+                self.native_selection = !self.native_selection;
+                #[cfg(target_arch = "wasm32")]
+                set_self_mouse_selection_support(self.native_selection);
+            }
             Control::Toc => if !self.heads.is_empty() { self.toc_open = true; self.toc_cursor = 0; },
             Control::Search => if self.selected != View::Results { self.query = Some(String::new()); self.match_idx = 0; },
             Control::Filter => self.filter = (self.filter + 1) % 3,
@@ -1129,7 +1144,8 @@ impl Ui {
         self.pasted = payload;
         self.sel = None;
         self.inline_sel = None;
-        self.copy_note = if self.config.fr() { "Texte envoyé au terminal" } else { "Text sent to terminal" }.into();
+        let destination = self.terminals.iter().find(|(i, _)| *i == id).map(|(_, n)| n.as_str()).unwrap_or("terminal");
+        self.copy_note = if self.config.fr() { format!("Texte envoyé : {destination} #{id}") } else { format!("Text sent: {destination} #{id}") };
     }
 
     fn nav(&self) -> Option<&Nav> {
@@ -1351,7 +1367,7 @@ impl Ui {
         let cols = cols.min(512);
         let rows = rows.min(512);
         let wide = self.config.role.is_empty() && cols >= 92 && rows >= 20
-            && !self.sidebar_hidden && self.hint.is_none() && !self.help_open && !self.toc_open;
+            && !self.sidebar_hidden && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open;
         let offset = if wide { (cols / 4).clamp(22, 32) } else { 0 };
         self.reader_offset = offset;
         let reader = self.build_reader(rows, cols - offset);
@@ -1377,8 +1393,11 @@ impl Ui {
         side.line(if fr { " CIBLE" } else { " TARGET" }, Style::H2);
         side.line(&format!(" {}", if self.config.target.is_empty() { "local" } else { &self.config.target }), Style::Normal);
         if let Some(id) = self.terminal {
-            side.line(&format!(" Terminal #{id}"), Style::Muted);
+            let name = self.terminals.iter().find(|(i, _)| *i == id).map(|(_, n)| n.as_str()).unwrap_or("Terminal");
+            side.line(&format!(" {name} #{id}"), Style::Muted);
         }
+        side.button(if fr { "t Choisir" } else { "t Select" }, Control::Targets, Style::Button, !self.terminals.is_empty());
+        side.end_buttons();
         side.sidebar_rule();
         Frame::join(side, reader)
     }
@@ -1433,6 +1452,19 @@ impl Ui {
             self.hint_view(&mut frame, cols, fr);
             return frame;
         }
+        if self.targets_open {
+            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::Targets, Style::Button, true);
+            frame.end_buttons();
+            frame.line(tr(" Terminal destinataire", " Destination terminal"), Style::H2);
+            for (id, name) in self.terminals.iter().take(rows.saturating_sub(5)) {
+                let mark = if Some(*id) == self.terminal { "✓" } else { " " };
+                let label = ui::clip(&format!("{mark} {name} #{id}"), cols.saturating_sub(3));
+                frame.button(&label, Control::Terminal(*id), if Some(*id) == self.terminal { Style::Active } else { Style::Button }, true);
+                frame.end_buttons();
+            }
+            frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]);
+            return frame;
+        }
         if self.toc_open && !self.help_open {
             frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
             frame.end_buttons();
@@ -1474,6 +1506,9 @@ impl Ui {
                     tr("le $ de début de ligne n'est pas copié", "a leading $ is not copied"),
                     tr("v  envoyer une ligne au dernier terminal actif", "v  send one line to the last active terminal"),
                     tr("Multiligne : presse-papiers puis raccourci du terminal", "Multiline: clipboard then terminal paste shortcut"),
+                    tr("t  choisir le terminal de destination", "t  select the destination terminal"),
+                    tr("c  basculer la sélection native du texte", "c  toggle native text selection"),
+                    tr("z  replier le sommaire sur écran large", "z  collapse the outline on wide screens"),
                 ]),
                 (tr("Chercher et naviguer", "Search and navigate"), vec![
                     tr("s  sommaire des titres (clic ou Entrée pour y aller)", "s  table of contents (click or Enter to jump)"),
@@ -1531,6 +1566,8 @@ impl Ui {
         frame.button(if narrow { "v" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
         frame.button(if narrow { "h" } else { tr("h Indice", "h Hint") }, Control::Hint, Style::Button, self.hint_enabled());
         frame.button("?", Control::Help, Style::Button, true);
+        frame.button(if narrow { "t" } else { tr("t Cible", "t Target") }, Control::Targets, Style::Button, !self.terminals.is_empty());
+        frame.button("c", Control::NativeSelection, if self.native_selection { Style::Active } else { Style::Button }, self.allowed);
         if self.reader_offset > 0 || (self.sidebar_hidden && cols >= 92) {
             frame.button("z ≡", Control::ToggleSidebar, Style::Button, true);
         }
@@ -1550,6 +1587,19 @@ impl Ui {
             }
             frame.line(&format!(" {} {label}", tr("Dernier score:", "Last score:")), Style::Good);
             frame.gauge(score, max);
+        }
+
+        if self.selected == View::Results && !self.restricted && rows >= 26 && cols >= 32 {
+            if let Some(history) = self.history.as_ref().filter(|h| h.state == HistoryState::Measured) {
+                let values: Vec<u64> = history.attempts.iter().rev()
+                    .filter(|a| a.2 > 0).map(|a| (u128::from(a.1.min(a.2)) * 100 / u128::from(a.2)) as u64).collect();
+                if !values.is_empty() {
+                    frame.line(tr(" Progression des scores", " Score history"), Style::H3);
+                    frame.score_history(&values);
+                }
+            }
+            frame.button(tr("f Filtrer", "f Filter"), Control::Filter, Style::Button, true);
+            frame.end_buttons();
         }
 
         // Every frame is rebuilt at the new size; stale click regions are discarded.
@@ -1763,13 +1813,19 @@ impl ZellijPlugin for Ui {
             }
             Event::PaneUpdate(manifest) => {
                 let own = get_plugin_ids().plugin_id;
-                let found = manifest.panes.values()
-                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own))
-                    .and_then(|panes| choose_terminal(&panes.iter()
-                        .map(|p| (p.id, p.is_plugin, p.is_focused, p.is_selectable, p.is_suppressed))
-                        .collect::<Vec<_>>(), self.terminal));
-                if found == self.terminal { return false; }
+                let panes = manifest.panes.values()
+                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own));
+                let candidates = panes.map(|panes| panes.iter()
+                    .filter(|p| !p.is_plugin && !p.exited && !p.is_held && p.is_selectable && !p.is_suppressed)
+                    .collect::<Vec<_>>()).unwrap_or_default();
+                let found = choose_terminal(&candidates.iter()
+                    .map(|p| (p.id, p.is_plugin, p.is_focused, p.is_selectable, p.is_suppressed))
+                    .collect::<Vec<_>>(), self.terminal);
+                let terminals: Vec<(u32, String)> = candidates.iter()
+                    .map(|p| (p.id, ui::safe_line(&p.title))).collect();
+                if found == self.terminal && terminals == self.terminals { return false; }
                 self.terminal = found;
+                self.terminals = terminals;
             }
             Event::RunCommandResult(code, stdout, _, context) => {
                 self.finish(code, &stdout, &context);
@@ -1777,6 +1833,10 @@ impl ZellijPlugin for Ui {
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 if self.hint.is_some() { return self.hint_key(key_of(key.bare_key)); }
+                if self.targets_open {
+                    if matches!(key.bare_key, BareKey::Esc | BareKey::Char('t')) { self.targets_open = false; return true; }
+                    return false;
+                }
                 if self.query.is_some() && !self.help_open { return self.search_key(key_of(key.bare_key)); }
                 if self.toc_open && !self.help_open { return self.toc_key(key_of(key.bare_key)); }
                 if self.help_open {
@@ -1792,6 +1852,8 @@ impl ZellijPlugin for Ui {
                         BareKey::Char('g') => self.activate(Control::Guide),
                         BareKey::Char('v') => self.activate(Control::Paste),
                         BareKey::Char('z') => self.activate(Control::ToggleSidebar),
+                        BareKey::Char('t') => self.activate(Control::Targets),
+                        BareKey::Char('c') => self.activate(Control::NativeSelection),
                         BareKey::Char('s') => self.activate(Control::Toc),
                         BareKey::Char('/') => self.activate(Control::Search),
                         BareKey::Char('f') => if self.selected == View::Results { self.activate(Control::Filter) },
@@ -1825,11 +1887,12 @@ impl ZellijPlugin for Ui {
                 self.hover = next;
             }
             Event::Mouse(Mouse::LeftClick(row, col)) => {
+                if self.native_selection { return false; }
                 self.hover = None;
                 self.copy_note.clear();
                 self.inline_sel = None;
                 if let Some(control) = self.frame.click(row, col) { self.sel = None; self.activate(control); }
-                else if self.hint.is_some() || self.help_open { return false; }
+                else if self.hint.is_some() || self.help_open || self.targets_open || self.native_selection { return false; }
                 else if self.toc_open {
                     let r = usize::try_from(row).unwrap_or(0);
                     if r >= self.toc_top && r < self.toc_top + self.toc_rows {
@@ -1843,8 +1906,8 @@ impl ZellijPlugin for Ui {
                     page.scroll = (fraction * page.max_scroll as f64).round() as usize;
                 } else { return false; }
             }
-            Event::Mouse(Mouse::Hold(row, _)) => if self.hint.is_none() && !self.help_open && !self.toc_open && self.drag.is_some() { self.drag_to(row) } else { return false },
-            Event::Mouse(Mouse::Release(..)) => if self.hint.is_none() && !self.help_open && !self.toc_open && self.drag.is_some() { self.end_drag() } else { return false },
+            Event::Mouse(Mouse::Hold(row, _)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open && self.drag.is_some() { self.drag_to(row) } else { return false },
+            Event::Mouse(Mouse::Release(..)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open && self.drag.is_some() { self.end_drag() } else { return false },
             Event::Mouse(Mouse::ScrollUp(n)) => self.wheel(n, false),
             Event::Mouse(Mouse::ScrollDown(n)) => self.wheel(n, true),
             _ => return false,
