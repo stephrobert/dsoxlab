@@ -124,6 +124,16 @@ the dashboard. Existing immersive lab commands remain unchanged.
   with a per-catalogue passed/total count. Unavailable catalogues are explicitly
   excluded rather than counted as zero progress. The counts reflect the latest
   permitted verdict, not a remote synchronization or lifetime achievement.
+- **e External catalogue:** from the catalogue screen, confirm the handoff and
+  enter a Git HTTPS URL on the host terminal. URLs with embedded credentials,
+  query parameters or fragments are rejected; confirm trust before cloning.
+  No force-overwrite option is exposed. Use the existing Git credential helper
+  if authentication is needed. This also works with no installed catalogues.
+- **3 Search:** search a compact index of all readable installed catalogues.
+  Each result carries its catalogue ID and lab ID; selecting it opens and
+  refreshes that catalogue before any action is permitted. Scores and target
+  details are not duplicated in the global index. Unavailable catalogues are
+  explicitly reported. Use `/` to edit the search, arrows and Enter to open.
 - **2 Labs:** browse the selected installed catalogue. Search with `/`
   by title, ID, section, level, kind, skill or difficulty; cycle filters
   with `f`. Progress distinguishes unattempted, passed, failed and unknown.
@@ -165,6 +175,5 @@ cargo run --locked -- --preview 24 40 dashboard
 
 Previews use synthetic data in the real renderer. A live test with the installed
 Zellij client, shell/VM labs and the browser callback is required before
-shipping. External repository URL entry, global search across all catalogues,
-persistent synchronization receipts and a single-session controller are
+shipping. Persistent synchronization receipts and a single-session controller are
 follow-up work. The graphical refactoring in #433 is a separate branch.
