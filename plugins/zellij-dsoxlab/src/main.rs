@@ -165,10 +165,12 @@ fn highlight(line: &DocLine, ranges: &[(usize, usize)]) -> DocLine {
     out
 }
 
-fn code_text(lines: &[String], from: usize, to: usize) -> String {
+fn code_text(lines: &[String], from: usize, to: usize, lang: &str) -> String {
     let (a, b) = (from.min(to), from.max(to));
     lines.iter().skip(a).take(b - a + 1)
-        .map(|l| l.strip_prefix("$ ").unwrap_or(l).to_owned())
+        .map(|l| if matches!(lang, "sh" | "shell" | "bash" | "zsh" | "console" | "shell-session") {
+            l.strip_prefix("$ ").unwrap_or(l).to_owned()
+        } else { l.clone() })
         .collect::<Vec<_>>().join("\n")
 }
 
@@ -752,6 +754,7 @@ struct Ui {
     // Code the reader can copy: line index -> source, and the blocks.
     refs: BTreeMap<usize, markdown::CodeRef>,
     blocks: Vec<Vec<String>>,
+    block_languages: Vec<String>,
     // Screen rows of the document body at the last frame.
     body_top: usize,
     body_rows: usize,
@@ -767,6 +770,7 @@ struct Ui {
     terminal: Option<u32>,
     terminals: Vec<(u32, String)>,
     targets_open: bool,
+    target_cursor: usize,
     native_selection: bool,
     pasted: String,
     // Table of contents (headings of the visible document) and search.
@@ -1049,7 +1053,10 @@ impl Ui {
             Control::Paste => self.paste(),
             Control::ToggleSidebar => self.sidebar_hidden = !self.sidebar_hidden,
             Control::Heading(index) => self.jump_to_heading(index),
-            Control::Targets => self.targets_open = !self.targets_open,
+            Control::Targets => {
+                self.targets_open = !self.targets_open;
+                self.target_cursor = self.terminals.iter().position(|(id, _)| Some(*id) == self.terminal).unwrap_or(0);
+            }
             Control::Terminal(id) => {
                 if self.terminals.iter().any(|(candidate, _)| *candidate == id) {
                     self.terminal = Some(id);
@@ -1057,6 +1064,7 @@ impl Ui {
                 }
             }
             Control::NativeSelection => {
+                if !self.allowed { return; }
                 self.native_selection = !self.native_selection;
                 #[cfg(target_arch = "wasm32")]
                 set_self_mouse_selection_support(self.native_selection);
@@ -1111,6 +1119,23 @@ impl Ui {
         self.toc_open = false;
         let page = self.page();
         page.scroll = line.min(page.max_scroll);
+    }
+
+    fn target_key(&mut self, key: Key) -> bool {
+        match key {
+            Key::Esc | Key::Char('t') => self.targets_open = false,
+            Key::Up => self.target_cursor = self.target_cursor.saturating_sub(1),
+            Key::Down => self.target_cursor = (self.target_cursor + 1).min(self.terminals.len().saturating_sub(1)),
+            Key::Home => self.target_cursor = 0,
+            Key::End => self.target_cursor = self.terminals.len().saturating_sub(1),
+            Key::Enter => {
+                if let Some(id) = self.terminals.get(self.target_cursor).map(|p| p.0) {
+                    self.activate(Control::Terminal(id));
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn can_paste(&self) -> bool {
@@ -1169,7 +1194,8 @@ impl Ui {
 
     fn copy_lines(&mut self, block: usize, from: usize, to: usize) {
         let Some(lines) = self.blocks.get(block) else { return };
-        let text = code_text(lines, from, to);
+        let lang = self.block_languages.get(block).map(String::as_str).unwrap_or("");
+        let text = code_text(lines, from, to, lang);
         let count = from.max(to) - from.min(to) + 1;
         self.sel = Some((block, from.min(to), from.max(to)));
         let fr = self.config.fr();
@@ -1456,13 +1482,16 @@ impl Ui {
             frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::Targets, Style::Button, true);
             frame.end_buttons();
             frame.line(tr(" Terminal destinataire", " Destination terminal"), Style::H2);
-            for (id, name) in self.terminals.iter().take(rows.saturating_sub(5)) {
+            let count = rows.saturating_sub(5).max(1);
+            self.target_cursor = self.target_cursor.min(self.terminals.len().saturating_sub(1));
+            let start = self.target_cursor.saturating_sub(count - 1);
+            for (i, (id, name)) in self.terminals.iter().enumerate().skip(start).take(count) {
                 let mark = if Some(*id) == self.terminal { "✓" } else { " " };
                 let label = ui::clip(&format!("{mark} {name} #{id}"), cols.saturating_sub(3));
-                frame.button(&label, Control::Terminal(*id), if Some(*id) == self.terminal { Style::Active } else { Style::Button }, true);
+                frame.button(&label, Control::Terminal(*id), if i == self.target_cursor { Style::Active } else { Style::Button }, true);
                 frame.end_buttons();
             }
-            frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]);
+            frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("Entrée", tr("Sélectionner", "Select"), 0), ("Esc", tr("Fermer", "Close"), 0)]);
             return frame;
         }
         if self.toc_open && !self.help_open {
@@ -1503,7 +1532,7 @@ impl Ui {
                     tr("boutons copier / coller sur chaque bloc", "copy / paste buttons on each block"),
                     tr("clic sur le cadre d'un bloc : tout copier", "click a block's frame to copy it all"),
                     tr("clic sur du code dans le texte : le copier", "click inline code in the text to copy it"),
-                    tr("le $ de début de ligne n'est pas copié", "a leading $ is not copied"),
+                    tr("le prompt $ est retiré uniquement dans les blocs shell", "the $ prompt is stripped only in shell blocks"),
                     tr("v  envoyer une ligne au dernier terminal actif", "v  send one line to the last active terminal"),
                     tr("Multiligne : presse-papiers puis raccourci du terminal", "Multiline: clipboard then terminal paste shortcut"),
                     tr("t  choisir le terminal de destination", "t  select the destination terminal"),
@@ -1619,6 +1648,7 @@ impl Ui {
         let nav = self.nav().cloned();
         let mut refs = BTreeMap::new();
         let mut blocks: Vec<Vec<String>> = Vec::new();
+        let mut block_languages = Vec::new();
         let mut shown = (0usize, 0usize);
         let inline_sel = self.inline_sel;
         let query = self.query.clone().unwrap_or_default();
@@ -1674,6 +1704,7 @@ impl Ui {
                 let doc = markdown::render_doc(&page.text, width, fr);
                 refs = doc.refs;
                 blocks = doc.blocks;
+                block_languages = doc.languages;
                 heads_out = doc.heads;
                 doc.lines
             }
@@ -1766,6 +1797,7 @@ impl Ui {
         }
         self.refs = refs;
         self.blocks = blocks;
+        self.block_languages = block_languages;
         self.inlines = inlines;
         if !self.toc_open { self.heads = heads_out; }
         self.match_lines = match_lines;
@@ -1833,10 +1865,7 @@ impl ZellijPlugin for Ui {
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 if self.hint.is_some() { return self.hint_key(key_of(key.bare_key)); }
-                if self.targets_open {
-                    if matches!(key.bare_key, BareKey::Esc | BareKey::Char('t')) { self.targets_open = false; return true; }
-                    return false;
-                }
+                if self.targets_open { return self.target_key(key_of(key.bare_key)); }
                 if self.query.is_some() && !self.help_open { return self.search_key(key_of(key.bare_key)); }
                 if self.toc_open && !self.help_open { return self.toc_key(key_of(key.bare_key)); }
                 if self.help_open {
@@ -2426,6 +2455,26 @@ mod copy_tests {
 
     fn code_lines(ui: &Ui) -> Vec<usize> {
         ui.refs.iter().filter(|(_, r)| r.line.is_some()).map(|(i, _)| *i).collect()
+    }
+
+    #[test]
+    fn non_shell_code_keeps_its_literal_dollar_prefix() {
+        let lines = vec!["$ value".to_owned()];
+        assert_eq!(code_text(&lines, 0, 0, "bash"), "value");
+        assert_eq!(code_text(&lines, 0, 0, "text"), "$ value");
+        assert_eq!(code_text(&lines, 0, 0, ""), "$ value");
+    }
+
+    #[test]
+    fn terminal_chooser_works_without_a_mouse() {
+        let mut ui = Ui::default();
+        ui.terminals = vec![(3, "host1".into()), (9, "host2".into())];
+        ui.terminal = Some(3);
+        ui.activate(Control::Targets);
+        assert!(ui.target_key(Key::Down));
+        assert!(ui.target_key(Key::Enter));
+        assert_eq!(ui.terminal, Some(9));
+        assert!(!ui.targets_open);
     }
 
     #[test]
