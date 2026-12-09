@@ -82,16 +82,13 @@ retirer.
 Ces chemins ont été documentés par le passé. Ils figurent ici pour que personne
 ne les cherche à nouveau :
 
-- **Aucun `~/.config/dsoxlab/config.yaml`, et aucun fichier de configuration
-  utilisateur.** Ce qui se règle passe par le contrat (`meta.yml`), par le
-  contexte actif (`dsoxlab use`) ou par une variable d'environnement. La
-  découverte multi-catalogues par un tel fichier est prévue
-  ([#78](https://github.com/stephrobert/dsoxlab/issues/78)) ; tant qu'elle n'est
-  pas livrée, aucun code ne lit ce chemin.
+- Les préférences utilisateur sont enregistrées dans
+  `~/.config/dsoxlab/config.toml` (ou sous `XDG_CONFIG_HOME`).
+  `dsoxlab config show` affiche les valeurs effectives et leur provenance.
+  L'ancien fichier YAML n'est pas lu. Contexte du catalogue, état fournisseur
+  et jetons d'authentification restent séparés.
 - **Aucun `~/.local/share/dsoxlab/progress.db`.** Les notes vivent dans
   `<catalogue>/.dsoxlab.db`, catalogue par catalogue.
-- **`XDG_CONFIG_HOME` n'est lue nulle part.** Les trois variables ci-dessus sont
-  les seules variables XDG que dsoxlab honore.
 
 ---
 
@@ -104,7 +101,8 @@ ne les cherche à nouveau :
 | `DSOXLAB_PROVIDER` | Provider d'infrastructure, prioritaire sur `dsoxlab use --provider` |
 | `DSOXLAB_TARGET` | Cible par défaut d'un lab `vm`, quand la session n'en fixe aucune |
 | `DSOXLAB_PAGER` | Pagineur de `course` et `challenge` (puis `PAGER`, défaut `less -RFX`) |
-| `DSOXLAB_LOG` | `DSOXLAB_LOG=debug` équivaut à `-vv` |
+| `DSOXLAB_LOG` | Surcharge le niveau console sauf verbosité CLI explicite |
+| `DSOXLAB_ANSIBLE_VERBOSITY` | Verbosité Ansible (0–3), indépendante du debug DSOXLab |
 | `DSOXLAB_HOST_READY_TIMEOUT` | Secondes d'attente d'un hôte fraîchement provisionné (défaut 180) |
 | `DSOXLAB_NO_UPDATE_CHECK` | À `1`, coupe l'avis quotidien de nouvelle version |
 | `DSOXLAB_PORTAL_LOCAL` | À `1`, accepte une `learning.portal_url` en `http` **vers localhost seulement**, pour qui écrit un portail. Désactivé par défaut, et jamais une décision du catalogue |
