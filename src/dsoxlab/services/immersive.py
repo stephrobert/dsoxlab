@@ -34,6 +34,9 @@ mouse_hover_tips false
 VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
 VARIABLE_THEME = "DSOXLAB_IMMERSIVE_THEME"
 VARIABLE_LAYOUT = "DSOXLAB_IMMERSIVE_LAYOUT"
+VARIABLE_LOGO = "DSOXLAB_IMMERSIVE_LOGO"
+VARIABLE_CLIPBOARD = "DSOXLAB_IMMERSIVE_CLIPBOARD"
+VARIABLE_MULTILINE = "DSOXLAB_IMMERSIVE_MULTILINE_PASTE"
 
 
 def chrome_actif() -> bool:
@@ -45,6 +48,33 @@ def theme_actif() -> str:
     """Palette of the reader. Keep a classic fallback for limited terminals."""
     value = os.environ.get(VARIABLE_THEME, "").strip().lower()
     return value if value in {"dark", "light", "contrast", "classic"} else "dark"
+
+
+def logo_actif() -> bool:
+    return theme_actif() != "classic" and os.environ.get(VARIABLE_LOGO, "").strip().lower() not in {
+        "0", "false", "non", "no", "off",
+    }
+
+
+def commande_presse_papiers() -> str | None:
+    """Only fixed, known commands; OSC 52 stays available for remote clients."""
+    mode = os.environ.get(VARIABLE_CLIPBOARD, "auto").strip().lower()
+    if mode == "osc52" or any(os.environ.get(key) for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+        return None
+    if mode == "auto":
+        if os.environ.get("WSL_DISTRO_NAME") and shutil.which("clip.exe"):
+            return "clip.exe"
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            return "wl-copy"
+        if os.environ.get("DISPLAY") and shutil.which("xclip"):
+            return "xclip -selection clipboard"
+        if sys.platform == "darwin" and shutil.which("pbcopy"):
+            return "pbcopy"
+        return None
+    commands = {"wayland": ("wl-copy", "wl-copy"), "x11": ("xclip", "xclip -selection clipboard"),
+                "mac": ("pbcopy", "pbcopy"), "wsl": ("clip.exe", "clip.exe")}
+    command = commands.get(mode)
+    return command[1] if command and shutil.which(command[0]) else None
 
 
 def souris_active() -> bool:
@@ -81,9 +111,11 @@ def construire_config(spec: SessionSpec, root: Path) -> str:
     if spec.env:
         argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
     commande = " ".join(_quote(a) for a in argv)
+    clipboard = commande_presse_papiers()
     return (
         f"mouse_mode {'true' if souris_active() else 'false'}\n"
         + _CONFIG_TETE
+        + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"
         "    normal {\n"
         '        bind "F5" { ToggleFocusFullscreen; }\n'
@@ -179,6 +211,7 @@ def _plugin_pane(
         "draft": "true" if draft else "false",
         "theme": theme_actif(),
         "global_chrome": "true" if global_chrome else "false",
+        "multiline_paste": "true" if os.environ.get(VARIABLE_MULTILINE) == "1" else "false",
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
@@ -200,8 +233,9 @@ def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None) -> st
         "theme": theme_actif(),
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
+    height = 5 if role == "header" and logo_actif() else 1
     return (
-        'pane size=1 borderless=true {\n'
+        f'pane size={height} borderless=true {{\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
