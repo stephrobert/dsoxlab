@@ -38,6 +38,10 @@ STRINGS: dict[str, str] = {
         "`repo.category` from meta.yml when the lab declares none",
     "opt_list_labs_all": "Ignore the active context (dsoxlab use) for this listing",
     "opt_list_labs_drafts": "Also list the labs declared status: draft, marked as such",
+    "opt_scores_ui": "Print the filtered results view for one lab (JSON), the only form an interface may read",
+    "scores_ui_exige_lab": "--ui needs --lab ID",
+    "opt_course_json": "Print the course as a JSON document (Markdown source, sections, position), for a viewer that renders it itself",
+    "opt_challenge_json": "Print the challenge brief as a JSON document (Markdown source), for a viewer that renders it itself",
     "opt_course_drafts": "Show the course of a lab declared status: draft",
     "opt_catalog_list_drafts": "Also list the catalogues the manifest marks draft",
     "lab_brouillon_info":
@@ -125,6 +129,20 @@ STRINGS: dict[str, str] = {
     "opt_lang":          "Language for lab content (e.g.: en, fr). Overrides auto-detection.",
     "opt_target":        "Default execution target name (must match runtime.targets[].name in lab.yaml).",
     "opt_run_target":    "Execution target for this run (overrides --target from 'use'). Must match a runtime.targets[].name.",
+    "opt_run_immersive": "Open a local Zellij workspace with course, challenge, checks and terminal (experimental).",
+    "immersive_missing": "Zellij is missing. Install it from https://zellij.dev/ or run without --immersive.",
+    "immersive_plugin_missing": "The local WASM plugin specified by DSOXLAB_ZELLIJ_PLUGIN is missing. Check the path or unset the variable.",
+    "immersive_plugin_invalid": "The plugin file does not have a valid WebAssembly header.",
+    "immersive_nested": "Leave the existing Zellij session before running --immersive.",
+    "immersive_tty": "Immersive mode requires an interactive terminal.",
+    "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
+    "immersive_vm_only": "Experimental immersive mode requires a VM lab with an SSH session.",
+    "immersive_challenge": "Challenge",
+    "immersive_course": "Course",
+    "immersive_check": "Check - Enter to run",
+    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 or Alt+q quit",
+    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 or Alt+q quit",
+    "immersive_failed": "Zellij exited with code {code}. The lab remains ready; you can use the normal CLI.",
     "opt_check_target":  "Target to validate against (overrides the session target). Must match a runtime.targets[].name: the tests run on that host.",
     "unknown_target":    "Unknown target '{target}' for this lab. Declared targets: {declared}.",
     "run_cible_non_montee": "This lab targets {hosts}, which is not running: it was not brought up (a provision limited with --host, or not enough memory for the whole catalogue). Nothing was played.\nBring it up, then run the lab again:\n  {command}",
@@ -173,6 +191,17 @@ STRINGS: dict[str, str] = {
         "Every lab of the active section already has a score: nothing to start. "
         "Name a lab to replay it, or widen the context with `dsoxlab use`.",
     "cmd_run_help":      "Prepare and start the lab environment.",
+    "cmd_resume_help": "Resume the last prepared lab without running its setup again.",
+    "resume_missing_workdir": "The working directory is missing. No automatic recovery.",
+    "resume_missing_infra": "The prepared Terraform state is missing.",
+    "resume_no_preparation": "No compatible active preparation. Start a lab with dsoxlab start or run.",
+    "resume_environment_changed": "The prepared environment has changed. Resume refused to protect your work.",
+    "resume_provider_changed": "The provider has changed. Select the original provider: {provider}.",
+    "resume_services_stopped": "Unavailable services: {services}. No automatic restart.",
+    "resume_marker_error": "Cannot manage the resume marker: {detail}",
+    "resume_hosts_unavailable": "Unavailable hosts: {hosts}. No automatic provisioning.",
+    "resume_opening": "Resuming {lab_id} without setup.",
+    "resume_session_failed": "The session exited with code {code}.",
     "cmd_run_arg":       "Lab identifier",
     "cmd_course_help":    "Display the whole course; --section, --next or --prev show one section at a time.",
     "cmd_course_arg":    "Lab identifier (optional if a lab is active in session)",
@@ -955,11 +984,17 @@ Each lab declares:
                        A draft lab runs too, named by its id, with a line
                        saying it is a draft. Same for check, submit and show.
 
+  [cyan]resume[/cyan] [dim][<id>][/dim]       Go back to the last prepared lab without running its setup
+                       again: reconnect only. It refuses, and says why, when the
+                       working directory, the infrastructure or the provider changed.
+    [dim]--immersive[/dim]          Reopen the Zellij workspace.
+
   [cyan]course[/cyan] [dim][<id>][/dim]        Display the whole course (README). Sections, from
                        course.yaml or the headings, only when asked for.
     [dim]--section / -s[/dim]       Section to display: number or id.
     [dim]--next    / -n[/dim]       Next section.  [dim]--prev / -p[/dim]: previous one.
     [dim]--drafts[/dim]             Show the course of a draft lab. Refused otherwise.
+    [dim]--json[/dim]               The course as a document (Markdown, sections, position).
     [dim]--no-pager[/dim]           Print everything at once, without paging.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
@@ -974,6 +1009,7 @@ Each lab declares:
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
   [cyan]challenge[/cyan] [dim][<id>][/dim]     Display the challenge mission (challenge/README.md).
+    [dim]--json[/dim]               The brief as a document (Markdown).
     [dim]--no-pager[/dim]           Print everything at once, without paging.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
@@ -1005,6 +1041,7 @@ Each lab declares:
     [dim]--lab     / -l[/dim]       Filter by lab.
     [dim]--top     / -n[/dim]       Limit number of results.
     [dim]--json[/dim]               The history and each exam verdict, as a document.
+    [dim]--ui[/dim]                 With --lab: the filtered view an interface reads (JSON).
 
   [cyan]export[/cyan]               Every result as a JSON document, for reading elsewhere.
                        Unlike [bold]scores[/bold], which is a display, it is never

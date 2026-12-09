@@ -458,8 +458,12 @@ def scores(
     lab_id: Annotated[str | None, typer.Option("--lab", "-l", help=_("opt_filter_lab"))] = None,
     top: Annotated[int, typer.Option("--top", help=_("opt_top"))] = 20,
     as_json: Annotated[bool, typer.Option("--json", help=_("opt_json"))] = False,
+    vue: Annotated[bool, typer.Option("--ui", help=_("opt_scores_ui"))] = False,
 ) -> None:
     root = _root(lab_home)
+    if vue:
+        _scores_pour_interface(root, lab_id)
+        return
     ctx = read_context(root)
     effective_section = section or ctx.section
     results = get_results(root, lab_id=lab_id, section=effective_section, limit=top)
@@ -478,6 +482,20 @@ def scores(
         })
         return
     print_scores_table(results, seuils)
+
+
+def _scores_pour_interface(root: Path, lab_id: str | None) -> None:
+    """``scores --lab ID --ui`` : la projection filtrée, en JSON, sans autre sortie."""
+    from ..services.vue_resultats import projection
+
+    if lab_id is None:
+        error(_("scores_ui_exige_lab"))
+        raise typer.Exit(1)
+    labs = {d.id: d for d in _catalogue(root, _lang(root), quiet=True)}
+    if lab_id not in labs:
+        error(_("err_lab_not_found", lab_id=texte_affichable(lab_id)))
+        raise typer.Exit(1)
+    machine.emit(projection(root, labs[lab_id]))
 
 
 # ── export ────────────────────────────────────────────────────────────────────
@@ -785,6 +803,13 @@ def reset(
     # attend une réponse au clavier bloquerait l'autre terminal sur une
     # question que personne ne voit.
     ctx.call_on_close(_verrou(root, "reset").release)
+    from ..services import reprise
+
+    try:
+        reprise.invalider(root)
+    except OSError as exc:
+        error(_("resume_marker_error", detail=str(exc)))
+        raise typer.Exit(2) from None
     info(_("resetting", lab_id=texte_affichable(lab.id)))
 
     # LES SERVICES FONT PARTIE DE L'ÉTAT DU LAB, et `reset` les laissait
@@ -846,6 +871,13 @@ def clean(
     # attend une réponse au clavier bloquerait l'autre terminal sur une
     # question que personne ne voit.
     ctx.call_on_close(_verrou(root, "clean").release)
+    from ..services import reprise
+
+    try:
+        reprise.invalider(root)
+    except OSError as exc:
+        error(_("resume_marker_error", detail=str(exc)))
+        raise typer.Exit(2) from None
     info(_("cleaning", lab_id=texte_affichable(lab.id)))
     try:
         if lab.runtime.type.value in ("vm", "kvm", "incus"):

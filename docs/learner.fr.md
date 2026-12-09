@@ -467,3 +467,57 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Écrire son propre catalogue](./catalog-author.fr.md)
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
+
+## Mode immersif expérimental
+
+Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
+
+```bash
+dsoxlab start --immersive       # prochain lab suggéré, prérequis et VM
+dsoxlab start <id> --immersive  # lab choisi, prérequis et VM
+dsoxlab run <id> --immersive    # VM déjà prête
+# Pour choisir une autre cible :
+dsoxlab run <id> --target <cible> --immersive
+```
+
+La colonne de gauche présente trois panneaux : Mission, Cours et Validation.
+Cliquez sur leur titre pour les afficher. La colonne de droite conserve le terminal de travail, même quand vous changez de panneau à gauche. F6 change le focus,
+F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
+transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
+envoyés au portail automatiquement.
+
+La validation ne démarre qu'après sélection de son panneau et pression sur
+Entrée. Entrée permet également de relancer une commande terminée. Dans les
+panneaux de lecture, utilisez les commandes habituelles du pager (flèches,
+Page Up/Down, q). Le moteur de validation et le catalogue restent sur le poste.
+Aucun fichier pédagogique, test ou identifiant n'est ajouté dans la VM.
+
+Ce prototype couvre les labs shell (dans leur répertoire de travail), les labs VM avec session locale (à la racine du catalogue) et les sessions SSH KVM/Incus. Pour les labs multimachines, les terminaux supplémentaires correspondent uniquement aux hôtes de la cible et de ses rôles. Cliquez sur leur titre pour les sélectionner. Il n'installe pas Zellij et ne modifie pas sa configuration
+personnelle. Pour revenir au comportement habituel, omettez --immersive.
+
+### Recette manuelle
+
+1. Jouer un lab VM sous KVM, puis le même sous Incus.
+2. Lire l'énoncé et le cours, puis éditer un fichier avec Vim dans le SSH.
+3. Vérifier Ctrl-W, Ctrl-C et Échap dans Vim ; changer de panneau sans perdre le SSH.
+4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
+5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
+6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
+7. Tester un lab shell, une session VM locale et un lab multimachine ; vérifier le répertoire de travail, les hôtes ouverts et la validation.
+
+Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement.
+
+## Reprendre un lab sans le réinitialiser
+
+Après avoir lancé un lab avec `start` ou `run`, quittez le terminal puis revenez dans le même catalogue :
+
+```bash
+dsoxlab resume
+dsoxlab resume --immersive
+```
+
+La reprise ouvre une **nouvelle session** sur le dernier environnement préparé. Elle ne rejoue ni `setup.yaml`, ni les hooks de services, ni le provisionnement. Le répertoire de travail et les résultats enregistrés restent en place. Le mode immersif réutilise la disposition du lab, y compris les rôles SSH. Il ne restaure pas les processus Vim ou les terminaux fermés.
+
+La trace locale sous XDG state mémorise le lab, la cible et le provider. Pour un lab VM, une modification du state Terraform entraîne un refus prudent, même si elle est sans rapport avec le lab ; les hôtes requis doivent répondre au contrôle SSH existant. Ce contrôle peut refuser un hôte privé uniquement joignable par bastion. Pour un lab shell, le répertoire initial doit toujours exister. Les services déclarés doivent tourner.
+
+La reprise ne concerne que le dernier lab actif lancé avec cette version. Un autre run, clean, reset ou destroy invalide la trace, y compris lorsqu'une opération échoue après son lancement. Aucun changement de cible ou de provider n'est réalisé automatiquement. Une trace absente ou un environnement différent est un refus, jamais un prétexte pour réinitialiser le travail. La trace ne prouve pas l'absence de modifications externes.

@@ -53,6 +53,7 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab provision` | Provision the lab infrastructure (terraform apply on the current provider). |
 | `dsoxlab push` | Send your recorded attempts to your account, merged with what it holds |
 | `dsoxlab reset` | Reset the lab to its initial state (clean + restart). |
+| `dsoxlab resume` | Resume the last prepared lab without running its setup again. |
 | `dsoxlab run` | Prepare and start the lab environment. |
 | `dsoxlab scores` | Show recorded scores history. |
 | `dsoxlab show` | Show details and status of a lab. |

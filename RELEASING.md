@@ -124,6 +124,28 @@ one OpenSSF Scorecard's Signed-Releases control looks for. That control scores
 the **five most recent** releases, so it only reaches its maximum once five
 consecutive releases carry the asset.
 
+## The Zellij plugin in the package
+
+The wheel carries the Zellij plugin (`src/dsoxlab/plugins/dsoxlab-ui.wasm`), used
+by `--immersive`. It is never committed and never downloaded: the CI and the
+release workflow compile it from `plugins/zellij-dsoxlab` and its `Cargo.lock`
+(`cargo build --locked`, target `wasm32-wasip1`) by running
+`python3 scripts/embarquer-plugin.py` before `uv build`. Then
+`python3 scripts/embarquer-plugin.py --verifier dist` fails the job when a wheel
+or the sdist lacks the plugin, carries another binary, or drags the `target/`
+build folder (PyPI refuses files over 100 MB).
+
+To test a complete wheel locally, you need Rust and `rustup target add wasm32-wasip1`:
+
+```bash
+python3 scripts/embarquer-plugin.py
+uv build
+python3 scripts/embarquer-plugin.py --verifier dist
+```
+
+A change in `plugins/zellij-dsoxlab/Cargo.toml` must come with its updated
+`Cargo.lock`, committed in the same change.
+
 ## Verifying a release
 
 Anyone can verify that a published artifact really came from this repository's

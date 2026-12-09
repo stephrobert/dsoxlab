@@ -1,0 +1,503 @@
+//! Small terminal component toolkit. Layout and mouse hit testing share geometry.
+//! Ratatui draws widgets into an in-memory Buffer. Only the final transport
+//! serializes trusted cell attributes to ANSI for the Zellij WASM renderer.
+
+use std::fmt::Write;
+use ratatui::{
+    buffer::Buffer,
+    layout::Rect,
+    style::{Color, Modifier, Style as RatStyle},
+    text::Line,
+    widgets::{Block, BorderType, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
+};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    Normal, Header, Active, Button, Primary, Disabled, Muted, Good, Bad, Match, Key, Hint, Bar,
+    // Document styles (Markdown reader).
+    H1, H2, H3, Strong, Em, Strike, CodeInline, Code, CodeBar, CodeComment, CodeString, CodeNumber,
+    Link, Quote, Note, Tip, Important, Warn, Danger, TableHead, Selected,
+}
+
+impl Style {
+    fn rat(self) -> RatStyle {
+        let color = Color::Indexed;
+        let base = RatStyle::default().fg(Color::Reset).bg(Color::Reset);
+        match self {
+            Self::Normal => base,
+            Self::Header => base.fg(color(231)).bg(color(24)).add_modifier(Modifier::BOLD),
+            Self::Active => base.fg(color(231)).bg(color(25)).add_modifier(Modifier::BOLD),
+            Self::Button => base.fg(color(255)).bg(color(238)),
+            Self::Primary => base.fg(color(231)).bg(color(22)).add_modifier(Modifier::BOLD),
+            Self::Disabled => base.fg(color(250)).bg(color(236)),
+            Self::Muted => base.add_modifier(Modifier::DIM),
+            Self::Good => base.fg(color(40)).add_modifier(Modifier::BOLD),
+            Self::Bad => base.fg(color(203)).add_modifier(Modifier::BOLD),
+            Self::Key => base.fg(color(16)).bg(color(114)).add_modifier(Modifier::BOLD),
+            Self::Hint => base.fg(color(252)).bg(color(238)),
+            Self::Bar => base.fg(color(250)).bg(color(235)),
+            Self::Match => base.fg(color(16)).bg(color(220)).add_modifier(Modifier::BOLD),
+            Self::H1 => base.fg(color(117)).add_modifier(Modifier::BOLD),
+            Self::H2 => base.fg(color(111)).add_modifier(Modifier::BOLD),
+            Self::H3 => base.fg(color(183)).add_modifier(Modifier::BOLD),
+            Self::Strong => base.add_modifier(Modifier::BOLD),
+            Self::Em => base.add_modifier(Modifier::ITALIC),
+            Self::Strike => base.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM),
+            Self::CodeInline => base.fg(color(223)).bg(color(237)),
+            Self::Code => base.fg(color(252)).bg(color(235)),
+            Self::CodeBar => base.fg(color(75)).bg(color(235)),
+            Self::CodeComment => base.fg(color(102)).bg(color(235)).add_modifier(Modifier::ITALIC),
+            Self::CodeString => base.fg(color(150)).bg(color(235)),
+            Self::CodeNumber => base.fg(color(216)).bg(color(235)),
+            Self::Selected => base.fg(color(231)).bg(color(31)).add_modifier(Modifier::BOLD),
+            Self::Link => base.fg(color(75)).add_modifier(Modifier::UNDERLINED),
+            Self::Quote => base.fg(color(245)),
+            Self::Note => base.fg(color(75)).add_modifier(Modifier::BOLD),
+            Self::Tip => base.fg(color(114)).add_modifier(Modifier::BOLD),
+            Self::Important => base.fg(color(141)).add_modifier(Modifier::BOLD),
+            Self::Warn => base.fg(color(214)).add_modifier(Modifier::BOLD),
+            Self::Danger => base.fg(color(203)).add_modifier(Modifier::BOLD),
+            Self::TableHead => base.fg(color(231)).bg(color(239)).add_modifier(Modifier::BOLD),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Hit {
+    row: usize,
+    start: usize,
+    end: usize,
+    control: Control,
+    enabled: bool,
+}
+
+pub struct Frame {
+    rows: usize,
+    cols: usize,
+    buffer: Buffer,
+    hits: Vec<Hit>,
+    row: usize,
+    col: usize,
+    // Scrollbar column, first row and height, for click-to-jump.
+    bar: Option<(usize, usize, usize)>,
+}
+
+pub fn safe_line(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()
+        && !matches!(*c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
+}
+
+/// Remove terminal control sequences AND their payload from untrusted text.
+/// Dropping only ESC would leave the `]8;;url` of an OSC 8 hyperlink visible,
+/// which is what showed up as a stray line under the header.
+pub fn strip_terminal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.peek().copied() {
+                // CSI: parameters, intermediates, one final byte 0x40..=0x7e.
+                Some('[') => {
+                    chars.next();
+                    for n in chars.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&n) { break; }
+                    }
+                }
+                // OSC, DCS, APC, PM, SOS: up to BEL or ST (ESC \).
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    chars.next();
+                    while let Some(n) = chars.next() {
+                        if n == '\u{7}' { break; }
+                        if n == '\u{1b}' {
+                            if chars.peek() == Some(&'\\') { chars.next(); }
+                            break;
+                        }
+                    }
+                }
+                // nF escapes (charset selection `ESC ( B`...): intermediates
+                // 0x20..=0x2f, then one final byte.
+                Some(c) if (' '..='/').contains(&c) => {
+                    while chars.peek().is_some_and(|n| (' '..='/').contains(n)) { chars.next(); }
+                    chars.next();
+                }
+                // Two-byte escape (keypad modes, reset...).
+                Some(_) => { chars.next(); }
+                None => {}
+            },
+            '\n' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn clip(text: &str, width: usize) -> String {
+    let mut used = 0;
+    safe_line(text).chars().take_while(|c| {
+        used += c.width().unwrap_or(0);
+        used <= width
+    }).collect()
+}
+
+impl Default for Frame {
+    fn default() -> Self { Self::new(0, 0) }
+}
+
+impl Frame {
+    pub fn new(rows: usize, cols: usize) -> Self {
+        // Bound memory use for pathological terminal dimensions.
+        let rows = rows.min(512);
+        let cols = cols.min(512);
+        Self {
+            rows, cols, buffer: Buffer::empty(Rect::new(0, 0, cols as u16, rows as u16)),
+            hits: Vec::new(), row: 0, col: 0, bar: None,
+        }
+    }
+
+    pub fn row(&self) -> usize { self.row }
+
+    pub fn width(&self) -> usize { self.cols }
+
+    /// Rounded frame from the current row down to the footer row. Returns the
+    /// number of inner rows. Content goes through `inner_line`.
+    pub fn boxed(&mut self, title: &str, right: &str) -> usize {
+        let top = self.row;
+        if self.cols < 6 || top + 3 > self.rows.saturating_sub(1) { return 0; }
+        let height = self.rows - 1 - top;
+        let area = Rect::new(0, top as u16, self.cols as u16, height as u16);
+        let mut block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Style::Muted.rat())
+            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), RatStyle::default().add_modifier(Modifier::BOLD)));
+        if !right.is_empty() {
+            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat()).right_aligned());
+        }
+        block.render(area, &mut self.buffer);
+        self.row = top + 1;
+        self.col = 2;
+        height - 2
+    }
+
+    /// One content line inside `boxed`, one cell of padding on each side.
+    pub fn inner_line(&mut self, text: &str, style: Style) {
+        if self.row >= self.rows { return; }
+        let text = clip(text, self.cols.saturating_sub(4));
+        let width = UnicodeWidthStr::width(text.as_str());
+        if width > 0 {
+            let area = Rect::new(2, self.row as u16, width as u16, 1);
+            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+        }
+        self.row += 1;
+        self.col = 0;
+    }
+
+    /// One content line made of several styled spans, clipped to the box.
+    pub fn inner_spans(&mut self, spans: &[(String, Style)]) {
+        if self.row >= self.rows { return; }
+        let mut col = 2usize;
+        let limit = self.cols.saturating_sub(2);
+        for (text, style) in spans {
+            if col >= limit { break; }
+            let text = clip(text, limit - col);
+            let width = UnicodeWidthStr::width(text.as_str());
+            if width == 0 { continue; }
+            let area = Rect::new(col as u16, self.row as u16, width as u16, 1);
+            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+            col += width;
+        }
+        self.row += 1;
+        self.col = 0;
+    }
+
+    /// Native Ratatui scrollbar drawn over the right border of the box.
+    /// `max_scroll + 1` as content length lets the thumb reach both ends.
+    pub fn scrollbar(&mut self, start: usize, height: usize, max_scroll: usize, position: usize) {
+        if self.cols < 3 || height == 0 || max_scroll == 0 || start + height > self.rows { return; }
+        let area = Rect::new((self.cols - 1) as u16, start as u16, 1, height as u16);
+        let mut state = ScrollbarState::new(max_scroll + 1)
+            .position(position.min(max_scroll))
+            .viewport_content_length(height);
+        Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(None)
+            .end_symbol(None)
+            .track_symbol(None)
+            .thumb_symbol("┃")
+            .thumb_style(RatStyle::default().fg(Color::Indexed(75)).add_modifier(Modifier::BOLD))
+            .render(area, &mut self.buffer, &mut state);
+        self.bar = Some((self.cols - 1, start, height));
+    }
+
+    /// Fraction (0..=1) of the document a click on the scrollbar designates.
+    pub fn bar_fraction(&self, row: isize, col: usize) -> Option<f64> {
+        let (bar_col, top, height) = self.bar?;
+        let row = usize::try_from(row).ok()?;
+        if col + 1 < bar_col || col > bar_col || row < top || row >= top + height { return None; }
+        Some((row - top) as f64 / height.saturating_sub(1).max(1) as f64)
+    }
+
+    pub fn line(&mut self, text: &str, style: Style) {
+        if style == Style::Header && self.row < self.rows {
+            let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
+            Paragraph::new(clip(text, self.cols)).style(style.rat()).render(area, &mut self.buffer);
+        } else {
+            self.span(text, style);
+        }
+        self.newline();
+    }
+
+    pub fn span(&mut self, text: &str, style: Style) {
+        if self.row >= self.rows || self.col >= self.cols { return; }
+        let text = clip(text, self.cols - self.col);
+        let width = UnicodeWidthStr::width(text.as_str());
+        if width == 0 { return; }
+        let area = Rect::new(self.col as u16, self.row as u16, width as u16, 1);
+        Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+        self.col += width;
+    }
+
+    pub fn newline(&mut self) {
+        self.row += 1;
+        self.col = 0;
+    }
+
+    /// The painted region (including padding) is exactly the clickable region.
+    /// A disabled button has geometry but never produces an action.
+    pub fn button(&mut self, label: &str, control: Control, style: Style, enabled: bool) {
+        if self.cols == 0 { return; }
+        let label = format!(" {} ", safe_line(label));
+        let width = UnicodeWidthStr::width(label.as_str()).min(self.cols);
+        if self.col > 0 && self.col + width > self.cols {
+            self.newline();
+        }
+        if self.row >= self.rows { return; }
+        let start = self.col;
+        self.span(&label, if enabled { style } else { Style::Disabled });
+        self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
+        self.span(" ", Style::Normal);
+    }
+
+    pub fn end_buttons(&mut self) {
+        if self.col > 0 { self.newline(); }
+    }
+
+    pub fn click(&self, row: isize, col: usize) -> Option<Control> {
+        let row = usize::try_from(row).ok()?;
+        self.hits.iter().find(|h| h.enabled && h.row == row && col >= h.start && col < h.end)
+            .map(|h| h.control)
+    }
+
+    pub fn footer(&mut self, text: &str) {
+        if self.rows == 0 { return; }
+        self.row = self.rows - 1;
+        self.col = 0;
+        self.hits.retain(|hit| hit.row != self.row);
+        self.line(text, Style::Header);
+    }
+
+    /// Zellij-style status bar on the last row: highlighted key, then its label.
+    /// `items` are (key, label, priority); when the pane is narrow the lowest
+    /// priorities (highest numbers) are dropped, the display order is kept.
+    pub fn hint_bar(&mut self, items: &[(&str, &str, u8)]) {
+        if self.rows == 0 || self.cols == 0 { return; }
+        let row = self.rows - 1;
+        self.hits.retain(|hit| hit.row != row);
+        let area = Rect::new(0, row as u16, self.cols as u16, 1);
+        Paragraph::new("").style(Style::Bar.rat()).render(area, &mut self.buffer);
+        let width = |k: &str, l: &str| UnicodeWidthStr::width(k) + UnicodeWidthStr::width(l) + 4;
+        let mut keep = vec![false; items.len()];
+        let mut used = 0;
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        order.sort_by_key(|&i| items[i].2);
+        for i in order {
+            let w = width(items[i].0, items[i].1) + 1;
+            if used + w <= self.cols { keep[i] = true; used += w; }
+        }
+        self.row = row;
+        self.col = 0;
+        for (i, (key, label, _)) in items.iter().enumerate() {
+            if !keep[i] { continue; }
+            self.span(&format!(" {key} "), Style::Key);
+            self.span(&format!(" {label} "), Style::Hint);
+            self.span(" ", Style::Bar);
+        }
+    }
+
+    /// The stock Ratatui Gauge widget is responsible for both geometry and fill.
+    pub fn gauge(&mut self, score: u64, max: u64) {
+        if max == 0 || self.row >= self.rows || self.cols == 0 { return; }
+        let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
+        let ratio = score.min(max) as f64 / max as f64;
+        Gauge::default()
+            .ratio(ratio)
+            .label("")
+            .gauge_style(RatStyle::default().fg(Color::Indexed(40)).bg(Color::Indexed(236)))
+            .use_unicode(true)
+            .render(area, &mut self.buffer);
+        self.newline();
+    }
+
+    /// Zellij invokes render() on demand and consumes complete stdout frames.
+    /// No raw mode, terminal cursor queries or Crossterm backend is involved.
+    pub fn ansi(&self) -> String {
+        let mut output = String::new();
+        for row in 0..self.rows {
+            if row > 0 { output.push_str("\r\n"); }
+            let mut last_style = None;
+            let mut col = 0;
+            while col < self.cols {
+                let cell = &self.buffer[(col as u16, row as u16)];
+                let style = (cell.fg, cell.bg, cell.modifier);
+                if last_style != Some(style) {
+                    output.push_str("\x1b[0m");
+                    color_sgr(&mut output, cell.fg, true);
+                    color_sgr(&mut output, cell.bg, false);
+                    if cell.modifier.contains(Modifier::BOLD) { output.push_str("\x1b[1m"); }
+                    if cell.modifier.contains(Modifier::DIM) { output.push_str("\x1b[2m"); }
+                    if cell.modifier.contains(Modifier::ITALIC) { output.push_str("\x1b[3m"); }
+                    if cell.modifier.contains(Modifier::UNDERLINED) { output.push_str("\x1b[4m"); }
+                    if cell.modifier.contains(Modifier::REVERSED) { output.push_str("\x1b[7m"); }
+                    if cell.modifier.contains(Modifier::CROSSED_OUT) { output.push_str("\x1b[9m"); }
+                    last_style = Some(style);
+                }
+                let symbol = safe_line(cell.symbol());
+                let width = UnicodeWidthStr::width(symbol.as_str()).max(1);
+                if symbol.is_empty() { output.push(' '); } else { output.push_str(&symbol); }
+                // A wide grapheme occupies its own continuation cell(s).
+                col += width;
+            }
+            output.push_str("\x1b[0m");
+        }
+        output
+    }
+
+    #[cfg(test)]
+    pub fn visible_rows(&self) -> Vec<String> {
+        (0..self.rows).map(|row| {
+            let mut line = String::new();
+            let mut col = 0;
+            while col < self.cols {
+                let symbol = self.buffer[(col as u16, row as u16)].symbol();
+                line.push_str(symbol);
+                col += UnicodeWidthStr::width(symbol).max(1);
+            }
+            line
+        }).collect()
+    }
+}
+
+// Encode only typed colors generated by Ratatui, never control text from data.
+fn color_sgr(out: &mut String, color: Color, fg: bool) {
+    let code = if fg { 38 } else { 48 };
+    match color {
+        Color::Indexed(n) => { let _ = write!(out, "\x1b[{code};5;{n}m"); }
+        Color::Rgb(r, g, b) => { let _ = write!(out, "\x1b[{code};2;{r};{g};{b}m"); }
+        // The palette uses Indexed/Reset only. Reset handles the terminal default.
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_hitboxes_and_disabled_buttons() {
+        let mut f = Frame::new(4, 40);
+        f.button("Cours", Control::Course, Style::Active, true);
+        f.button("Valider", Control::Check, Style::Primary, false);
+        assert_eq!(f.click(0, 0), Some(Control::Course));
+        assert_eq!(f.click(0, 6), Some(Control::Course));
+        assert_eq!(f.click(0, 7), None);
+        assert_eq!(f.click(0, 10), None);
+        assert_eq!(f.click(-1, 0), None);
+    }
+
+    #[test]
+    fn responsive_wrapping_uses_rendered_coordinates() {
+        let mut f = Frame::new(5, 10);
+        f.button("Challenge", Control::Challenge, Style::Active, true);
+        f.button("Cours", Control::Course, Style::Button, true);
+        assert_eq!(f.click(1, 2), Some(Control::Course));
+        assert_eq!(f.click(0, 2), Some(Control::Challenge));
+        assert!(f.visible_rows().iter().all(|l| UnicodeWidthStr::width(l.as_str()) <= 10));
+    }
+
+    #[test]
+    fn untrusted_text_cannot_emit_terminal_controls() {
+        let mut f = Frame::new(2, 20);
+        f.line("\x1b[2J\x07\nhello", Style::Normal);
+        assert!(!f.ansi().contains("\x1b[2J"));
+        assert!(!f.ansi().contains('\x07'));
+    }
+
+    #[test]
+    fn progress_is_bounded_even_for_large_values() {
+        let mut f = Frame::new(3, 10);
+        f.gauge(50, 100);
+        assert_eq!(f.row(), 1);
+        assert!(f.ansi().contains("\x1b[38;5;40m") || f.ansi().contains("\x1b[48;5;40m"));
+        f.gauge(u64::MAX, 1);
+        assert_eq!(f.row(), 2);
+        f.gauge(0, 0);
+        assert_eq!(f.row(), 2);
+    }
+
+    #[test]
+    fn button_and_header_are_real_ratatui_cells() {
+        let mut f = Frame::new(3, 24);
+        f.line("DSOXLab", Style::Header);
+        f.button("Cours", Control::Course, Style::Active, true);
+        assert_eq!(f.buffer[(0, 0)].bg, Color::Indexed(24));
+        assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
+        assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
+        assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn scrollbar_uses_reserved_column_only() {
+        let mut f = Frame::new(8, 24);
+        f.line("course", Style::Normal);
+        f.scrollbar(0, 7, 93, 40);
+        assert_eq!(f.buffer[(0, 0)].symbol(), "c");
+        assert!((0..7).any(|row| f.buffer[(23, row)].symbol() == "┃"));
+        assert!(f.bar_fraction(0, 23).unwrap() < 0.01);
+        assert!(f.bar_fraction(6, 23).unwrap() > 0.99);
+        assert_eq!(f.bar_fraction(0, 5), None);
+    }
+
+    #[test]
+    fn terminal_sequences_are_removed_with_their_payload() {
+        // OSC 8 hyperlink: the url must not survive as visible text.
+        assert_eq!(strip_terminal("a\x1b]8;;https://x.test\x1b\\lien\x1b]8;;\x1b\\b"), "alienb");
+        assert_eq!(strip_terminal("\x1b]0;titre\x07ok"), "ok");
+        assert_eq!(strip_terminal("\x1b[1;31mrouge\x1b[0m"), "rouge");
+        assert_eq!(strip_terminal("\x1b(Bx"), "x");
+        assert_eq!(strip_terminal("tab\tnl\nend\r"), "tab\tnl\nend");
+        // An unterminated sequence never hangs nor leaks.
+        assert_eq!(strip_terminal("ok\x1b]8;;http://x"), "ok");
+    }
+
+    #[test]
+    fn spans_keep_their_own_style_and_serialize_italic() {
+        let mut f = Frame::new(4, 20);
+        f.boxed("t", "");
+        f.inner_spans(&[("a".into(), Style::Strong), ("b".into(), Style::Em), ("c".into(), Style::Link)]);
+        assert_eq!(f.buffer[(2, 1)].modifier & Modifier::BOLD, Modifier::BOLD);
+        assert!(f.ansi().contains("\x1b[3m"));
+        assert!(f.ansi().contains("\x1b[4m"));
+    }
+
+    #[test]
+    fn wide_text_clips_without_splitting_unicode() {
+        assert_eq!(clip("界ab", 3), "界a");
+        assert_eq!(clip("界", 1), "");
+    }
+}

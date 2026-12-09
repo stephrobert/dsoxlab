@@ -54,6 +54,7 @@ from ..reporting import (
 from ..services import (
     find_lab,
     get_all_labs,
+    reprise,
 )
 
 # ── Option globale lab-home ───────────────────────────────────────────────────
@@ -320,6 +321,19 @@ def _demander(cle: str, **params: object) -> bool:
         return bool(typer.confirm(_(cle, **params)))
     error(_("confirmation_sans_terminal"))
     return False
+
+
+def _invalider_la_reprise(root: Path) -> None:
+    """Une préparation qui change rend la trace de reprise caduque : l'effacer d'abord.
+
+    Ne pas pouvoir l'effacer arrête la commande : une trace périmée ferait
+    reprendre un environnement qui n'est plus celui que l'apprenant croit.
+    """
+    try:
+        reprise.invalider(root)
+    except OSError as exc:
+        error(_("resume_marker_error", detail=str(exc)))
+        raise typer.Exit(2) from None
 
 
 def _verrou(root: Path, commande: str) -> RepoLock:

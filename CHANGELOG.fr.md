@@ -7,6 +7,77 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+## [0.12.0] - 2026-12-09
+
+### Ajouté
+
+- **`run --immersive` et `start --immersive`.** Ouvre le lab dans un espace
+  Zellij : le cours et le challenge dans un panneau latéral, le terminal du lab
+  à côté (SSH sur la cible, ou le répertoire de travail local pour un lab
+  shell). Demande `zellij` dans le PATH ; sans lui, la session ordinaire est
+  utilisée.
+- **`dsoxlab resume`.** Se reconnecte au dernier lab préparé sans rejouer son
+  setup : le travail en cours et les services du lab restent tels quels. Refus
+  (code 2) quand il n'y a rien à reprendre, par exemple après `clean`, `reset`
+  ou `destroy`, qui invalident d'abord le marqueur.
+- **L'onglet Résultats lit l'historique enregistré.** `scores --lab ID --ui` écrit
+  une vue filtrée selon la politique du lab : dernière tentative et ses critères,
+  meilleur score, courbe des notes. Pour une épreuve, le verdict et rien d'autre.
+  Le plugin l'affiche à l'ouverture de l'onglet, sans nouvelle validation, et la
+  relit après chaque validation.
+- **Lecteur Markdown dans le panneau Zellij.** `course` et `challenge` gagnent
+  `--json`, un document versionné (`schema` 1 : Markdown source, sommaire,
+  section courante et position, adresse du guide validée). `course --json` sert le cours entier,
+  ou la section où l'on s'est arrêté quand l'auteur l'a découpé dans un
+  `course.yaml` (les titres seuls ne le découpent jamais ; `--all` force le
+  cours entier) ; `--next`
+  s'arrête à la dernière section. Le plugin met le document en forme lui-même : titres, listes imbriquées, styles en ligne, code dans un
+  cadre titré avec une coloration légère, tableaux dont les cellules passent à
+  la ligne, citations et encadrés GFM (Note, Astuce, Important, Attention,
+  Danger), à toute largeur de panneau.
+- **Copie du code depuis le panneau Zellij.** Un clic sur une ligne de code la
+  copie, un glissé sur plusieurs lignes les copie (la sélection défile aux bords
+  et ne sort pas de son bloc), un clic sur le cadre d'un bloc le copie en entier, un clic sur du code dans le texte copie cet extrait. Chaque bloc porte un bouton copier et un bouton coller sur son bord haut ; `v` ou le bouton Coller écrit le texte copié dans le panneau terminal de la session sans le lancer (plusieurs lignes partent en un seul collage protégé) et lui donne le focus : Entrée le lance.
+  Un `$ ` de début de ligne n'est pas copié. La sélection est surlignée et le
+  cadre indique le nombre de lignes. Un cours en sections gagne les boutons
+  précédent/suivant et les touches `p` / `n`.
+- **Sommaire, recherche et filtre des critères dans le panneau Zellij.** `s`
+  ouvre un sommaire construit avec les titres du document (clic ou Entrée pour y
+  aller) ; `/` cherche dans le document sans tenir compte de la casse, avec
+  toutes les occurrences surlignées, un compteur `k/n` sur le cadre, Entrée pour
+  la suivante, ↑ pour la précédente et Esc pour fermer. Dans l'onglet Résultats,
+  `f` fait défiler les critères : tous, à reprendre, non évalués.
+- **Tableau de résultats.** Une validation montre chaque critère avec un
+  symbole et une couleur (satisfait, non satisfait, non évalué, sauté),
+  l'observation du moteur sous les échecs, et un `teardown_error` en note
+  plutôt qu'en libellé. Rien n'est affiché quand le moteur retient les
+  détails (épreuve).
+- **Bouton Guide** (`g`) : lance `dsoxlab guide --open` sur l'hôte, donc l'URL
+  est validée par le moteur. L'adresse s'affiche si aucun navigateur n'est
+  disponible. Le bouton disparaît dès que le moteur a retenu des détails.
+
+### Corrigé
+
+- Un lien hypertexte ou un titre de fenêtre dans la sortie d'une commande
+  laissait sa charge visible (une ligne parasite sous l'en-tête). Les séquences
+  sont maintenant retirées avec leur charge.
+
+### Modifié
+
+- **`--immersive` n'exige plus `DSOXLAB_ZELLIJ_PLUGIN`.** Le plugin Zellij est
+  compilé depuis les sources et `Cargo.lock` (`scripts/embarquer-plugin.py`)
+  pendant la construction de la roue, et livré dans le paquet. Il n'est jamais
+  commité ni téléchargé à l'exécution. `DSOXLAB_ZELLIJ_PLUGIN` garde la
+  priorité quand elle est posée, pour essayer une version locale. Depuis un
+  clone des sources sans cette étape, le plugin est absent et la disposition
+  immersive ordinaire est utilisée.
+- **L'espace s'ouvre sur le cours.** Les boutons sont Cours, Challenge et
+  Résultats, puis Valider. Le texte est mis en page à la largeur du panneau au
+  lieu d'être coupé deux fois, et une barre d'état en bas liste les touches
+  (`Alt+q` quitte, `F7`/`F8` changent de panneau).
+
 ## [0.11.7] - 2026-12-02
 
 ### Corrigé

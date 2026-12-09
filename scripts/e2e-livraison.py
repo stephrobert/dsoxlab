@@ -344,6 +344,22 @@ def json_ou(predicat: Callable[[object], str | None]) -> Callable[[str], str | N
     return verifier
 
 
+def _document_de(genres: tuple[str, ...]) -> Callable[[object], str | None]:
+    """Un document `course --json` / `challenge --json` : schéma 1, un genre, du Markdown."""
+    def predicat(document: object) -> str | None:
+        if not isinstance(document, dict):
+            return "le document n'est pas un objet JSON"
+        if document.get("schema") != 1:
+            return f"schema {document.get('schema')!r}, 1 attendu"
+        if document.get("kind") not in genres:
+            return f"kind {document.get('kind')!r}, {genres} attendu"
+        if not isinstance(document.get("markdown"), str) or not document["markdown"].strip():
+            return "le Markdown du document est vide"
+        return None
+
+    return predicat
+
+
 def check_json(*, ok: bool, criteres: dict[str, str] | None = None) -> Callable[[str], str | None]:
     def predicat(document: object) -> str | None:
         if not isinstance(document, dict) or not isinstance(document.get("check"), dict):
@@ -611,6 +627,11 @@ def phase_contrat(p: Poste) -> None:
     p.dx("course", "vm-machine", "--next", "--no-pager", cwd=c)
     p.dx("course", "vm-machine", "--all", "--no-pager", cwd=c)
     p.dx("challenge", "vm-machine", "--no-pager", cwd=c, verifier=contient("/srv/e2e/reponse"))
+    # Les documents que lit le plugin Zellij : un JSON seul, schéma 1, Markdown source.
+    p.dx("course", "vm-machine", "--json", cwd=c, verifier=json_ou(_document_de(("course",))),
+         nom="dsoxlab course vm-machine --json")
+    p.dx("challenge", "vm-machine", "--json", cwd=c, verifier=json_ou(_document_de(("challenge",))),
+         nom="dsoxlab challenge vm-machine --json")
     p.dx("progress", cwd=c)
     p.dx("next", cwd=c)
     for commande in (("list-labs",), ("show", "vm-machine"), ("doctor",), ("progress",)):
@@ -692,7 +713,15 @@ def phase_shell(p: Poste) -> None:
     p.sh("le conteneur du service tourne", "docker", "inspect", "-f", "{{.State.Running}}",
          conteneur, verifier=contient("true"))
     p.dx("status", "shell-service", cwd=c)
+    # Reprendre sans rien rejouer : le service du lab reste debout, intact.
+    p.dx("resume", cwd=c, nom="dsoxlab resume (reconnexion sans préparation)")
+    p.sh("resume n'arrête pas le service", "docker", "inspect", "-f", "{{.State.Running}}",
+         conteneur, verifier=contient("true"))
     p.dx("check", "shell-service", cwd=c, codes=(1,))
+    p.dx("scores", "--lab", "shell-service", "--ui", cwd=c,
+         verifier=json_ou(lambda d: None if isinstance(d, dict) and d.get("schema") == 1
+                          else "la vue des résultats n'a pas le schéma 1"),
+         nom="dsoxlab scores --lab shell-service --ui")
     p.dx("submit", "shell-service", cwd=c, codes=(1,), nom="dsoxlab submit shell-service (non résolu)")
     (travail / "reponse.txt").write_text(f"{JETON}\n", encoding="utf-8")
     p.dx("check", "shell-service", "--json", cwd=c, verifier=check_json(ok=True))
@@ -704,6 +733,8 @@ def phase_shell(p: Poste) -> None:
     p.dx("clean", "shell-service", "--yes", cwd=c)
     p.sh("clean arrête le service", "sh", "-c",
          f"docker ps -q --filter name={conteneur} | wc -l", verifier=contient("0"))
+    # Après clean il n'y a plus rien à reprendre : refus net, code 2, rien de recréé.
+    p.dx("resume", cwd=c, codes=(2,), nom="resume refusé après clean")
 
     variante = c / "labs" / "shell-variante" / "challenge" / "work"
     if p.dx("run", "shell-variante", cwd=c).ok:

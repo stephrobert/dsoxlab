@@ -1576,6 +1576,34 @@ def print_course_section(
     _barre_de_navigation(lab, pos, total)
 
 
+def markdown_de_la_section(lab: LabDefinition, section: CourseSection) -> str:
+    """Le Markdown d'une section : son texte propre, sinon son fichier sans H1."""
+    if section.contenu is not None:
+        return section.contenu
+    fichier = lab.path / section.file
+    if not fichier.exists():
+        return ""
+    lignes = fichier.read_text(encoding="utf-8").splitlines()
+    if lignes and lignes[0].startswith("# "):
+        debut = 1
+        while debut < len(lignes) and lignes[debut].strip() == "":
+            debut += 1
+        lignes = lignes[debut:]
+    return "\n".join(lignes)
+
+
+def markdown_du_cours(lab: LabDefinition, lang: str) -> str:
+    """Le Markdown du cours entier (README localisé), ``""`` s'il n'existe pas."""
+    fichier = _localised(lab.path, "README", lang)
+    return fichier.read_text(encoding="utf-8") if fichier is not None else ""
+
+
+def markdown_du_challenge(lab: LabDefinition, lang: str) -> str:
+    """Le Markdown de l'énoncé du challenge, ``""`` s'il n'existe pas."""
+    fichier = enonce_du_challenge(lab, lang)
+    return fichier.read_text(encoding="utf-8") if fichier is not None else ""
+
+
 def _barre_de_navigation(lab: LabDefinition, pos: int, total: int) -> None:
     """Où l'on en est, et les deux gestes pour bouger."""
     if pos <= 0 or total <= 0:

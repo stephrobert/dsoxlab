@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dsoxlab"
-version = "0.11.7"
+version = "0.12.0"
 description = "Turn declarative exercises into reproducible, runnable and verifiable lab environments"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -58,6 +58,13 @@ Documentation = "https://github.com/stephrobert/dsoxlab/blob/main/docs/README.md
 Repository = "https://github.com/stephrobert/dsoxlab"
 Issues = "https://github.com/stephrobert/dsoxlab/issues"
 Changelog = "https://github.com/stephrobert/dsoxlab/blob/main/CHANGELOG.md"
+
+[tool.hatch.build]
+# The Zellij plugin is built by scripts/embarquer-plugin.py and gitignored:
+# hatch skips ignored files unless they are listed here. Listed for every
+# target, not only the wheel: `uv build` builds the wheel FROM the sdist, so a
+# sdist without the plugin gives a wheel without it.
+artifacts = ["src/dsoxlab/plugins/*.wasm"]
 
 [tool.hatch.build.targets.wheel]
 # `packages` walks src/dsoxlab and includes every file under it — Python

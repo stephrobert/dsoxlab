@@ -22,6 +22,8 @@ au-dessus d'un message déjà écrit pour lui. Partout ailleurs, on chaîne.
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
 import webbrowser
 from pathlib import Path
 from typing import Annotated
@@ -37,6 +39,7 @@ from ..i18n import _
 from ..infra.inventory import InfraNotProvisioned
 from ..interrupt import (
     Interrupted,
+    Stage,
 )
 from ..models import (
     CourseManifest,
@@ -46,6 +49,7 @@ from ..reporting import (
     console,
     error,
     info,
+    machine,
     paged,
     print_course_end,
     print_course_section,
@@ -54,12 +58,16 @@ from ..reporting import (
     print_lab_course,
     print_lab_welcome,
     success,
+    warn,
 )
+from ..runtimes.base import SessionSpec
 from ..security.terminal import texte_affichable
 from ..security.urls import URLRefusee
 from ..services import (
     guide_url,
+    immersive,
     open_lab_session,
+    reprise,
     run_lab,
 )
 from ._barres import (
@@ -72,6 +80,7 @@ from ._commun import (
     _dire_si_brouillon,
     _ensure_services,
     _interrompu,
+    _invalider_la_reprise,
     _lab_a_jouer,
     _lang,
     _read_repo,
@@ -170,17 +179,52 @@ def _refuser_les_cibles_non_montees(
     raise typer.Exit(2)
 
 
+def _immersif_ou_refus(lab: LabDefinition) -> str:
+    """Le binaire Zellij à utiliser, ou la sortie en erreur avant tout setup."""
+    try:
+        return immersive.verifier_lab(lab)
+    except RuntimeError as exc:
+        error(str(exc))
+        raise typer.Exit(2) from None
+
+
+def _noter_la_preparation(root: Path, lab: LabDefinition, target: str | None) -> None:
+    """Le lab est prêt : le rendre actif et garder de quoi le reprendre."""
+    set_active_lab(root, lab.id)
+    try:
+        reprise.enregistrer(root, lab, target)
+    except (OSError, RuntimeError) as exc:
+        # La préparation a réussi : une trace de reprise qu'on ne peut pas
+        # écrire ne doit pas faire perdre la session de travail.
+        warn(_("resume_marker_error", detail=str(exc)))
+
+
+def _annoncer_le_lab_pret(lab: LabDefinition, target: str | None) -> None:
+    """Dire où l'on atterrit vraiment, selon le runtime et le type de session."""
+    ident = texte_affichable(lab.id)
+    if lab.runtime.type.value not in ("vm", "kvm", "incus"):
+        success(_("lab_ready", lab_id=ident, workdir=texte_affichable(lab.runtime.workdir)))
+    elif lab.runtime.session == "local":
+        success(_("lab_ready_local", lab_id=ident))
+    else:
+        resolved = lab.runtime.target(target)
+        success(_("lab_ready_target", lab_id=ident, host=resolved.host if resolved else "?"))
+
+
 @app.command("run", help=_("cmd_run_help"))
 def run(
     lab_id: Annotated[str, typer.Argument(help=_("cmd_run_arg"), autocompletion=_complete_lab_id)],
     target: Annotated[str | None, typer.Option("--target", "-t",
         help=_("opt_run_target"))] = None,
     lab_home: LabHomeOption = None,
+    mode_immersif: Annotated[bool, typer.Option("--immersive",
+        help=_("opt_run_immersive"))] = False,
 ) -> None:
     root = _root(lab_home)
     lang = _lang(root)
     lab = _lab_a_jouer(root, lab_id, lang)
     _dire_si_brouillon(lab)
+    zellij = _immersif_ou_refus(lab) if mode_immersif else None
 
     info(_("lab_starting", lab_id=texte_affichable(lab.id),
            runtime=lab.runtime.type.value))
@@ -189,6 +233,7 @@ def run(
     # check` que l'apprenant tape dans ce sous-shell serait refusé par sa
     # propre session, blocage que personne ne comprendrait.
     with _verrou(root, "run"):
+        _invalider_la_reprise(root)
         _ensure_services(lab, root)
         _monter_les_hotes_optionnels(root, lab, target)
         _refuser_les_cibles_non_montees(root, lab, target)
@@ -211,32 +256,29 @@ def run(
             error(str(exc))
             raise typer.Exit(2) from None
 
-        set_active_lab(root, lab.id)
+        _noter_la_preparation(root, lab, target)
     # Dire où l'on atterrit vraiment. Le message historique annonçait
     # « challenge/work/ » quel que soit le runtime : faux pour tout lab vm,
     # qui ouvre une session SSH ou, désormais, un shell à la racine du dépôt.
-    if lab.runtime.type.value in ("vm", "kvm", "incus"):
-        if lab.runtime.session == "local":
-            success(_("lab_ready_local", lab_id=texte_affichable(lab.id)))
-        else:
-            resolved = lab.runtime.target(target)
-            success(_("lab_ready_target", lab_id=texte_affichable(lab.id),
-                      host=resolved.host if resolved else "?"))
-    else:
-        success(_("lab_ready", lab_id=texte_affichable(lab.id),
-                 workdir=texte_affichable(lab.runtime.workdir)))
+    _annoncer_le_lab_pret(lab, target)
     # La session SSH s'ouvre sur un hôte dépourvu de dsoxlab : une fois dedans,
     # l'apprenant ne peut plus afficher sa mission. On la lui met sous les yeux
     # avant d'entrer, elle reste dans le défilement du terminal.
-    if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
-        print_lab_challenge(lab, lang=lang)
-
-    print_lab_welcome(lab)
+    if zellij is None:
+        if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
+            print_lab_challenge(lab, lang=lang)
+        print_lab_welcome(lab)
 
     try:
-        open_lab_session(lab)   # bloquant : sous-shell interactif
+        if zellij is None:
+            open_lab_session(lab)   # bloquant : sous-shell interactif
+        else:
+            immersive.ouvrir(zellij, root, lab, target)
     except Interrupted as exc:
         _interrompu(exc, f"dsoxlab run {lab.id}")
+    except RuntimeError as exc:
+        error(str(exc))
+        raise typer.Exit(2) from None
 
     # Retour au shell parent : on garde active_lab posé pour que
     # ``dsoxlab check`` et ``dsoxlab submit`` (sans argument) sachent
@@ -253,6 +295,84 @@ def run(
 
 
 
+def _session_a_reprendre(root: Path, lab: LabDefinition, target: str | None) -> SessionSpec:
+    """La session à rouvrir, sans rien préparer : ce qui manque est une erreur, pas un geste."""
+    from ..models.runtime import RuntimeType
+    from ..runtimes.shell import ShellRuntime
+    from ..runtimes.vm import VmRuntime, resoudre_target
+    from .demarrage import _hotes_a_monter
+
+    if lab.runtime.type == RuntimeType.SHELL:
+        spec = ShellRuntime().session_spec(lab)
+    else:
+        selected = resoudre_target(lab, target)
+        missing = _hotes_a_monter(root, selected.hosts())
+        if missing:
+            raise RuntimeError(_("resume_hosts_unavailable", hosts=", ".join(missing)))
+        spec = VmRuntime().session_spec(lab, target_name=selected.name)
+    if spec.cwd is not None and not spec.cwd.is_dir():
+        raise RuntimeError(_("resume_missing_workdir"))
+    return spec
+
+
+@app.command("resume", help=_("cmd_resume_help"))
+def resume(
+    lab_id: Annotated[str | None, typer.Argument(
+        help=_("arg_lab_id_optionnel"), autocompletion=_complete_lab_id,
+    )] = None,
+    lab_home: LabHomeOption = None,
+    mode_immersif: Annotated[bool, typer.Option(
+        "--immersive", help=_("opt_run_immersive"),
+    )] = False,
+) -> None:
+    """Reconnect to the last prepared environment without preparing anything."""
+    root = _root(lab_home)
+    lang = _lang(root)
+    with _verrou(root, "resume"):
+        try:
+            preparation = reprise.lire(root)
+            if lab_id is not None and lab_id != preparation.lab:
+                raise RuntimeError(_("resume_no_preparation"))
+        except RuntimeError as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
+
+        lab = _lab_a_jouer(root, preparation.lab, lang)
+        _dire_si_brouillon(lab)
+        try:
+            reprise.verifier(root, lab, preparation)
+            zellij = immersive.verifier_lab(lab) if mode_immersif else None
+            spec = _session_a_reprendre(root, lab, preparation.target)
+        except (RuntimeError, OSError) as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
+
+    # Release the catalog lock before the interactive session: check must
+    # remain usable. Unlike run, never create a missing work directory.
+    info(_("resume_opening", lab_id=texte_affichable(lab.id)))
+    try:
+        if zellij is not None:
+            immersive.ouvrir(zellij, root, lab, preparation.target)
+        else:
+            print_lab_challenge(lab, lang=lang)
+            env = {**os.environ, **spec.env}
+            if preparation.target is not None:
+                env["DSOXLAB_TARGET"] = preparation.target
+            else:
+                env.pop("DSOXLAB_TARGET", None)
+            result = subprocess.run(spec.command, cwd=spec.cwd, env=env, check=False)
+            if result.returncode:
+                error(_("resume_session_failed", code=result.returncode))
+                raise typer.Exit(2)
+    except KeyboardInterrupt:
+        _interrompu(Interrupted(Stage.SESSION), "dsoxlab resume")
+    except Interrupted as exc:
+        _interrompu(exc, "dsoxlab resume")
+    except (RuntimeError, OSError) as exc:
+        error(str(exc))
+        raise typer.Exit(2) from None
+
+
 # ── course ───────────────────────────────────────────────────────────────────
 
 # ── course ───────────────────────────────────────────────────────────────────
@@ -265,6 +385,7 @@ def course(
     prev_section: Annotated[bool, typer.Option("--prev", "-p", help=_("cmd_course_opt_prev"))] = False,
     tout: Annotated[bool, typer.Option("--all", help=_("cmd_course_opt_all"))] = False,
     brouillons: Annotated[bool, typer.Option("--drafts", help=_("opt_course_drafts"))] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=_("opt_course_json"))] = False,
     no_pager: NoPagerOption = False,
     lab_home: LabHomeOption = None,
 ) -> None:
@@ -285,6 +406,10 @@ def course(
     # obligeait à relancer la commande onze fois (issue #396, 2026-11-19). Le
     # découpage n'intervient que si l'apprenant le demande. `--all` reste
     # accepté pour ne casser aucun script, mais il est désormais le défaut.
+    if as_json:
+        _cours_en_json(root, lab, lang, section, next_section, prev_section, tout)
+        return
+
     decoupe_demande = bool(section) or next_section or prev_section
     manifest = _manifeste_du_cours(lab, lang, tout=tout or not decoupe_demande)
     if manifest is None:
@@ -323,6 +448,63 @@ def course(
 
     with paged(enabled=not no_pager):
         _show_course_section(root, lab, manifest, cible)
+
+
+def _guide_valide(lab: LabDefinition) -> str | None:
+    """L'adresse du guide, validée par le moteur, ou ``None``."""
+    try:
+        return guide_url(lab)
+    except URLRefusee:
+        return None
+
+
+def _cours_en_json(
+    root: Path, lab: LabDefinition, lang: str, section: str | None,
+    suivante: bool, precedente: bool, tout: bool,
+) -> None:
+    """Le cours pour un afficheur qui met le Markdown en forme lui-même.
+
+    Sans option, la section où l'on s'est arrêté (ou la première) quand l'auteur
+    a découpé le cours dans un `course.yaml` ; le cours entier sinon, ou avec ``--all``. ``sections`` porte le
+    sommaire dans les deux cas. La position n'est mémorisée que par une section
+    servie, comme pour l'affichage.
+    """
+    from ..reporting.console import markdown_de_la_section, markdown_du_cours
+
+    # Seul un `course.yaml` écrit par l'auteur découpe : le découpage déduit des
+    # titres donnerait une première page d'introduction et rien d'autre.
+    manifeste = CourseManifest.load(lab.path, lang=lang)
+    sommaire = [] if manifeste is None else [
+        {"id": s.id, "title": s.title} for s in manifeste.sections
+    ]
+    document: dict[str, object] = {
+        "schema": 1, "kind": "course", "lab": lab.id, "lang": lang,
+        "title": lab.title, "doc_url": _guide_valide(lab),
+        "sections": sommaire, "section": None,
+    }
+    if manifeste is None or tout:
+        document["markdown"] = markdown_du_cours(lab, lang)
+        machine.emit(document)
+        return
+    total = len(manifeste.sections)
+    visee = _position_visee(
+        manifeste, course_pos_de(root, lab.id), section,
+        next_section=suivante, prev_section=precedente,
+    )
+    if visee is None:
+        error(_("course_section_not_found", name=texte_affichable(section or ""),
+                id=texte_affichable(lab.id)))
+        raise typer.Exit(1)
+    # Au-delà de la fin on reste sur la dernière : un afficheur n'a pas de page
+    # de félicitations à montrer.
+    visee = min(max(visee, 1), total)
+    set_course_pos(root, lab.id, visee)
+    courante = manifeste.sections[visee - 1]
+    document["section"] = {
+        "id": courante.id, "title": courante.title, "position": visee, "total": total,
+    }
+    document["markdown"] = markdown_de_la_section(lab, courante)
+    machine.emit(document)
 
 
 def _manifeste_du_cours(
@@ -404,13 +586,24 @@ def _show_course_section(
 @app.command("challenge", help=_("cmd_challenge_help"))
 def challenge_cmd(
     lab_id: Annotated[str | None, typer.Argument(help=_("cmd_challenge_arg"), autocompletion=_complete_lab_id)] = None,
+    as_json: Annotated[bool, typer.Option("--json", help=_("opt_challenge_json"))] = False,
     no_pager: NoPagerOption = False,
     lab_home: LabHomeOption = None,
 ) -> None:
     root = _root(lab_home)
-    lab = _resolve_lab(root, lab_id, _lang(root))
+    lang = _lang(root)
+    lab = _resolve_lab(root, lab_id, lang)
+    if as_json:
+        from ..reporting.console import markdown_du_challenge
+
+        machine.emit({
+            "schema": 1, "kind": "challenge", "lab": lab.id, "lang": lang,
+            "title": lab.title, "doc_url": _guide_valide(lab),
+            "markdown": markdown_du_challenge(lab, lang),
+        })
+        return
     with paged(enabled=not no_pager):
-        print_lab_challenge(lab, lang=_lang(root))
+        print_lab_challenge(lab, lang=lang)
 
 
 # ── guide ─────────────────────────────────────────────────────────────────────

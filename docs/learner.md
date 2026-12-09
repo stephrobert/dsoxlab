@@ -456,3 +456,58 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # silence the check
 - [Writing your own catalog](./catalog-author.md)
 - [Running the machines a `vm` lab needs](./trainer.md)
 - [The appliance](./appliance.md), if installing the tool is not an option
+
+## Experimental immersive mode
+
+Install [Zellij](https://zellij.dev/) (0.41 or newer recommended) on the
+workstation running dsoxlab, not in the VM. From an interactive terminal
+outside an existing Zellij session:
+
+```bash
+dsoxlab start --immersive       # suggested next lab, prerequisites and VM
+dsoxlab start <id> --immersive  # selected lab, prerequisites and VM
+dsoxlab run <id> --immersive    # VM already available
+dsoxlab run <id> --target <target> --immersive
+```
+
+Click the titles of the stacked Challenge, Course and Check panes on the left.
+The work terminal on the right stays available when you switch documents.
+F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
+passed to the terminal; F6 and F10 are reserved. Results are not automatically
+sent to a portal.
+
+Select the Check pane and press Enter to explicitly run validation. Enter also
+re-runs an exited command. Use the usual pager keys in reading panes (arrows,
+Page Up/Down, q). The catalog and grading engine stay on the workstation; no
+course files, tests or credentials are installed in the VM.
+
+The prototype supports shell labs (in their work directory), local VM sessions (at the catalog root), and SSH sessions on KVM and Incus. For multi-host labs, additional stacked terminals correspond only to the hosts of the selected target and its roles. Click their titles to switch.
+It neither installs Zellij nor changes your personal configuration. Omit
+--immersive to return to the ordinary CLI.
+
+### Manual acceptance test
+
+1. Play a VM lab on KVM and repeat on Incus.
+2. Read the brief and course, then edit a file with Vim in SSH.
+3. Check Ctrl-W, Ctrl-C and Escape in Vim; switch panes without losing SSH.
+4. Run checks twice and verify results and history on the workstation.
+5. Close with F10 and verify that the VMs and results remain available.
+6. Repeat with another --target and verify SSH and check address the same VM.
+7. Test a shell lab, local VM session and multi-host lab; verify cwd, opened hosts and validation.
+
+With `start --immersive`, the Zellij preflight runs before context changes, diagnostics and provisioning.
+
+## Resume a lab without resetting it
+
+After preparing a lab with `start` or `run`, leave the terminal and return to the same catalog:
+
+```bash
+dsoxlab resume
+dsoxlab resume --immersive
+```
+
+Resume opens a **new session** in the last prepared environment. It never replays setup.yaml, starts services or provisions infrastructure. Working files and recorded results remain in place. Immersive mode rebuilds the lab layout including SSH roles; it does not restore terminated Vim processes or terminal buffers.
+
+A local XDG state marker records the lab, target and provider. Any change to the Terraform state causes a conservative refusal, even if unrelated to the lab. Required hosts must pass the existing SSH reachability probe, which may refuse private hosts reachable only through a bastion. Shell labs must retain their original working directory. Declared services must still be running.
+
+Only the last active lab prepared with this version can be resumed. Another run, clean, reset or destroy invalidates the marker before modifying the environment, even if that operation later fails. Resume never changes the target or provider automatically. Missing or changed environments are refused rather than rebuilt. This marker cannot prove that external changes did not occur.
