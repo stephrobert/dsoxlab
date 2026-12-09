@@ -405,6 +405,8 @@ impl Ui {
     }
 
     fn build_frame(&mut self, rows: usize, cols: usize) -> Frame {
+        let rows = rows.min(512);
+        let cols = cols.min(512);
         let mut frame = Frame::new(rows, cols);
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
@@ -482,11 +484,7 @@ impl Ui {
         if let Some((score, max)) = self.score {
             let label = format!("{score}/{max} pts");
             frame.line(&format!("{} {label}", tr("Dernier score:", "Last score:")), Style::Good);
-            let bar = ui::progress(score, max, cols.saturating_sub(1));
-            let (done, rest) = bar.split_at(bar.find('─').unwrap_or(bar.len()));
-            frame.span(done, Style::Good);
-            frame.span(rest, Style::Muted);
-            frame.newline();
+            frame.gauge(score, max);
         }
 
         // Every frame is rebuilt at the new size; stale click regions are discarded.
