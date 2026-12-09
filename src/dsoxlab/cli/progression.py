@@ -785,6 +785,13 @@ def reset(
     # attend une réponse au clavier bloquerait l'autre terminal sur une
     # question que personne ne voit.
     ctx.call_on_close(_verrou(root, "reset").release)
+    from ..services import reprise
+
+    try:
+        reprise.invalider(root)
+    except OSError as exc:
+        error(_("resume_marker_error", detail=str(exc)))
+        raise typer.Exit(2) from None
     info(_("resetting", lab_id=texte_affichable(lab.id)))
 
     # LES SERVICES FONT PARTIE DE L'ÉTAT DU LAB, et `reset` les laissait
@@ -846,6 +853,13 @@ def clean(
     # attend une réponse au clavier bloquerait l'autre terminal sur une
     # question que personne ne voit.
     ctx.call_on_close(_verrou(root, "clean").release)
+    from ..services import reprise
+
+    try:
+        reprise.invalider(root)
+    except OSError as exc:
+        error(_("resume_marker_error", detail=str(exc)))
+        raise typer.Exit(2) from None
     info(_("cleaning", lab_id=texte_affichable(lab.id)))
     try:
         if lab.runtime.type.value in ("vm", "kvm", "incus"):
