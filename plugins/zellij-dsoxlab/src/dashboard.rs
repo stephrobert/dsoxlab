@@ -33,6 +33,8 @@ struct Lab {
     duration: String,
     state: String,
     best: Option<Score>,
+    #[serde(default)]
+    guide_allowed: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -160,7 +162,7 @@ impl Dashboard {
             "start" => !self.catalog_view && data.active_lab.is_none() && data.error.is_none(),
             "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
             "clean" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
-            "guide" => !self.catalog_view,
+            "guide" => !self.catalog_view && lab.is_some_and(|l| l.guide_allowed),
             _ => false,
         };
         if permitted {
@@ -179,12 +181,12 @@ impl Dashboard {
         if self.pending { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel) { return; }
         match intent {
-            Intent::Catalogs => { self.catalog_view = true; self.cursor = 0; self.search = false; }
-            Intent::Labs => { self.catalog_view = false; self.cursor = 0; self.search = false; }
+            Intent::Catalogs => { self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
+            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.catalog_view = false; self.cursor = 0; self.search = false; },
             Intent::Catalog(i) => {
                 if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.get(i)) {
                     self.selected = c.id.clone();
-                    self.catalog_view = !c.installed;
+                    self.catalog_view = true;
                     self.cursor = 0;
                     self.query.clear();
                     self.refresh();
@@ -351,7 +353,7 @@ impl Dashboard {
         }
         let ready = self.allowed && !self.pending;
         Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, if self.catalog_view { Style::Active } else { Style::Button }, ready);
-        Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready && self.catalog().is_some_and(|c| c.installed));
         Self::button(&mut actions, &mut frame, tr("R Actualiser", "R Refresh"), Intent::Refresh, Style::Button, ready);
         frame.end_buttons();
         if self.pending {
@@ -369,7 +371,7 @@ impl Dashboard {
             if self.catalog_view {
                 frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
                 // Fixed room for actions, account and footer.
-                let count = rows.saturating_sub(frame.row() + 8).max(1);
+                let count = rows.saturating_sub(frame.row() + 11).max(1);
                 let start = self.cursor.saturating_sub(count - 1);
                 for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
                     let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
@@ -379,7 +381,8 @@ impl Dashboard {
                     frame.end_buttons();
                 }
                 if let Some(c) = catalog {
-                    frame.line(&ui::clip(&c.description, cols), Style::Muted);
+                    frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
+                    if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
                     Self::button(&mut actions, &mut frame, tr("i Installer", "i Install"), Intent::Request("install"), Style::Primary, ready && !c.installed);
                     Self::button(&mut actions, &mut frame, tr("u Mettre à jour", "u Update"), Intent::Request("update"), Style::Button, ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none());
                     Self::button(&mut actions, &mut frame, tr("a Activer", "a Activate"), Intent::Request("use"), Style::Button, ready && c.installed && c.managed);
@@ -405,7 +408,7 @@ impl Dashboard {
                 frame.end_buttons();
                 let matches = self.matches();
                 frame.line(&format!(" {} {} · {}", matches.len(), tr("labs", "labs"), tr("Titre / état / score", "Title / state / score")), Style::TableHead);
-                let count = rows.saturating_sub(frame.row() + 7).max(1);
+                let count = rows.saturating_sub(frame.row() + 10).max(1);
                 let start = self.cursor.saturating_sub(count - 1);
                 for (i, index) in matches.iter().enumerate().skip(start).take(count) {
                     let l = &data.labs[*index];
@@ -425,7 +428,7 @@ impl Dashboard {
                     let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
                     Self::button(&mut actions, &mut frame, tr("s Lancer", "s Start"), Intent::Request("start"), Style::Primary, ready && can_start);
                     Self::button(&mut actions, &mut frame, tr("r Reprendre", "r Resume"), Intent::Request("resume"), Style::Button, ready && can_resume);
-                    Self::button(&mut actions, &mut frame, "g Guide", Intent::Request("guide"), Style::Button, ready);
+                    Self::button(&mut actions, &mut frame, "g Guide", Intent::Request("guide"), Style::Button, ready && l.guide_allowed);
                     Self::button(&mut actions, &mut frame, tr("x Nettoyer", "x Clean"), Intent::Request("clean"), Style::Button, ready && can_resume);
                     frame.end_buttons();
                 }
