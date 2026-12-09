@@ -133,6 +133,11 @@ STRINGS: dict[str, str] = {
     "immersive_missing": "Zellij est absent. Installez-le depuis https://zellij.dev/ ou relancez sans --immersive.",
     "immersive_plugin_missing": "Le plugin WASM local indiqué par DSOXLAB_ZELLIJ_PLUGIN est introuvable. Vérifiez le chemin ou retirez cette variable.",
     "immersive_plugin_invalid": "Le fichier du plugin ne possède pas un en-tête WebAssembly valide.",
+    "immersive_nouveau_terminal": "Terminal 2",
+    "immersive_console_wsl":
+        "WSL sans Terminal Windows : la console Windows standard affiche les emoji "
+        "en carrés et peut écrire du texte brut. Le Terminal Windows est conseillé "
+        "(F9 ouvre un second terminal, Alt+q quitte).",
     "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
     "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
     "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
@@ -289,6 +294,9 @@ STRINGS: dict[str, str] = {
     "cmd_challenge_help": "Affiche la mission du challenge (challenge/README.md).",
     "cmd_challenge_arg":  "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_hint_help":      "Affiche le prochain indice du challenge (son coût réduit le maximum de points atteignable).",
+    "opt_hint_json": "Écrire l'indice en document JSON, pour un lecteur qui demande confirmation avant de le facturer",
+    "opt_hint_info": "Avec --json : annoncer le prochain indice et son coût, sans rien facturer",
+    "hint_info_sans_json": "--info n'a de sens qu'avec --json.",
     "cmd_hint_arg":       "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_check_help":     "Exécute les tests, calcule le score (hints déduits) et enregistre le résultat.",
     "cmd_check_arg":      "Identifiant du lab (optionnel si un lab est actif en session)",
@@ -1104,7 +1112,7 @@ Chaque lab déclare :
                        qui demande votre mot de passe une fois.
                        Chaque étape est revérifiée ; le premier échec arrête tout.
     [dim]--yes[/dim]                Lance le plan sans demander (nécessaire sans terminal).
-    [dim]--clients[/dim]            Avec --fix, installe aussi Docker et Incus facultatifs.
+    [dim]--clients[/dim]            Avec --fix, installe aussi Docker, Incus et Zellij facultatifs.
     [dim]--all[/dim]                Avec --fix, installe tous les composants pris en charge :
                        KVM, Docker, Incus, Terraform, Ansible et ses collections.
     [dim]-v[/dim]                   Chaque contrôle, et les mises en garde des lignes vertes.
@@ -1814,6 +1822,21 @@ hors ligne, elle se tait.
     # ── git et docker : deux outils que rien ne déclarait ───────────────────
     "check_git": "git",
     "check_docker": "Docker",
+    "check_zellij": "Zellij",
+    "etape_zellij": "Installer Zellij, la release contrôlée par sa somme SHA256",
+    "detail_zellij_missing":
+        "zellij est absent : « run --immersive » retombe sur la session ordinaire",
+    "detail_zellij_muet":
+        "zellij est présent mais ne répond pas : impossible de dire s'il marche",
+    "detail_zellij_hors_path":
+        "zellij est installé dans {dossier} mais ce dossier n'est pas dans votre PATH",
+    "zellij_install_trop_gros": "le fichier téléchargé est plus gros que prévu",
+    "zellij_install_archive_sans_binaire": "l'archive ne contient aucun binaire zellij",
+    "zellij_install_architecture":
+        "aucune release de Zellij pour l'architecture {machine} : installez-le à la main",
+    "zellij_install_echec": "installation de zellij impossible : {detail}",
+    "zellij_install_somme":
+        "somme SHA256 différente, rien n'est installé (attendue {attendue}, obtenue {obtenue})",
     "check_egress": "Accès sortant",
     "detail_egress_absent":
         "aucun miroir d'images n'est joignable ({hosts}) : le provisionnement "
@@ -1978,8 +2001,8 @@ hors ligne, elle se tait.
         "illisible. Lancez `dsoxlab doctor --json` pour lire le diagnostic, "
         "puis `dsoxlab doctor --fix` pour agir dessus.",
     "opt_doctor_yes": 'Avec --fix : lancer le plan sans demander de confirmation',
-    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus)',
-    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Terraform, Ansible)',
+    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus, Zellij)',
+    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
     "doctor_profil_sans_fix": '--clients et --all choisissent seulement ce que --fix installe : ajoutez --fix.',
     "fix_plan_composants": 'Composants du playbook : {composants} (ce qui est déjà en place n\'est pas modifié)',
     "opt_doctor_verbose": 'Montrer chaque contrôle, et les mises en garde des lignes vertes',

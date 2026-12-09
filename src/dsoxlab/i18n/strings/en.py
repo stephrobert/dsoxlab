@@ -133,6 +133,11 @@ STRINGS: dict[str, str] = {
     "immersive_missing": "Zellij is missing. Install it from https://zellij.dev/ or run without --immersive.",
     "immersive_plugin_missing": "The local WASM plugin specified by DSOXLAB_ZELLIJ_PLUGIN is missing. Check the path or unset the variable.",
     "immersive_plugin_invalid": "The plugin file does not have a valid WebAssembly header.",
+    "immersive_nouveau_terminal": "Terminal 2",
+    "immersive_console_wsl":
+        "WSL without Windows Terminal: the standard Windows console draws emoji as "
+        "boxes and may print raw text. Windows Terminal is recommended "
+        "(F9 opens a second terminal, Alt+q quits).",
     "immersive_nested": "Leave the existing Zellij session before running --immersive.",
     "immersive_tty": "Immersive mode requires an interactive terminal.",
     "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
@@ -285,6 +290,9 @@ STRINGS: dict[str, str] = {
     "cmd_challenge_help": "Display the challenge mission for this lab (challenge/README.md).",
     "cmd_challenge_arg":  "Lab identifier (optional if a lab is active in session)",
     "cmd_hint_help":     "Show the next challenge hint (its cost lowers the maximum score you can reach).",
+    "opt_hint_json": "Print the hint as a JSON document, for a viewer that asks before charging it",
+    "opt_hint_info": "With --json: announce the next hint and its cost, and charge nothing",
+    "hint_info_sans_json": "--info only makes sense with --json.",
     "cmd_hint_arg":      "Lab identifier (optional if a lab is active in session)",
     "cmd_check_help":    "Run tests, calculate score (hints deducted) and record result.",
     "cmd_check_arg":     "Lab identifier (optional if a lab is active in session)",
@@ -1085,7 +1093,7 @@ Each lab declares:
                        asking for your password once.
                        Each step is checked again; the first failure stops.
     [dim]--yes[/dim]                Run the plan without asking (needed without a terminal).
-    [dim]--clients[/dim]            With --fix, also install the optional Docker and Incus.
+    [dim]--clients[/dim]            With --fix, also install the optional Docker, Incus and Zellij.
     [dim]--all[/dim]                With --fix, install every supported component: KVM,
                        Docker, Incus, Terraform, Ansible and its collections.
     [dim]-v[/dim]                   Every check, and the warnings on green lines.
@@ -1782,6 +1790,21 @@ silent.
     # ── git and docker: two tools nothing declared ──────────────────────────
     "check_git": "git",
     "check_docker": "Docker",
+    "check_zellij": "Zellij",
+    "etape_zellij": "Install Zellij, the release checked against its SHA256",
+    "detail_zellij_missing":
+        "zellij is missing: 'run --immersive' falls back to the ordinary session",
+    "detail_zellij_muet":
+        "zellij is present but does not answer: cannot tell whether it works",
+    "detail_zellij_hors_path":
+        "zellij is installed in {dossier} but that folder is not in your PATH",
+    "zellij_install_trop_gros": "the downloaded file is larger than expected",
+    "zellij_install_archive_sans_binaire": "the archive holds no zellij binary",
+    "zellij_install_architecture":
+        "no Zellij release for the {machine} architecture: install it by hand",
+    "zellij_install_echec": "could not install zellij: {detail}",
+    "zellij_install_somme":
+        "SHA256 mismatch, nothing installed (expected {attendue}, got {obtenue})",
     "check_egress": "Outbound access",
     "detail_egress_absent":
         "no image mirror is reachable ({hosts}): provisioning will download an "
@@ -1931,8 +1954,8 @@ silent.
         "`dsoxlab doctor --json` to read the diagnosis, then `dsoxlab doctor "
         "--fix` to act on it.",
     "opt_doctor_yes": 'With --fix: run the plan without asking for confirmation',
-    "opt_doctor_clients": 'With --fix: also install the optional components (Docker, Incus)',
-    "opt_doctor_all": 'With --fix: install every supported component (KVM, Docker, Incus, Terraform, Ansible)',
+    "opt_doctor_clients": 'With --fix: also install the optional components (Docker, Incus, Zellij)',
+    "opt_doctor_all": 'With --fix: install every supported component (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
     "doctor_profil_sans_fix": '--clients and --all only choose what --fix installs: add --fix.',
     "fix_plan_composants": 'Playbook components: {composants} (already in place: left unchanged)',
     "opt_doctor_verbose": 'Show every check, and the warnings on green lines',

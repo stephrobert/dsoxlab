@@ -109,6 +109,7 @@ from .doctor_controles.outillage import (
     _check_shell,
     _check_terraform,
     _check_tf_providers,
+    _check_zellij,
     _sonder,
 )
 from .doctor_controles.pools import (
@@ -199,6 +200,7 @@ __all__ = [
     "_check_ssh_include",
     "_check_terraform",
     "_check_tf_providers",
+    "_check_zellij",
     "_current_user",
     "_fix",
     "_hebergement",
@@ -288,6 +290,12 @@ def _ranger_docker(report: DoctorReport, labs: list[LabDefinition]) -> None:
         return
     report.optional.append(_check_docker())
     report.notes.append(_("reason_docker_no_services"))
+
+
+def _ranger_clients(report: DoctorReport, labs: list[LabDefinition]) -> None:
+    """Docker, selon le catalogue ; Zellij, toujours informatif (``--immersive``)."""
+    _ranger_docker(report, labs)
+    report.optional.append(_check_zellij())
 
 
 def _ranger_sortie_reseau(report: DoctorReport, ctx: _CeQueLeDepotDemande) -> None:
@@ -681,7 +689,7 @@ def collect_checks(
     # git sert au parcours d'accueil (`catalog add` clone), quel que soit le
     # domaine du dépôt : il est requis partout.
     report.required.append(_check_git())
-    _ranger_docker(report, juges)
+    _ranger_clients(report, juges)
     ctx = _ranger_providers(report, ctx, hypervisors)
     if ctx.needs_vm and not ctx.active and report.provider_a_confirmer:
         ctx = replace(ctx, active=provider_recommande(ctx.candidates, hypervisors))

@@ -90,7 +90,7 @@ def _est_manuelle(etape: Etape, actions: dict[str, Action]) -> bool:
 PROFILS: dict[str, frozenset[str]] = {
     "socle": frozenset({"git", "kvm", "groupes", "libvirt_pool", "efi"}),
 }
-PROFILS["clients"] = PROFILS["socle"] | {"docker", "incus"}
+PROFILS["clients"] = PROFILS["socle"] | {"docker", "incus", "zellij"}
 PROFILS["tout"] = PROFILS["clients"] | {"terraform", "ansible", "collections"}
 
 

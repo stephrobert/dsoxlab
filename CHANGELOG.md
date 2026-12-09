@@ -9,6 +9,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-09
+
+### Added
+
+- **Hints from the Zellij panel, with a confirmation.** `h` (or the Hint button)
+  first asks the engine what the next hint costs, and shows it in a window:
+  « This hint costs 5 pts. Already spent: 0 pts. Do you really want to see
+  it? ». Only `o` / `y` (or the Yes button) reveals and charges it; Enter, Esc,
+  `n` or any other key cancel and charge nothing. `hint --json` reveals the next
+  hint as a JSON document (`schema` 1: `state` `revealed`, `position`, `total`,
+  `cost`, `spent`, `text`) and `hint --info --json` only announces it
+  (`state` `available`), without writing anything to the progress database.
+  `all_used`, `none` and `not_exercise` say why there is nothing to reveal.
+  The plain `dsoxlab hint` is unchanged.
+- **F9 opens a second terminal in the Zellij workspace**, floating, with the same
+  directory and the same SSH connection as the lab terminal.
+- **`DSOXLAB_IMMERSIVE_MOUSE=0` hands the mouse back to the console**, so its
+  native selection and right-click paste work again.
+- **A warning on WSL without Windows Terminal**, where the standard Windows
+  console draws emoji as boxes.
+- **`doctor` checks Zellij, and `doctor --fix --clients` installs it.** Zellij
+  only serves `--immersive`, so the check is informational and never required.
+  No Debian or Ubuntu base repository ships it (nothing on Ubuntu 24.04), so
+  `--fix` downloads the release tested with dsoxlab (0.45.1), checks its SHA256
+  (the release file covers the extracted binary, not the archive) and installs
+  it into `~/.local/bin`, with no `sudo`. A zellij installed there but missing
+  from the `PATH` is reported as such instead of « missing ».
+
+### Changed
+
+- **The course panel scrolls by screens.** Page Up/Down and Space or `b` move one
+  screen minus two lines (a fixed ten lines before), the wheel moves three lines
+  per notch, `j` and `k` move one line.
+- **Emoji are dropped from the prose of the course panel**, and the paste button no
+  longer draws `⏎`: both showed as boxes in some consoles. Code blocks and inline
+  code keep every character.
+
+### Fixed
+
+- **Zellij 0.46 opened a setup screen on first start**, which held the focus while
+  the workspace keys were cleared: nothing could close it. The workspace now
+  switches that screen, the release notes and the hover tips off.
+
 ## [0.12.0] - 2026-12-09
 
 ### Added

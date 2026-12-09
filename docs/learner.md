@@ -201,6 +201,16 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
+Zellij is only needed by `run --immersive` and `start --immersive`; without it
+the ordinary session is used. `dsoxlab doctor --fix --clients` installs it into
+`~/.local/bin` (make sure that folder is in your `PATH`). No Debian or Ubuntu
+base repository ships it (nothing on Ubuntu 24.04). `doctor` downloads the release
+tested with dsoxlab (0.45.1) and checks its SHA256 before installing it. By hand:
+
+```bash
+cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
+```
+
 Incus is packaged on Debian and Ubuntu (`sudo apt install incus genisoimage qemu-system-x86 ovmf`, then `sudo usermod -aG incus-admin $USER` and `sudo incus admin init --auto`, and a new login), and in no
 base repository of the RHEL family.
 
@@ -475,6 +485,32 @@ The work terminal on the right stays available when you switch documents.
 F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
 passed to the terminal; F6 and F10 are reserved. Results are not automatically
 sent to a portal.
+
+**Keys of the workspace.** F6 moves the focus between the course column and the
+terminal, F7 and F8 move up and down inside a column, **F9 opens a second
+terminal** (floating, same directory and same SSH connection as the first one;
+`exit` closes it), F10 or Alt+q quits. In the course panel: arrows or `j` `k`
+move one line, Page Up/Down, Space and `b` move one screen (minus two lines), the
+wheel moves three lines per notch, Home and End jump to the ends.
+
+**Hints.** Press `h` in the course panel. A window announces the cost of the next
+hint and what you already spent; nothing is charged yet. Press `o` (or `y`) to see
+the hint and pay for it, any other key to cancel. Hints cannot be read again in
+the panel once closed: the engine only gives the next one.
+
+**Mouse and clipboard.** Zellij captures the mouse, so the right click of your
+console no longer pastes the clipboard. Hold Shift while you click or use
+Ctrl+Shift+V to paste as usual. To give the mouse back to the console, start with
+`DSOXLAB_IMMERSIVE_MOUSE=0`: the panel buttons then answer to the keyboard only
+(`n p v s / f`).
+
+**WSL.** Use Windows Terminal rather than the standard Windows console (`cmd`):
+the standard console draws emoji as boxes and may print raw text where it does not
+understand a terminal sequence. dsoxlab warns you when it sees WSL without
+Windows Terminal. The course panel drops emoji from the prose (code blocks are
+kept as written). If a terminal freezes: Ctrl+Q after a stray Ctrl+S; otherwise,
+from a second WSL window, `zellij list-sessions` then
+`zellij kill-session <name>`, and `dsoxlab resume`.
 
 Select the Check pane and press Enter to explicitly run validation. Enter also
 re-runs an exited command. Use the usual pager keys in reading panes (arrows,

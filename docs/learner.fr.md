@@ -207,6 +207,17 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
+Zellij ne sert qu'à `run --immersive` et `start --immersive` ; sans lui, la
+session ordinaire reste utilisée. `dsoxlab doctor --fix --clients` l'installe
+dans `~/.local/bin` (ce dossier doit être dans votre `PATH`). Aucun dépôt de
+base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04). `doctor`
+télécharge la release éprouvée avec dsoxlab (0.45.1) et contrôle sa somme SHA256 avant de
+l'installer. À la main :
+
+```bash
+cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
+```
+
 Incus est packagé sur Debian et Ubuntu (`sudo apt install incus genisoimage qemu-system-x86 ovmf`, puis `sudo usermod -aG incus-admin $USER` et `sudo incus admin init --auto`, et une reconnexion), et dans
 aucun dépôt de base de la famille RHEL.
 
@@ -485,6 +496,32 @@ Cliquez sur leur titre pour les afficher. La colonne de droite conserve le termi
 F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
 transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
 envoyés au portail automatiquement.
+
+**Touches de l'espace.** F6 passe le focus de la colonne du cours au terminal,
+F7 et F8 se déplacent vers le haut et le bas dans une colonne, **F9 ouvre un second
+terminal** (flottant, même répertoire et même connexion SSH que le premier ;
+`exit` le ferme), F10 ou Alt+q quitte. Dans le panneau du cours : les flèches ou
+`j` `k` avancent d'une ligne, Page Up/Down, Espace et `b` d'un écran (moins deux
+lignes), la molette de trois lignes par cran, Début et Fin vont aux extrémités.
+
+**Indices.** Tapez `h` dans le panneau du cours. Une fenêtre annonce le coût du
+prochain indice et ce que vous avez déjà dépensé ; rien n'est encore facturé.
+Tapez `o` (ou `y`) pour voir l'indice et le payer, toute autre touche pour annuler.
+Un indice fermé ne se relit pas dans le panneau : le moteur ne donne que le suivant.
+
+**Souris et presse-papier.** Zellij capte la souris : le clic droit de votre
+console ne colle donc plus le presse-papier. Maintenez Maj en cliquant, ou
+utilisez Ctrl+Maj+V, pour coller comme d'habitude. Pour rendre la souris à la
+console, lancez avec `DSOXLAB_IMMERSIVE_MOUSE=0` : les boutons du panneau ne
+répondent alors qu'au clavier (`n p v s / f`).
+
+**WSL.** Utilisez le Terminal Windows plutôt que la console standard de Windows
+(`cmd`) : la console standard affiche les emoji en carrés et peut écrire du texte
+brut là où elle ne comprend pas une séquence de terminal. dsoxlab vous prévient
+quand il voit WSL sans le Terminal Windows. Le panneau du cours retire les emoji
+de la prose (les blocs de code restent tels quels). Si un terminal se fige :
+Ctrl+Q après un Ctrl+S involontaire ; sinon, depuis une seconde fenêtre WSL,
+`zellij list-sessions` puis `zellij kill-session <nom>`, et `dsoxlab resume`.
 
 La validation ne démarre qu'après sélection de son panneau et pression sur
 Entrée. Entrée permet également de relancer une commande terminée. Dans les

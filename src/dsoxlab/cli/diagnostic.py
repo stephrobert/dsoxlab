@@ -312,7 +312,13 @@ def _actions(root: Path, report: DoctorReport) -> dict[str, Action]:
             return str(exc)
         return None
 
+    def zellij() -> str | None:
+        from ..services.zellij_install import installer
+
+        return installer()
+
     return {
+        "zellij": zellij,
         "provider": provider,
         "cle_ssh": lambda: creer_cle_ssh(root),
         "ssh_include": include,

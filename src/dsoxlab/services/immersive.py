@@ -18,22 +18,69 @@ from ..runtimes.base import SessionSpec
 from ..runtimes.shell import ShellRuntime
 from ..runtimes.vm import VmRuntime, resoudre_target
 
-_CONFIG = """mouse_mode true
-pane_frames true
+_CONFIG_TETE = """pane_frames true
 default_mode "normal"
 on_force_close "quit"
 session_serialization false
 show_startup_tips false
 show_release_notes false
-keybinds clear-defaults=true {
-    normal {
-        bind "F6" { SwitchFocus; }
-        bind "F7" { MoveFocus "Up"; }
-        bind "F8" { MoveFocus "Down"; }
-        bind "F10" "Alt q" { Quit; }
-    }
-}
+show_setup_screen false
+mouse_hover_tips false
 """
+
+#: Variable qui coupe la souris de Zellij (`0`, `false`, `non`, `off`). Sans la
+#: souris, la console garde sa sélection et son clic droit natifs (coller le
+#: presse-papier) ; les boutons du cours ne répondent alors qu'au clavier.
+VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
+
+
+def souris_active() -> bool:
+    """La souris de Zellij est active, sauf demande contraire de l'utilisateur."""
+    valeur = os.environ.get(VARIABLE_SOURIS, "").strip().lower()
+    return valeur not in {"0", "false", "non", "no", "off"}
+
+
+def console_windows_limitee() -> bool:
+    """WSL sans Windows Terminal : la console standard de Windows, aux limites connues.
+
+    Le Terminal Windows pose `WT_SESSION` et le transmet à WSL ; la console
+    standard (`cmd`) ne le fait pas. Elle gère mal l'Unicode large (emoji) et
+    certaines séquences de terminal : des carrés, ou du texte brut à la place
+    d'une séquence qu'elle ne comprend pas. C'est un avertissement, jamais un
+    refus : la session s'ouvre quand même.
+    """
+    try:
+        noyau = Path("/proc/sys/kernel/osrelease").read_text(encoding="utf-8").lower()
+    except OSError:
+        noyau = ""
+    sous_wsl = bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in noyau
+    return sous_wsl and not os.environ.get("WT_SESSION")
+
+
+def construire_config(spec: SessionSpec, root: Path) -> str:
+    """La configuration Zellij : touches de l'espace, souris, et F9 (nouveau terminal).
+
+    F9 ouvre un terminal flottant avec la MÊME session que le terminal du lab :
+    le même répertoire et, pour un lab VM, la même connexion SSH. Il est
+    flottant pour ne pas défaire la disposition : il se ferme avec `exit`.
+    """
+    argv = spec.command
+    if spec.env:
+        argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
+    commande = " ".join(_quote(a) for a in argv)
+    return (
+        f"mouse_mode {'true' if souris_active() else 'false'}\n"
+        + _CONFIG_TETE
+        + "keybinds clear-defaults=true {\n"
+        "    normal {\n"
+        '        bind "F6" { SwitchFocus; }\n'
+        '        bind "F7" { MoveFocus "Up"; }\n'
+        '        bind "F8" { MoveFocus "Down"; }\n'
+        f"        bind \"F9\" {{ Run {commande} {{ floating true; "
+        f"cwd {_quote(str(spec.cwd or root))}; name {_quote(_('immersive_nouveau_terminal'))}; }}; }}\n"
+        '        bind "F10" "Alt q" { Quit; }\n'
+        "    }\n}\n"
+    )
 
 
 def verifier() -> str:
@@ -207,6 +254,10 @@ def _sessions(
 def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) -> None:
     """Ouvrir après libération du verrou du dépôt, comme la session normale."""
     selected, name, spec, extra = _sessions(lab, target)
+    if console_windows_limitee():
+        from ..reporting import warn
+
+        warn(_("immersive_console_wsl"))
     try:
         layout = construire_layout(
             root, lab.id, selected, spec, draft=lab.is_draft,
@@ -218,7 +269,7 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
     with tempfile.TemporaryDirectory(prefix="dsoxlab-zellij-") as directory:
         config = Path(directory) / "config.kdl"
         disposition = Path(directory) / "layout.kdl"
-        config.write_text(_CONFIG, encoding="utf-8")
+        config.write_text(construire_config(spec, root), encoding="utf-8")
         disposition.write_text(layout, encoding="utf-8")
         env = {**os.environ, "DSOXLAB_LANG": langue_a_transmettre()}
         env.pop("DSOXLAB_LAB_SESSION", None)

@@ -236,6 +236,31 @@ def _check_git() -> Check:
     return _check("git", True, result.stdout.strip() or "ok")
 
 
+def _check_zellij() -> Check:
+    """Zellij sert à ``--immersive`` : informatif, jamais requis.
+
+    Sans lui, ``run --immersive`` retombe sur la session ordinaire. Installé
+    par ``--fix`` dans ``~/.local/bin``, il reste invisible tant que ce dossier
+    n'est pas dans le ``PATH`` : ce cas se dit, au lieu d'afficher « absent »
+    juste après une installation réussie.
+    """
+    from ..zellij_install import dossier_d_installation
+
+    if shutil.which("zellij") is None:
+        installe = dossier_d_installation() / "zellij"
+        if installe.is_file():
+            return _check("zellij", False, _("detail_zellij_hors_path", dossier=installe.parent))
+        return _check("zellij", False, _("detail_zellij_missing"), remede=remede("zellij", _doctor()._systeme()))
+    result = _doctor()._sonder(["zellij", "--version"])
+    if result is None:
+        return _check("zellij", False, _("detail_zellij_muet"), forced_state=STATE_UNKNOWN)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        return _check("zellij", False, detail[-1] if detail else _("detail_zellij_muet"),
+                      remede=remede("zellij", _doctor()._systeme()))
+    return _check("zellij", True, result.stdout.strip() or "ok")
+
+
 def _check_tf_providers(repo_meta: RepoMetadata | None) -> Check:
     """Quelle version de chaque provider Terraform tourne pour ce dépôt.
 
