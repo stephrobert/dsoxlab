@@ -30,6 +30,9 @@ SETTINGS = {
     "logging.ansible_max_files": Setting(30, "DSOXLAB_ANSIBLE_MAX_FILES", bounds=(1, 200)),
     "logging.ansible_max_kib": Setting(1024, "DSOXLAB_ANSIBLE_MAX_KIB", bounds=(64, 4096)),
     "interface.mouse": Setting(True, "DSOXLAB_IMMERSIVE_MOUSE"),
+    "interface.refresh_interval_seconds": Setting(60, "DSOXLAB_REFRESH_INTERVAL", bounds=(0, 3600)),
+    "catalogs.check_updates": Setting(False, "DSOXLAB_CATALOG_CHECK_UPDATES"),
+    "catalogs.check_interval_hours": Setting(24, "DSOXLAB_CATALOG_CHECK_INTERVAL", bounds=(1, 168)),
 }
 
 
@@ -38,27 +41,40 @@ def chemin() -> Path:
     return (Path(base).expanduser() if base else Path.home() / ".config") / "dsoxlab" / "config.toml"
 
 
+def _boolean(raw: object) -> bool | None:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        text = raw.strip().lower()
+        if text in {"1", "true", "yes", "on", "oui"}:
+            return True
+        if text in {"0", "false", "no", "off", "non"}:
+            return False
+    return None
+
+
+def _integer(raw: object, bounds: tuple[int, int]) -> int | None:
+    if isinstance(raw, str) and raw.isascii() and raw.isdecimal() and len(raw) <= 10:
+        raw = int(raw)
+    if type(raw) is int and bounds[0] <= raw <= bounds[1]:
+        return raw
+    return None
+
+
 def convertir(key: str, raw: object) -> Value:
     setting = SETTINGS.get(key)
     if setting is None:
-        raise ValueError(_("prefs_unknown", key=key))
+        raise ValueError(_("prefs_unknown", setting=key))
+    value: Value | None = None
     if type(setting.default) is bool:
-        if isinstance(raw, bool):
-            return raw
-        if isinstance(raw, str):
-            text = raw.strip().lower()
-            if text in {"1", "true", "yes", "on", "oui"}:
-                return True
-            if text in {"0", "false", "no", "off", "non"}:
-                return False
+        value = _boolean(raw)
     elif type(setting.default) is int:
-        if isinstance(raw, str) and raw.isascii() and raw.isdecimal() and len(raw) <= 10:
-            raw = int(raw)
-        if type(raw) is int and setting.bounds[0] <= raw <= setting.bounds[1]:
-            return raw
+        value = _integer(raw, setting.bounds)
     elif isinstance(raw, str) and raw.lower() in setting.choices:
-        return raw.lower()
-    raise ValueError(_("prefs_invalid", key=key))
+        value = raw.lower()
+    if value is None:
+        raise ValueError(_("prefs_invalid", setting=key))
+    return value
 
 
 def _lire() -> dict[str, Value]:
@@ -80,7 +96,7 @@ def _lire() -> dict[str, Value]:
             key = f"{group}.{field}"
             # Unknown or ill-typed keys must not disappear during a write.
             if key not in SETTINGS or type(raw) is not type(SETTINGS[key].default):
-                raise ValueError(_("prefs_invalid", key=key))
+                raise ValueError(_("prefs_invalid", setting=key))
             values[key] = convertir(key, raw)
     return values
 
@@ -108,7 +124,7 @@ def _effective(key: str, values: dict[str, Value]) -> tuple[Value, str]:
 
 def get(key: str) -> Value:
     if key not in SETTINGS:
-        raise ValueError(_("prefs_unknown", key=key))
+        raise ValueError(_("prefs_unknown", setting=key))
     return _effective(key, _lire_tolere())[0]
 
 
@@ -140,7 +156,7 @@ def set_value(key: str, raw: str) -> None:
 
 def reset(key: str) -> None:
     if key not in SETTINGS:
-        raise ValueError(_("prefs_unknown", key=key))
+        raise ValueError(_("prefs_unknown", setting=key))
     values = _lire()
     values.pop(key, None)
     _ecrire(values)
