@@ -35,9 +35,10 @@ VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
 
 
 def souris_active() -> bool:
-    """La souris de Zellij est active, sauf demande contraire de l'utilisateur."""
-    valeur = os.environ.get(VARIABLE_SOURIS, "").strip().lower()
-    return valeur not in {"0", "false", "non", "no", "off"}
+    """La souris de Zellij est active, sauf préférence contraire."""
+    from ..preferences import get
+
+    return get("interface.mouse") is True
 
 
 def console_windows_limitee() -> bool:
