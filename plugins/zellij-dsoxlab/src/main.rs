@@ -73,7 +73,6 @@ impl Config {
         PathBuf::from(&self.python).is_absolute()
             && PathBuf::from(&self.root).is_absolute()
             && !self.lab.is_empty()
-            && !self.target.is_empty()
             && !self.lab.starts_with('-')
             && !self.target.starts_with('-')
     }
@@ -90,7 +89,10 @@ impl Config {
             "--lab-home".into(), self.root.clone(),
         ];
         if action == Action::Check {
-            args.extend(["--json".into(), "--target".into(), self.target.clone()]);
+            args.push("--json".into());
+            if !self.target.is_empty() {
+                args.extend(["--target".into(), self.target.clone()]);
+            }
         } else {
             args.push("--no-pager".into());
             match action {
@@ -454,6 +456,14 @@ mod tests {
         assert!(ui.pending.is_empty());
         assert!(ui.config.argv(Action::CourseNext).contains(&"--next".into()));
         assert!(ui.config.argv(Action::CoursePrev).contains(&"--prev".into()));
+    }
+
+    #[test]
+    fn shell_check_has_no_target() {
+        let config = Config { python: "/usr/bin/python".into(), root: "/catalog".into(),
+            lab: "local-lab".into(), ..Config::default() };
+        assert!(config.valid());
+        assert!(!config.argv(Action::Check).contains(&"--target".into()));
     }
 
     #[test]
