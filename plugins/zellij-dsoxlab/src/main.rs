@@ -734,6 +734,8 @@ struct Ui {
     notice: String,
     frame: Frame,
     hover: Option<(isize, usize)>,
+    sidebar_hidden: bool,
+    reader_offset: usize,
     help_open: bool,
     // The hint window: asks before a hint is charged.
     hint: Option<HintPopup>,
@@ -1029,6 +1031,7 @@ impl Ui {
         self.toast.clear();
         self.copy_note.clear();
         self.inline_sel = None;
+        self.drag = None;
         match control {
             Control::Guide => if !self.restricted { self.start(Action::Guide) },
             Control::Challenge => self.select(View::Challenge),
@@ -1041,6 +1044,8 @@ impl Ui {
             Control::HintNo => self.hint = None,
             Control::CloseHelp => { self.help_open = false; self.toc_open = false; self.hint = None; }
             Control::Paste => self.paste(),
+            Control::ToggleSidebar => self.sidebar_hidden = !self.sidebar_hidden,
+            Control::Heading(index) => self.jump_to_heading(index),
             Control::Toc => if !self.heads.is_empty() { self.toc_open = true; self.toc_cursor = 0; },
             Control::Search => if self.selected != View::Results { self.query = Some(String::new()); self.match_idx = 0; },
             Control::Filter => self.filter = (self.filter + 1) % 3,
@@ -1295,6 +1300,7 @@ impl Ui {
                                "Every hint lowers the highest score you can reach.").to_owned(), Style::Normal));
                 lines.push((String::new(), Style::Normal));
                 lines.push((tr("Voulez-vous vraiment le voir ?", "Do you really want to see it?").to_owned(), Style::Active));
+                if frame.confirm_dialog(&title, &lines, tr("Voir [o]", "Show [y]"), tr("Annuler [n]", "Cancel [n]")) { return; }
             }
             HintPopup::Working => {
                 frame.button(tr("Patientez…", "Please wait…"), Control::HintNo, Style::Disabled, false);
@@ -1338,13 +1344,48 @@ impl Ui {
     }
 
     fn frame_width(&self) -> usize {
-        self.frame.width()
+        self.frame.width().saturating_sub(self.reader_offset)
     }
 
     fn build_frame(&mut self, rows: usize, cols: usize) -> Frame {
-        let rows = rows.min(512);
         let cols = cols.min(512);
-        let mut frame = Frame::themed(rows, cols, self.config.theme, self.hover);
+        let rows = rows.min(512);
+        let wide = self.config.role.is_empty() && cols >= 92 && rows >= 20
+            && !self.sidebar_hidden && self.hint.is_none() && !self.help_open && !self.toc_open;
+        let offset = if wide { (cols / 4).clamp(22, 32) } else { 0 };
+        self.reader_offset = offset;
+        let reader = self.build_reader(rows, cols - offset);
+        if offset == 0 { return reader; }
+        let fr = self.config.fr();
+        let hover = self.hover.filter(|(_, col)| *col < offset);
+        let mut side = Frame::themed(rows, offset, self.config.theme, hover);
+        side.line(if fr { " NAVIGATION" } else { " NAVIGATION" }, Style::Header);
+        side.button(if fr { " [z] Réduire" } else { " [z] Collapse" }, Control::ToggleSidebar, Style::Button, true);
+        side.end_buttons();
+        side.line(if fr { " SOMMAIRE" } else { " CONTENTS" }, Style::H2);
+        let scroll = self.pages.get(&self.selected).map_or(0, |p| p.scroll);
+        let active = self.heads.iter().rposition(|h| h.0 <= scroll).unwrap_or(0);
+        let count = rows.saturating_sub(9);
+        let start = active.saturating_sub(count / 2);
+        for (i, (_, depth, title)) in self.heads.iter().enumerate().skip(start).take(count) {
+            let mark = if i == active { "›" } else { " " };
+            let label = ui::clip(&format!("{mark} {}{title}", " ".repeat(usize::from(*depth - 1))), offset.saturating_sub(4));
+            side.button(&label, Control::Heading(i), if i == active { Style::Active } else { Style::Button }, true);
+            side.end_buttons();
+        }
+        side.newline();
+        side.line(if fr { " CIBLE" } else { " TARGET" }, Style::H2);
+        side.line(&format!(" {}", if self.config.target.is_empty() { "local" } else { &self.config.target }), Style::Normal);
+        if let Some(id) = self.terminal {
+            side.line(&format!(" Terminal #{id}"), Style::Muted);
+        }
+        side.sidebar_rule();
+        Frame::join(side, reader)
+    }
+
+    fn build_reader(&mut self, rows: usize, cols: usize) -> Frame {
+        let hover = self.hover.and_then(|(row, col)| col.checked_sub(self.reader_offset).map(|c| (row, c)));
+        let mut frame = Frame::themed(rows, cols, self.config.theme, hover);
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
@@ -1490,6 +1531,9 @@ impl Ui {
         frame.button(if narrow { "v" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
         frame.button(if narrow { "h" } else { tr("h Indice", "h Hint") }, Control::Hint, Style::Button, self.hint_enabled());
         frame.button("?", Control::Help, Style::Button, true);
+        if self.reader_offset > 0 || (self.sidebar_hidden && cols >= 92) {
+            frame.button("z ≡", Control::ToggleSidebar, Style::Button, true);
+        }
         frame.end_buttons();
         if self.selected == View::Course && self.nav().is_some_and(|n| n.total > 1) {
             frame.button(if narrow { "◀ p" } else { tr("◀ p Préc.", "◀ p Prev") }, Control::Prev, Style::Button, self.can_go(-1));
@@ -1747,6 +1791,7 @@ impl ZellijPlugin for Ui {
                         BareKey::Char('4') => self.activate(Control::Check),
                         BareKey::Char('g') => self.activate(Control::Guide),
                         BareKey::Char('v') => self.activate(Control::Paste),
+                        BareKey::Char('z') => self.activate(Control::ToggleSidebar),
                         BareKey::Char('s') => self.activate(Control::Toc),
                         BareKey::Char('/') => self.activate(Control::Search),
                         BareKey::Char('f') => if self.selected == View::Results { self.activate(Control::Filter) },
@@ -1784,20 +1829,22 @@ impl ZellijPlugin for Ui {
                 self.copy_note.clear();
                 self.inline_sel = None;
                 if let Some(control) = self.frame.click(row, col) { self.sel = None; self.activate(control); }
+                else if self.hint.is_some() || self.help_open { return false; }
                 else if self.toc_open {
                     let r = usize::try_from(row).unwrap_or(0);
                     if r >= self.toc_top && r < self.toc_top + self.toc_rows {
                         self.jump_to_heading(self.toc_start + r - self.toc_top);
                     }
                 }
-                else if self.click_code(row, col) {}
+                else if col < self.reader_offset { return false; }
+                else if self.click_code(row, col - self.reader_offset) {}
                 else if let Some(fraction) = self.frame.bar_fraction(row, col) {
                     let page = self.page();
                     page.scroll = (fraction * page.max_scroll as f64).round() as usize;
                 } else { return false; }
             }
-            Event::Mouse(Mouse::Hold(row, _)) => if self.drag.is_some() { self.drag_to(row) } else { return false },
-            Event::Mouse(Mouse::Release(..)) => if self.drag.is_some() { self.end_drag() } else { return false },
+            Event::Mouse(Mouse::Hold(row, _)) => if self.hint.is_none() && !self.help_open && !self.toc_open && self.drag.is_some() { self.drag_to(row) } else { return false },
+            Event::Mouse(Mouse::Release(..)) => if self.hint.is_none() && !self.help_open && !self.toc_open && self.drag.is_some() { self.end_drag() } else { return false },
             Event::Mouse(Mouse::ScrollUp(n)) => self.wheel(n, false),
             Event::Mouse(Mouse::ScrollDown(n)) => self.wheel(n, true),
             _ => return false,
@@ -2221,6 +2268,19 @@ mod history_tests {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn wide_reader_has_a_collapsible_navigation_column() {
+        let mut ui = Ui::default();
+        ui.pages.insert(View::Course, Page { text: "# Heading\n\nText".into(), loaded: true, markdown: true, ..Page::default() });
+        let frame = ui.build_frame(30, 120);
+        assert!(ui.reader_offset >= 22);
+        assert!(frame.visible_rows().iter().any(|r| r.contains("CONTENTS")));
+        assert!((0..30).any(|r| (0..ui.reader_offset).any(|c| frame.click(r, c) == Some(Control::Heading(0)))));
+        ui.activate(Control::ToggleSidebar);
+        ui.build_frame(30, 120);
+        assert_eq!(ui.reader_offset, 0);
+    }
 
     #[test]
     fn passive_chrome_fits_a_single_terminal_row() {
