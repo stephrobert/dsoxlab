@@ -287,7 +287,9 @@ class VmRuntime(BaseRuntime):
         del lab, target_name
         return "ready"
 
-    def session_spec(self, lab: LabDefinition) -> SessionSpec:
+    def session_spec(
+        self, lab: LabDefinition, target_name: str | None = None,
+    ) -> SessionSpec:
         """La session SSH interactive sur la target résolue.
 
         L'apprenant se retrouve directement loggé sur la VM cible
@@ -317,7 +319,7 @@ class VmRuntime(BaseRuntime):
                 env={"DSOXLAB_LAB_SESSION": lab.id},
             )
 
-        target = self._resolve_target(lab, None)
+        target = self._resolve_target(lab, target_name)
         tf_outputs = read_terraform_outputs(repo_meta)
         inventory = build_inventory(
             repo_meta,
