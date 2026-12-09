@@ -1,0 +1,49 @@
+"""The WASM workspace is explicit; the ordinary immersive layout stays available."""
+
+from pathlib import Path
+
+import pytest
+
+from dsoxlab.runtimes.base import SessionSpec
+from dsoxlab.services import immersive
+
+
+def test_plugin_not_selected_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DSOXLAB_ZELLIJ_PLUGIN", raising=False)
+    assert immersive.plugin_experimental() is None
+
+
+def test_local_plugin_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "plugin.wasm"
+    path.write_bytes(b"\x00asm\x01\x00\x00\x00")
+    monkeypatch.setenv("DSOXLAB_ZELLIJ_PLUGIN", str(path))
+    assert immersive.plugin_experimental() == path
+
+
+def test_missing_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DSOXLAB_ZELLIJ_PLUGIN", str(tmp_path / "missing.wasm"))
+    with pytest.raises(RuntimeError):
+        immersive.plugin_experimental()
+
+
+def test_invalid_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "plugin.wasm"
+    path.write_text("not wasm", encoding="utf-8")
+    monkeypatch.setenv("DSOXLAB_ZELLIJ_PLUGIN", str(path))
+    with pytest.raises(RuntimeError):
+        immersive.plugin_experimental()
+
+
+def test_plugin_layout_uses_fixed_context(tmp_path: Path) -> None:
+    spec = SessionSpec(command=["ssh", "student@server"])
+    plugin = tmp_path / "local plugin.wasm"
+    layout = immersive.construire_layout(tmp_path, "lab", "target", spec, plugin=plugin)
+    assert f'plugin location="file:{plugin}"' in layout
+    assert 'lab "lab"' in layout
+    assert 'target "target"' in layout
+    assert 'command="ssh"' in layout
+    assert "start_suspended" not in layout
+    assert "stacked=true" not in layout
+    default = immersive.construire_layout(tmp_path, "lab", "target", spec)
+    assert "start_suspended=true" in default
+    assert "plugin location" not in default
