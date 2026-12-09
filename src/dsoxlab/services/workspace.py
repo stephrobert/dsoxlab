@@ -545,12 +545,31 @@ def _check_updates(selected: str) -> dict[str, Any]:
     return data
 
 
+def _periodic_snapshot(selected: str) -> dict[str, Any]:
+    """Local refresh by default. Optional remote check of selected catalogue only."""
+    if os.environ.get("DSOXLAB_CATALOG_CHECK_UPDATES", "").strip().lower() not in {
+        "1", "true", "yes", "on", "oui",
+    }:
+        return snapshot(selected)
+    raw = os.environ.get("DSOXLAB_CATALOG_CHECK_INTERVAL", "24")
+    hours = int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else 24
+    hours = hours if 1 <= hours <= 168 else 24
+    entries, roots = _catalogs()
+    entry = next((e for e in entries if e["id"] == selected), None)
+    root = roots.get(selected)
+    if entry and entry["managed"] and root is not None and catalog_status.due(root, hours):
+        return _check_updates(selected)
+    return snapshot(selected)
+
+
 def main() -> None:
     # Private host bridge called by WASM using separated arguments. No secrets
     # or untrusted stdout/stderr are sent to the renderer.
     args = sys.argv[1:]
     if len(args) == 2 and args[0] == "snapshot":
         print(json.dumps(snapshot(args[1]), ensure_ascii=False))
+    elif len(args) == 2 and args[0] == "periodic":
+        print(json.dumps(_periodic_snapshot(args[1]), ensure_ascii=False))
     elif len(args) == 2 and args[0] == "check-updates":
         print(json.dumps(_check_updates(args[1]), ensure_ascii=False))
     elif len(args) == 6 and args[0] == "request":
