@@ -114,13 +114,30 @@ struct Snapshot {
     error: Option<String>,
     #[serde(default)]
     remote_checked: Option<bool>,
+    #[serde(default)]
+    admin: AdminData,
 }
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct AdminData {
+    settings: Option<Vec<SettingRow>>,
+    traces: Option<Vec<TraceRow>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SettingRow { key: String, value: serde_json::Value, source: String, environment: String }
+
+#[derive(Clone, Debug, Deserialize)]
+struct TraceRow { id: String, size: u64, modified: String }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AdminView { Settings, Logs }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
-    Global, GlobalHit(usize), CheckUpdates,
+    Global, GlobalHit(usize), CheckUpdates, Admin(AdminView), AdminRow(usize), AdminAction(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +167,8 @@ pub struct Dashboard {
     global_query: String,
     global_cursor: usize,
     global_focus: Option<(String, String)>,
+    admin_view: Option<AdminView>,
+    admin_cursor: usize,
     timer_armed: bool,
     refresh_interval: u32,
     cursor: usize,
@@ -165,6 +184,7 @@ impl Dashboard {
         Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
             selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), notice: get("notice"),
             catalog_view: get("view") != "labs",
+            admin_view: match get("view").as_str() { "settings" => Some(AdminView::Settings), "logs" => Some(AdminView::Logs), _ => None },
             refresh_interval: get("refresh_interval").parse::<u32>().ok().filter(|v| *v <= 3600).unwrap_or(60),
             ..Self::default() }
     }
@@ -338,14 +358,61 @@ impl Dashboard {
             req.action.into(), req.catalog, req.lab, target]);
     }
 
+    fn admin_rows(&self) -> usize {
+        self.data.as_ref().map_or(0, |d| match self.admin_view {
+            Some(AdminView::Settings) => d.admin.settings.as_ref().map_or(0, Vec::len),
+            Some(AdminView::Logs) => d.admin.traces.as_ref().map_or(0, Vec::len),
+            None => 0,
+        })
+    }
+
+    fn admin_request(&mut self, action: &'static str) {
+        if self.admin_view.is_none() || self.pending || !self.allowed || self.confirmation.is_some() { return; }
+        let item = match action {
+            "doctor" | "support" => Some(String::new()),
+            "config_edit" | "config_reset" if self.admin_view == Some(AdminView::Settings) =>
+                self.data.as_ref().and_then(|d| d.admin.settings.as_ref()?.get(self.admin_cursor)).map(|r| r.key.clone()),
+            "show_log" if self.admin_view == Some(AdminView::Logs) =>
+                self.data.as_ref().and_then(|d| d.admin.traces.as_ref()?.get(self.admin_cursor)).map(|r| r.id.clone()),
+            _ => None,
+        };
+        if let Some(item) = item {
+            self.confirmation = Some(Request { action, catalog: "@admin".into(), lab: item, target: None });
+        }
+    }
+
+    fn admin_key(&mut self, key: Key) -> bool {
+        match key {
+            Key::Esc | Key::Char('1') => self.activate(Intent::Catalogs),
+            Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('3') => self.activate(Intent::Global),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Up => self.admin_cursor = self.admin_cursor.saturating_sub(1),
+            Key::Down => self.admin_cursor = (self.admin_cursor + 1).min(self.admin_rows().saturating_sub(1)),
+            Key::Home => self.admin_cursor = 0,
+            Key::End => self.admin_cursor = self.admin_rows().saturating_sub(1),
+            Key::Enter => self.admin_request(if self.admin_view == Some(AdminView::Settings) { "config_edit" } else { "show_log" }),
+            Key::Char('x') => self.admin_request("config_reset"),
+            Key::Char('d') => self.admin_request("doctor"),
+            Key::Char('b') => self.admin_request("support"),
+            Key::Char('R') => self.refresh(),
+            _ => return false,
+        }
+        true
+    }
+
     fn activate(&mut self, intent: Intent) {
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
-            Intent::Global => { self.global_view = true; self.search = false; }
+            Intent::Admin(view) => { self.admin_view = Some(view); self.global_view = false; self.search = false; self.admin_cursor = 0; }
+            Intent::AdminRow(i) => self.admin_cursor = i.min(self.admin_rows().saturating_sub(1)),
+            Intent::AdminAction(action) => self.admin_request(action),
+            Intent::Global => { self.admin_view = None; self.global_view = true; self.search = false; }
             Intent::GlobalHit(i) => self.open_global_hit(i),
-            Intent::Catalogs => { self.global_view = false; self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
-            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.global_view = false; self.catalog_view = false; self.cursor = 0; self.search = false; },
+            Intent::Catalogs => { self.admin_view = None; self.global_view = false; self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
+            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.admin_view = None; self.global_view = false; self.catalog_view = false; self.cursor = 0; self.search = false; },
             Intent::Catalog(i) => {
                 if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.get(i)) {
                     self.selected = c.id.clone();
@@ -382,6 +449,7 @@ impl Dashboard {
             }
             return true;
         }
+        if self.admin_view.is_some() { return self.admin_key(key); }
         if self.global_view { return self.global_key(key); }
         if self.search {
             match key {
@@ -409,6 +477,8 @@ impl Dashboard {
             Key::Char('1') => self.activate(Intent::Catalogs),
             Key::Char('2') => self.activate(Intent::Labs),
             Key::Char('3') => self.activate(Intent::Global),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
             Key::Char('/') => self.activate(Intent::Search),
             Key::Char('f') => self.activate(Intent::Filter),
             Key::Char('R') => self.activate(Intent::Refresh),
@@ -453,6 +523,8 @@ impl Dashboard {
             Key::Char('/') => self.search = true,
             Key::Char('1') | Key::Esc => self.activate(Intent::Catalogs),
             Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
             Key::Char('R') => self.refresh(),
             _ => return false,
         }
@@ -498,6 +570,8 @@ impl Dashboard {
                     if let Some(intent) = self.actions.get(i).cloned() { self.activate(intent); }
                 } else { return false; }
             }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.admin_view.is_some() => self.admin_cursor = self.admin_cursor.saturating_sub(n),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.admin_view.is_some() => self.admin_cursor = self.admin_cursor.saturating_add(n).min(self.admin_rows().saturating_sub(1)),
             Event::Mouse(Mouse::ScrollUp(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_sub(n),
             Event::Mouse(Mouse::ScrollDown(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_add(n).min(self.global_matches().len().saturating_sub(1)),
             Event::Mouse(Mouse::ScrollUp(n)) => self.cursor = self.cursor.saturating_sub(n),
@@ -518,6 +592,7 @@ impl Dashboard {
                     self.notice = if checked { "Références Git récupérées / Upstream fetched" } else { "Vérification distante échouée / Remote check failed" }.into();
                 }
                 self.data = Some(data);
+                self.admin_cursor = self.admin_cursor.min(self.admin_rows().saturating_sub(1));
                 if !self.catalog().is_some_and(|c| c.installed) { self.catalog_view = true; }
                 self.cursor = if self.catalog_view {
                     self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0)
@@ -572,6 +647,12 @@ impl Dashboard {
             if req.action == "install_external" {
                 frame.line(tr(" Vous saisirez l’URL HTTPS dans le terminal hôte.", " Enter the HTTPS URL in the host terminal."), Style::Normal);
             }
+            if req.action == "show_log" {
+                frame.line(tr(" Trace locale potentiellement sensible. Ne pas partager sans relecture.", " Potentially sensitive local trace. Review before sharing."), Style::Warn);
+            }
+            if req.action == "config_edit" {
+                frame.line(tr(" Saisissez la nouvelle valeur dans le terminal hôte.", " Enter the new value in the host terminal."), Style::Normal);
+            }
             if req.action == "update_all" {
                 frame.line(tr(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs."), Style::Warn);
             }
@@ -598,11 +679,15 @@ impl Dashboard {
             self.actions = actions;
             return frame;
         }
+        if let Some(view) = self.admin_view { return self.build_admin(frame, rows, cols, view); }
         let ready = self.allowed && !self.pending;
         Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, if self.catalog_view { Style::Active } else { Style::Button }, ready);
         Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready && self.catalog().is_some_and(|c| c.installed));
         Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("R Actualiser", "R Refresh"), Intent::Refresh, Style::Button, ready);
+        frame.end_buttons();
+        Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
         frame.end_buttons();
         if self.catalog_view {
             Self::button(&mut actions, &mut frame, tr("e + Catalogue externe", "e + External catalogue"), Intent::Request("install_external"), Style::Button, ready);
@@ -726,6 +811,56 @@ impl Dashboard {
             }
         }
         frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("F10", tr("Quitter", "Quit"), 0)]);
+        self.actions = actions;
+        frame
+    }
+
+    fn build_admin(&mut self, mut frame: Frame, rows: usize, cols: usize, view: AdminView) -> Frame {
+        let mut actions = Vec::new();
+        let fr = self.fr();
+        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let ready = self.allowed && !self.pending;
+        Self::button(&mut actions, &mut frame, tr("1 Retour", "1 Back"), Intent::Catalogs, Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), if view == AdminView::Settings { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), if view == AdminView::Logs { Style::Active } else { Style::Button }, ready);
+        frame.end_buttons();
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if !self.notice.is_empty() { frame.line(&self.notice, Style::Muted); }
+        let count = rows.saturating_sub(frame.row() + 6).max(1);
+        let start = self.admin_cursor.saturating_sub(count - 1);
+        if view == AdminView::Settings {
+            frame.line(tr(" Préférences effectives · valeur / provenance", " Effective preferences · value / source"), Style::H2);
+            if let Some(settings) = self.data.as_ref().and_then(|d| d.admin.settings.as_ref()) {
+                for (i, row) in settings.iter().enumerate().skip(start).take(count) {
+                    let value = row.value.as_str().map(str::to_owned).unwrap_or_else(|| row.value.to_string());
+                    let label = ui::clip(&format!("{} = {} [{}]", row.key, value, row.source), cols.saturating_sub(3));
+                    Self::button(&mut actions, &mut frame, &label, Intent::AdminRow(i), if i == self.admin_cursor { Style::Active } else { Style::Button }, ready);
+                    frame.end_buttons();
+                }
+                if let Some(row) = settings.get(self.admin_cursor) {
+                    frame.line(&ui::clip(&format!("Env: {}", row.environment), cols), Style::Muted);
+                }
+            } else { frame.line(tr(" Service de configuration indisponible", " Preference service unavailable"), Style::Warn); }
+            Self::button(&mut actions, &mut frame, tr("Entrée Modifier", "Enter Edit"), Intent::AdminAction("config_edit"), Style::Primary, ready && self.admin_rows() > 0);
+            Self::button(&mut actions, &mut frame, tr("x Réinitialiser", "x Reset"), Intent::AdminAction("config_reset"), Style::Button, ready && self.admin_rows() > 0);
+        } else {
+            frame.line(tr(" Traces Ansible locales · date UTC / taille", " Local Ansible traces · UTC date / size"), Style::H2);
+            if let Some(traces) = self.data.as_ref().and_then(|d| d.admin.traces.as_ref()) {
+                for (i, row) in traces.iter().enumerate().skip(start).take(count) {
+                    let label = ui::clip(&format!("{} {} B {}", row.modified, row.size, row.id), cols.saturating_sub(3));
+                    Self::button(&mut actions, &mut frame, &label, Intent::AdminRow(i), if i == self.admin_cursor { Style::Active } else { Style::Button }, ready);
+                    frame.end_buttons();
+                }
+                if traces.is_empty() { frame.line(tr(" Aucune trace conservée", " No retained traces"), Style::Muted); }
+                if let Some(row) = traces.get(self.admin_cursor) { frame.line(&ui::clip(&row.id, cols), Style::Muted); }
+            } else { frame.line(tr(" Service de journaux indisponible", " Log service unavailable"), Style::Warn); }
+            Self::button(&mut actions, &mut frame, tr("Entrée Lire", "Enter Read"), Intent::AdminAction("show_log"), Style::Primary, ready && self.admin_rows() > 0);
+            Self::button(&mut actions, &mut frame, "d Doctor", Intent::AdminAction("doctor"), Style::Button, ready);
+            Self::button(&mut actions, &mut frame, "b Support", Intent::AdminAction("support"), Style::Button, ready);
+        }
+        frame.end_buttons();
+        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("R", tr("Actualiser", "Refresh"), 1), ("Esc", tr("Retour", "Back"), 0)]);
         self.actions = actions;
         frame
     }
@@ -864,6 +999,20 @@ mod tests {
         d.pending = false;
         d.confirmation = Some(Request { action: "install", catalog: "demo".into(), lab: String::new(), target: None });
         assert!(!d.should_refresh());
+    }
+
+    #[test]
+    fn admin_actions_use_only_selected_metadata() {
+        let mut d = Dashboard { allowed: true, admin_view: Some(AdminView::Settings), ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"","catalogs":[],"labs":[],"account":{"state":"unavailable","portal":""},"admin":{"settings":[{"key":"ansible.verbosity","value":2,"source":"user","environment":"DSOXLAB_ANSIBLE_VERBOSITY"}],"traces":[]}}"#);
+        d.admin_request("show_log");
+        assert!(d.confirmation.is_none());
+        d.admin_request("config_edit");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(req.lab, "ansible.verbosity");
+        assert_eq!(req.catalog, "@admin");
+        d.activate(Intent::Cancel);
+        assert!(d.confirmation.is_none());
     }
 
     #[test]
