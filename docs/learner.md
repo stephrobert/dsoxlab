@@ -496,3 +496,18 @@ It neither installs Zellij nor changes your personal configuration. Omit
 7. Test a shell lab, local VM session and multi-host lab; verify cwd, opened hosts and validation.
 
 With `start --immersive`, the Zellij preflight runs before context changes, diagnostics and provisioning.
+
+## Resume a lab without resetting it
+
+After preparing a lab with `start` or `run`, leave the terminal and return to the same catalog:
+
+```bash
+dsoxlab resume
+dsoxlab resume --immersive
+```
+
+Resume opens a **new session** in the last prepared environment. It never replays setup.yaml, starts services or provisions infrastructure. Working files and recorded results remain in place. Immersive mode rebuilds the lab layout including SSH roles; it does not restore terminated Vim processes or terminal buffers.
+
+A local XDG state marker records the lab, target and provider. Any change to the Terraform state causes a conservative refusal, even if unrelated to the lab. Required hosts must pass the existing SSH reachability probe, which may refuse private hosts reachable only through a bastion. Shell labs must retain their original working directory. Declared services must still be running.
+
+Only the last active lab prepared with this version can be resumed. Another run, clean, reset or destroy invalidates the marker before modifying the environment, even if that operation later fails. Resume never changes the target or provider automatically. Missing or changed environments are refused rather than rebuilt. This marker cannot prove that external changes did not occur.
