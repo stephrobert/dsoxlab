@@ -201,3 +201,28 @@ branch; integration with the separate global TOML preferences PR #435
 remains to be done. When the timer is disabled, automatic remote checks
 are disabled too. Updates remain explicit, fast-forward only through the
 existing CLI. No automatic reset or cleanup is performed.
+
+
+### Administrative screens
+
+Press 4 for settings or 5 for journals. Settings display the effective
+value, source and environment override. Enter edits a supported key on the
+host TTY and x resets it, after confirmation. The canonical typed preferences
+service from PR #435 performs all validation and persistence; no second
+configuration file exists. The refresh timer and optional remote checks
+use these preferences when the service is present. Settings applied to
+session construction take effect on reopening the dashboard.
+
+Journals list only retained trace IDs, UTC timestamps and sizes. Enter
+opens a selected local trace on the host TTY after confirmation; raw
+output never enters the WASM or its snapshot. The host rejects arbitrary
+paths and raw trace viewing when an active verdict-only lab cannot be
+excluded. d runs doctor and b displays the support report without opening
+or submitting an issue. The timer pauses in administrative screens.
+After a nonzero, non-interrupted lab exit accompanied by a newly retained
+trace, the dashboard opens the journal index. This is a diagnostic hint,
+not a definitive correlation of the trace to the failed operation.
+
+The dashboard is independently buildable: if the diagnostics PR #435
+has not been integrated, settings and trace services explicitly appear
+unavailable. The two branches must be tested together before acceptance.
