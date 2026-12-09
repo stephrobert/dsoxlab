@@ -53,3 +53,28 @@ def test_fetch_does_not_change_worktree(tmp_path: Path, monkeypatch: pytest.Monk
     assert not catalog_status.fetch(local)
     assert catalog_status.status(local)["check_ok"] is False
     assert not catalog_status.due(local, 24)
+
+
+def test_git_preserves_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dsoxlab.utils.shell import CommandResult
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "agent.sock"))
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
+    monkeypatch.setenv("GIT_OPTIONAL_LOCKS", "1")
+    captured: dict[str, str] = {}
+
+    def fake_run(cmd: list[str], *, check: bool, timeout: int,
+                 env: dict[str, str]) -> CommandResult:
+        assert cmd == ["git", "-C", str(tmp_path), "status"]
+        assert not check
+        assert timeout == 15
+        captured.update(env)
+        return CommandResult(0, "", "")
+
+    monkeypatch.setattr(catalog_status, "run_command", fake_run)
+    assert catalog_status._git(tmp_path, "status").ok
+    assert captured["HOME"] == str(tmp_path)
+    assert captured["SSH_AUTH_SOCK"] == str(tmp_path / "agent.sock")
+    assert captured["GIT_TERMINAL_PROMPT"] == "0"
+    assert captured["GIT_OPTIONAL_LOCKS"] == "0"
