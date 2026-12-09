@@ -28,6 +28,10 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab clean` | Supprime toutes les ressources créées par le lab. |
 | `dsoxlab completion install` | Installe l'auto-complétion pour le shell courant (zsh, bash). |
 | `dsoxlab completion show` | Imprime le script de complétion sur la sortie standard, sans rien écrire. |
+| `dsoxlab config get` | Lit une préférence effective. |
+| `dsoxlab config reset` | Retire une préférence enregistrée. |
+| `dsoxlab config set` | Modifie une préférence utilisateur prise en charge. |
+| `dsoxlab config show` | Affiche les préférences effectives et leur provenance. |
 | `dsoxlab course` | Affiche tout le cours ; --section, --next ou --prev en servent une section à la fois. |
 | `dsoxlab demo` | Installe un catalogue de démonstration et joue un premier lab, sans rien cloner ni provisionner. |
 | `dsoxlab destroy` | Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. |
