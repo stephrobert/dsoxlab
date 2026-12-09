@@ -109,3 +109,51 @@ disabled validation while a check runs, use mouse and keyboard search, verify
 no score bar on a verdict-only exam, and focus the real SSH pane to test Vim.
 
 References: https://ratatui.rs/concepts/backends/ and https://docs.rs/ratatui/0.30.2/ratatui/buffer/struct.Buffer.html. The click map uses the same rectangles as the widgets. The output adapter does not interpret catalog text as ANSI, and emits only typed colors/modifiers. Review the CI-generated Cargo.lock before distribution; no new plugin permissions are needed.
+
+
+## Catalogue dashboard (experimental)
+
+Run `dsoxlab tui` outside Zellij, with the packaged WASM or an up-to-date
+local WASM override. No catalogue or provisioned VM is required to open
+the dashboard. Existing immersive lab commands remain unchanged.
+
+- **1 Catalogs:** select a known/installed catalogue using the mouse or
+  arrows and Enter. Explicitly install, update, activate or remove a
+  managed catalogue. A local checkout/demo is browsable but not removed.
+- **2 Labs:** browse the selected installed catalogue. Search with `/`
+  by title, ID, section, level, kind, skill or difficulty; cycle filters
+  with `f`. Progress distinguishes unattempted, passed, failed and unknown.
+  Scores are supplied by the existing filtered result service; verdict-only
+  exams expose no score or criteria. Counts reflect the last recorded
+  verdict, not an assertion that the current lab files match an old score.
+- **Enter / s / r:** start or resume the selected lab after confirmation.
+  The parent invokes the existing CLI with an explicit catalogue root.
+  An active or prepared environment must be explicitly cleaned first.
+  If a marker is missing or no longer valid, use the normal CLI to recover.
+- **g / x:** open an allowed guide or explicitly clean the verified
+  environment. Clean retains the CLI's own confirmation.
+- **l / p / o:** log in, send the selected catalogue's local proofs or log out.
+  The account state is local metadata, not a live authentication check.
+  OAuth and the browser callback stay in Python/the host TTY. No token is
+  serialized to the plugin. Push retains the engine's existing merge semantics
+  and does not import distant progress. Nothing is sent automatically.
+- **R / F10:** refresh or quit.
+
+The first version uses an explicit handoff: the dashboard's private Zellij
+session closes, the host runs the existing command, then reopens the
+dashboard. This permits the current `start --immersive` and
+`resume --immersive` flow without nested multiplexers or duplicated
+provisioning. It is not yet a single persistent Zellij session. The dashboard
+requests RunCommands and ChangeApplicationState; the current lab reader
+retains its own permission requirements.
+
+```sh
+cargo run --locked -- --preview 36 100 dashboard
+cargo run --locked -- --preview 24 40 dashboard
+```
+
+Previews use synthetic data in the real renderer. A live test with the installed
+Zellij client, shell/VM labs and the browser callback is required before
+shipping. External repository URL entry, catalogue-wide aggregate navigation,
+persistent synchronization receipts and a single-session controller are
+follow-up work. The graphical refactoring in #433 is a separate branch.
