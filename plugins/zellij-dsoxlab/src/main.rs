@@ -1,3 +1,6 @@
+mod ui;
+use ui::{Control, Frame, Style};
+
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::PathBuf};
 use unicode_width::UnicodeWidthChar;
@@ -167,6 +170,14 @@ fn check_summary(bytes: &[u8], fr: bool) -> Option<String> {
     Some(result)
 }
 
+fn visible_score(bytes: &[u8]) -> Option<(u64, u64)> {
+    let c = serde_json::from_slice::<Report>(bytes).ok()?.check;
+    if c.output_withheld || !matches!(c.status.as_str(), "passed" | "failed") || c.max_score == 0 {
+        return None;
+    }
+    Some((c.score.min(c.max_score), c.max_score))
+}
+
 fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut result = Vec::new();
@@ -199,6 +210,11 @@ struct Ui {
     selected: View,
     pages: BTreeMap<View, Page>,
     notice: String,
+    frame: Frame,
+    search: Option<String>,
+    editing_search: bool,
+    help_open: bool,
+    score: Option<(u64, u64)>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -217,6 +233,10 @@ impl Ui {
     }
 
     fn select(&mut self, view: View) {
+        if self.selected != view {
+            self.search = None;
+            self.editing_search = false;
+        }
         self.selected = view;
         // Reading a previous result must not trigger a new graded attempt.
         if !self.page().loaded && !self.busy(view) {
@@ -231,6 +251,10 @@ impl Ui {
     fn reserve(&mut self, action: Action) -> Option<u64> {
         if !self.allowed || !self.config.valid() || self.busy(action.view()) {
             return None;
+        }
+        if self.selected != action.view() || action != Action::Check {
+            self.search = None;
+            self.editing_search = false;
         }
         self.selected = action.view();
         self.request_id = self.request_id.checked_add(1)?;
@@ -272,6 +296,13 @@ impl Ui {
         } else {
             "Command failed. Consult the DSOXLab CLI on the host."
         };
+        if action == Action::Check {
+            // Derive display state from the same authoritative policy as the
+            // result text; no score survives an exam or failed transport.
+            self.score = if matches!(code, Some(0 | 1)) && stdout.len() <= 2 * 1024 * 1024 {
+                visible_score(stdout)
+            } else { None };
+        }
         let text = if stdout.len() > 2 * 1024 * 1024 {
             if fr { "Réponse trop volumineuse. Utilisez la CLI." }
             else { "Response too large. Use the CLI." }.into()
@@ -294,6 +325,184 @@ impl Ui {
         let page = self.page();
         page.scroll = page.scroll.saturating_sub(n);
     }
+
+    fn activate(&mut self, control: Control) {
+        match control {
+            Control::Mission => self.select(View::Challenge),
+            Control::Course => self.select(View::Course),
+            Control::Results => self.select(View::Results),
+            Control::Check => self.start(Action::Check),
+            Control::Previous => self.start(Action::CoursePrev),
+            Control::Next => self.start(Action::CourseNext),
+            Control::All => self.start(Action::Course),
+            Control::Search => {
+                self.search.get_or_insert_with(String::new);
+                self.editing_search = true;
+            }
+            Control::CloseSearch => {
+                self.search = None;
+                self.editing_search = false;
+            }
+            Control::FindNext => {
+                self.editing_search = false;
+                self.find_next();
+            }
+            Control::Help => { self.help_open = true; self.editing_search = false; }
+            Control::CloseHelp => self.help_open = false,
+            Control::Up => self.up(1),
+            Control::Down => self.down(1),
+        }
+    }
+
+    fn find_next(&mut self) {
+        let Some(query) = self.search.as_ref().filter(|q| !q.is_empty()) else { return };
+        let query = query.to_lowercase();
+        let width = self.content_width();
+        let page = self.page();
+        let lines = wrap(&page.text, width);
+        let len = lines.len();
+        if len == 0 { return; }
+        let start = page.scroll.saturating_add(1).min(len);
+        if let Some(index) = (start..len).chain(0..start)
+            .find(|&i| lines[i].to_lowercase().contains(&query)) {
+            page.scroll = index.min(page.max_scroll);
+        }
+    }
+
+    fn content_width(&self) -> usize {
+        self.frame_width().saturating_sub(2).max(1)
+    }
+
+    fn frame_width(&self) -> usize {
+        self.frame.width()
+    }
+
+    fn build_frame(&mut self, rows: usize, cols: usize) -> Frame {
+        let mut frame = Frame::new(rows, cols);
+        if rows == 0 || cols == 0 { return frame; }
+        let fr = self.config.fr();
+        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        if rows < 12 || cols < 18 {
+            frame.line(" DSOXLab ", Style::Header);
+            frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
+            frame.line("1 / 2 / 3 / 4", Style::Normal);
+            return frame;
+        }
+        frame.line(" DSOXLab  /  WORKSPACE ", Style::Header);
+        let target = if self.config.target.is_empty() { tr("Local", "Local") } else { &self.config.target };
+        frame.line(&format!("{} · {}", self.config.lab, target), Style::Muted);
+
+        if self.help_open {
+            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+            frame.end_buttons();
+            for text in [
+                tr("1 Mission · 2 Cours · 3 Résultats", "1 Mission · 2 Course · 3 Results"),
+                tr("4 Lance une validation", "4 Runs a check"),
+                tr("p/n Sections · a Tout", "p/n Sections · a All"),
+                tr("/ Rechercher · Entrée Suivant", "/ Search · Enter Next"),
+                tr("Flèches / Page / Home / End", "Arrows / Page / Home / End"),
+                tr("F6 Changer de panneau", "F6 Switch pane"),
+                tr("F10 Fermer la session", "F10 Close workspace"),
+                tr("Les raccourcis Vim restent dans le SSH.", "Vim shortcuts stay in SSH."),
+            ] {
+                for line in wrap(text, cols) {
+                    if frame.row() >= rows.saturating_sub(1) { break; }
+                    frame.line(&line, Style::Normal);
+                }
+            }
+            frame.footer(tr(" Aide DSOXLab ", " DSOXLab help "));
+            return frame;
+        }
+
+        for (view, label, control) in [
+            (View::Challenge, tr("1 Mission", "1 Mission"), Control::Mission),
+            (View::Course, tr("2 Cours", "2 Course"), Control::Course),
+            (View::Results, tr("3 Résultats", "3 Results"), Control::Results),
+        ] {
+            frame.button(label, control,
+                if self.selected == view { Style::Active } else { Style::Button }, true);
+        }
+        frame.end_buttons();
+        let checking = self.busy(View::Results);
+        frame.button(
+            if checking { tr("Validation…", "Checking…") } else { tr("▶ 4 Valider", "▶ 4 Check") },
+            Control::Check, Style::Primary, self.allowed && !checking,
+        );
+        frame.button("? ", Control::Help, Style::Button, true);
+        frame.end_buttons();
+
+        let course = self.selected == View::Course;
+        if course {
+            let ready = self.allowed && !self.busy(View::Course);
+            frame.button(tr("‹ Préc.", "‹ Prev"), Control::Previous, Style::Button, ready);
+            frame.button(tr("Suiv. ›", "Next ›"), Control::Next, Style::Button, ready);
+            frame.button(tr("Tout", "All"), Control::All, Style::Button, ready);
+            frame.end_buttons();
+        }
+        let readable = self.selected != View::Results;
+        if readable {
+            if let Some(query) = self.search.as_ref() {
+                frame.line(&format!("{} {}{}", tr("Recherche:", "Search:"), query,
+                    if self.editing_search { "▏" } else { "" }), Style::Active);
+                frame.button(tr("Suivant", "Next match"), Control::FindNext, Style::Button, !query.is_empty());
+                frame.button("×", Control::CloseSearch, Style::Button, true);
+            } else {
+                frame.button(tr("/ Rechercher", "/ Search"), Control::Search, Style::Button, true);
+            }
+            frame.end_buttons();
+        }
+        if let Some((score, max)) = self.score {
+            let label = format!("{score}/{max} pts");
+            frame.line(&label, Style::Good);
+            frame.line(&ui::progress(score, max, cols.saturating_sub(1)), Style::Good);
+        }
+
+        // Every frame is rebuilt at the new size; stale click regions are discarded.
+        let busy = self.busy(self.selected);
+        let notice = self.notice.clone();
+        let selected = self.selected;
+        let query = self.search.as_ref().map(|q| q.to_lowercase()).unwrap_or_default();
+        let page = self.page();
+        let content = if !notice.is_empty() { notice.as_str() }
+            else if busy && !page.loaded { tr("Chargement…", "Loading…") }
+            else if !page.loaded && selected == View::Results {
+                tr("Aucune tentative. Cliquez sur Valider.", "No attempt yet. Click Check.")
+            } else { page.text.as_str() };
+        let body = wrap(content, cols.saturating_sub(2).max(1));
+        let available = rows.saturating_sub(frame.row().saturating_add(2));
+        page.max_scroll = body.len().saturating_sub(available.max(1));
+        page.scroll = page.scroll.min(page.max_scroll);
+        if available > 0 {
+            let total = body.len();
+            let scroll = page.scroll;
+            for (index, line) in body.iter().enumerate().skip(scroll).take(available) {
+                frame.span(" ", Style::Normal);
+                let style = if !query.is_empty() && line.to_lowercase().contains(&query) { Style::Match }
+                    else if line.starts_with("[passed]") { Style::Good }
+                    else if line.starts_with("[failed]") { Style::Bad }
+                    else { Style::Normal };
+                frame.span(line, style);
+                if total > available {
+                    let marker = if index == scroll { "▲" }
+                        else if index == scroll + available - 1 { "▼" } else { "│" };
+                    frame.right(marker, Style::Muted);
+                }
+                frame.newline();
+            }
+            if frame.row() < rows - 1 {
+                frame.button("↑", Control::Up, Style::Button, page.scroll > 0);
+                frame.button("↓", Control::Down, Style::Button, page.scroll < page.max_scroll);
+                frame.span(&format!(" {}/{}", (page.scroll + 1).min(total), total), Style::Muted);
+            }
+        }
+        // Never overwrite an action with a footer on a short terminal.
+        if frame.row() < rows - 1 {
+            frame.footer(if checking { tr(" Validation en cours… ", " Checking… ") }
+                else { tr(" F6 Panneau · F10 Quitter ", " F6 Pane · F10 Quit ") });
+        }
+        frame
+    }
+
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -324,26 +533,50 @@ impl ZellijPlugin for Ui {
             Event::RunCommandResult(code, stdout, _, context) => {
                 self.finish(code, &stdout, &context);
             }
-            Event::Key(key) if key.key_modifiers.is_empty() => match key.bare_key {
-                BareKey::Char('1') => self.select(View::Challenge),
-                BareKey::Char('2') => self.select(View::Course),
-                BareKey::Char('3') => self.select(View::Results),
-                BareKey::Char('4') => self.start(Action::Check),
-                BareKey::Char('n') if self.selected == View::Course => self.start(Action::CourseNext),
-                BareKey::Char('p') if self.selected == View::Course => self.start(Action::CoursePrev),
-                BareKey::Char('a') if self.selected == View::Course => self.start(Action::Course),
-                BareKey::Up => self.up(1),
-                BareKey::Down => self.down(1),
-                BareKey::PageUp => self.up(10),
-                BareKey::PageDown => self.down(10),
-                BareKey::Home => self.page().scroll = 0,
-                BareKey::End => { let page = self.page(); page.scroll = page.max_scroll; },
-                _ => return false,
-            },
-            Event::Mouse(Mouse::LeftClick(1, _)) => self.select(View::Challenge),
-            Event::Mouse(Mouse::LeftClick(2, _)) => self.select(View::Course),
-            Event::Mouse(Mouse::LeftClick(3, _)) => self.select(View::Results),
-            Event::Mouse(Mouse::LeftClick(4, _)) => self.start(Action::Check),
+            Event::Key(key) if key.key_modifiers.is_empty() => {
+                if self.help_open {
+                    if matches!(key.bare_key, BareKey::Esc | BareKey::Char('?')) {
+                        self.help_open = false;
+                    } else { return false; }
+                } else if self.editing_search {
+                    match key.bare_key {
+                        BareKey::Esc => self.activate(Control::CloseSearch),
+                        BareKey::Enter => self.activate(Control::FindNext),
+                        BareKey::Backspace => { if let Some(q) = self.search.as_mut() { q.pop(); } },
+                        BareKey::Char(c) if !c.is_control() => {
+                            if let Some(q) = self.search.as_mut() {
+                                if q.chars().count() < 128 { q.push(c); }
+                            }
+                        }
+                        _ => return false,
+                    }
+                } else {
+                    match key.bare_key {
+                        BareKey::Char('1') => self.activate(Control::Mission),
+                        BareKey::Char('2') => self.activate(Control::Course),
+                        BareKey::Char('3') => self.activate(Control::Results),
+                        BareKey::Char('4') => self.activate(Control::Check),
+                        BareKey::Char('n') if self.selected == View::Course => self.activate(Control::Next),
+                        BareKey::Char('p') if self.selected == View::Course => self.activate(Control::Previous),
+                        BareKey::Char('a') if self.selected == View::Course => self.activate(Control::All),
+                        BareKey::Char('/') if self.selected != View::Results => self.activate(Control::Search),
+                        BareKey::Enter if self.search.is_some() => self.activate(Control::FindNext),
+                        BareKey::Esc => self.activate(Control::CloseSearch),
+                        BareKey::Char('?') => self.activate(Control::Help),
+                        BareKey::Up => self.up(1),
+                        BareKey::Down => self.down(1),
+                        BareKey::PageUp => self.up(10),
+                        BareKey::PageDown => self.down(10),
+                        BareKey::Home => self.page().scroll = 0,
+                        BareKey::End => { let page = self.page(); page.scroll = page.max_scroll; },
+                        _ => return false,
+                    }
+                }
+            }
+            Event::Mouse(Mouse::LeftClick(row, col)) => {
+                if let Some(control) = self.frame.click(row, col) { self.activate(control); }
+                else { return false; }
+            }
             Event::Mouse(Mouse::ScrollUp(n)) => self.up(n),
             Event::Mouse(Mouse::ScrollDown(n)) => self.down(n),
             _ => return false,
@@ -352,40 +585,8 @@ impl ZellijPlugin for Ui {
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
-        if rows == 0 || cols == 0 { return; }
-        let fr = self.config.fr();
-        let menu = if fr { ["1  Mission", "2  Cours", "3  Résultats", "4  Lancer validation"] }
-                   else { ["1  Challenge", "2  Course", "3  Results", "4  Run check"] };
-        let mut lines = vec!["DSOXLab".to_owned()];
-        for (i, label) in menu.iter().enumerate() {
-            let view = [View::Challenge, View::Course, View::Results, View::Results][i];
-            let prefix = if i < 3 && self.selected == view { "> " } else { "  " };
-            let busy = if self.busy(view) { " …" } else { "" };
-            lines.push(format!("{prefix}{label}{busy}"));
-        }
-        lines.push(if self.selected == View::Course {
-            if fr { "p Préc. / n Suiv. / a Tout" } else { "p Prev / n Next / a All" }.into()
-        } else { "----------------".into() });
-        let busy = self.busy(self.selected);
-        let notice = self.notice.clone();
-        let selected = self.selected;
-        let page = self.page();
-        let content = if !notice.is_empty() { notice.as_str() }
-            else if busy && !page.loaded { if fr { "Chargement…" } else { "Loading…" } }
-            else if !page.loaded && selected == View::Results {
-                if fr { "Aucune tentative. Choisissez 4 pour valider." }
-                else { "No attempt yet. Choose 4 to run checks." }
-            } else { page.text.as_str() };
-        let body = wrap(content, cols);
-        let available = rows.saturating_sub(lines.len());
-        page.max_scroll = body.len().saturating_sub(available.max(1));
-        page.scroll = page.scroll.min(page.max_scroll);
-        lines.extend(body.into_iter().skip(page.scroll).take(available));
-        for line in lines.into_iter().take(rows) {
-            // Menus occupy exactly one row even on a narrow terminal.
-            let clipped = wrap(&line, cols).into_iter().next().unwrap_or_default();
-            println!("{clipped}");
-        }
+        self.frame = self.build_frame(rows, cols);
+        print!("{}", self.frame.ansi());
     }
 }
 
@@ -478,6 +679,42 @@ mod tests {
             lab: "local-lab".into(), ..Config::default() };
         assert!(config.valid());
         assert!(!config.argv(Action::Check).contains(&"--target".into()));
+    }
+
+    #[test]
+    fn score_policy_never_leaks_exam_details() {
+        let json = br#"{"check":{"status":"passed","passed":2,"total":2,"score":100,"max_score":100,"output_withheld":true}}"#;
+        assert_eq!(visible_score(json), None);
+        let json = br#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":false}}"#;
+        assert_eq!(visible_score(json), Some((50, 100)));
+    }
+
+    #[test]
+    fn resize_rebuilds_hitboxes_and_disables_check_while_pending() {
+        let mut ui = ready_ui();
+        let wide = ui.build_frame(30, 50);
+        assert!(wide.visible_rows().iter().any(|l| l.contains("4 Check")));
+        let id = ui.reserve(Action::Check).unwrap();
+        let narrow = ui.build_frame(22, 24);
+        assert!((0..22).all(|row| (0..24).all(|col| narrow.click(row, col) != Some(Control::Check))));
+        ui.pending.remove(&id);
+        let enabled = ui.build_frame(22, 24);
+        assert!((0..22).any(|row| (0..24).any(|col| enabled.click(row, col) == Some(Control::Check))));
+    }
+
+    #[test]
+    fn search_is_local_and_does_not_run_commands() {
+        let mut ui = ready_ui();
+        ui.selected = View::Course;
+        ui.pages.insert(View::Course, Page {
+            text: "intro\\nsecond\\nneedle\\nend".into(), loaded: true,
+            max_scroll: 3, ..Page::default()
+        });
+        ui.search = Some("needle".into());
+        ui.frame = Frame::new(20, 40);
+        ui.find_next();
+        assert_eq!(ui.page().scroll, 2);
+        assert!(ui.pending.is_empty());
     }
 
     #[test]
