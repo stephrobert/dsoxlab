@@ -24,8 +24,15 @@ dsoxlab start --immersive
 dsoxlab start <id> --immersive
 ```
 
-Grant RunCommands to the locally built plugin only. Click Mission, Course
-or Check, or focus the left pane with F6 and press 1, 2 or 3. Use arrows,
+Grant RunCommands to the locally built plugin only. Click Mission, Course or Results, or focus the left pane with F6 and press
+1, 2 or 3. Press 4 (or click Run check) to start a new graded attempt.
+Opening Results only displays the most recent result from this workspace;
+it never starts another check. Each view retains its content and scroll
+position while the workspace is open. Checks can finish while you read the
+course, without forcing a view change.
+
+In Course, use p/n for the previous/next section (the normal DSOXLab course
+position is reused) or a to read the entire course. Use arrows, Home/End,
 Page Up/Down or the mouse wheel to scroll. F10 closes the workspace.
 The first screen loads the challenge, never the checks. Checks are explicit,
 one at a time. A nonzero check exit status with a valid measured JSON result
@@ -51,9 +58,7 @@ automatic check, push, hint, or VM provisioning is added. Do not select WASM
 files from untrusted sources. The header check is only a format check, not
 signature or provenance verification.
 
-The Rust source is pinned to zellij-tile 0.44.3. The prototype does not yet
-bundle the WASM or lock all transitive Cargo dependencies; commit a generated
-Cargo.lock and implement a reproducible signed release before distribution.
+The Rust source is pinned to zellij-tile 0.44.3. The dedicated Zellij plugin CI workflow tests native Rust logic, builds WASM and publishes the checksum and Cargo.lock as experimental artifacts. If no lockfile is checked in, the workflow generates one before building with --locked. Review and commit that lockfile and implement a reproducible signed release before distribution. The prototype does not yet bundle the WASM in the wheel.
 The plugin is currently plain-text, not a full Markdown renderer.
 
 ## Acceptance checklist
@@ -63,6 +68,8 @@ The plugin is currently plain-text, not a full Markdown renderer.
 - Deny permission and ensure no plugin command runs; grant and inspect mission.
 - Read a long course, scroll and switch to SSH, test Vim keys.
 - Run a passing, failing and not-measured check, then a verdict-only exam.
+- While a check is running, return to the course; verify that its scroll position survives and results update without a forced navigation.
+- Reopen Results several times and verify the number of graded attempts is unchanged.
 - Confirm the same explicit target is used by SSH and validation.
 - Close and ensure the lab remains available; repeat without the environment variable.
 
