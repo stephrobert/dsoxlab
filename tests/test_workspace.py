@@ -268,3 +268,25 @@ def test_batch_update_preserves_active_labs(tmp_path: Path, monkeypatch: pytest.
         workspace.command_for("update_all", "active")
     assert workspace._update_all({}) == "workspace_update_all_counts:{'updated': 1, 'skipped': 1, 'failed': 1}"
     assert called == ["ok", "fail"]
+
+
+def test_refresh_interval_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "0")
+    assert workspace.refresh_interval() == 0
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "120")
+    assert workspace.refresh_interval() == 120
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "9999")
+    assert workspace.refresh_interval() == 60
+
+
+def test_periodic_remote_check_requires_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "snapshot", lambda selected: {"local": True})
+    monkeypatch.setattr(workspace, "_check_updates", lambda selected: {"remote": True})
+    monkeypatch.setattr(workspace.catalog_status, "due", lambda root, hours: True)
+    monkeypatch.delenv("DSOXLAB_CATALOG_CHECK_UPDATES", raising=False)
+    assert workspace._periodic_snapshot("demo") == {"local": True}
+    monkeypatch.setenv("DSOXLAB_CATALOG_CHECK_UPDATES", "1")
+    assert workspace._periodic_snapshot("demo") == {"remote": True}
+    monkeypatch.setattr(workspace.catalog_status, "due", lambda root, hours: False)
+    assert workspace._periodic_snapshot("demo") == {"local": True}
