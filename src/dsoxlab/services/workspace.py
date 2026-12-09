@@ -20,11 +20,13 @@ from ..discovery.repo import read_repo_metadata
 from ..discovery.scanner import discover_labs
 from ..i18n import _, langue_a_transmettre
 from ..models.lab import LabDefinition
+from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
 from ..sessions.store import get_best_scores
 from ..sync import SyncIndisponible, jetons
 from . import catalog, immersive, reprise, sync_service, vue_resultats
 from .lab_state import est_nettoye
+from .progress_service import pedagogical_sort_key
 
 SCHEMA = 1
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
@@ -112,6 +114,14 @@ def _result_state(result: dict[str, Any]) -> tuple[str, Any]:
     return state, result["best"]
 
 
+def _targets(lab: LabDefinition) -> list[dict[str, Any]]:
+    if lab.runtime.type == RuntimeType.SHELL:
+        return []
+    fr = langue_a_transmettre() == "fr"
+    return [{"id": t.name, "label": (t.label_fr if fr else t.label_en) or t.name,
+             "hosts": t.hosts()} for t in lab.runtime.targets]
+
+
 def _lab_item(root: Path, lab: LabDefinition, attempted: bool) -> dict[str, Any]:
     state, best = "new", None
     if attempted:
@@ -122,14 +132,49 @@ def _lab_item(root: Path, lab: LabDefinition, attempted: bool) -> dict[str, Any]
         "skills": list(lab.skills), "difficulty": lab.difficulty or "",
         "duration": lab.estimated_time or "", "state": state, "best": best,
         "guide_allowed": lab.feedback_policy != "verdict",
+        "runtime": lab.runtime.type.value, "targets": _targets(lab),
     }
 
 
 def _offered(root: Path) -> list[LabDefinition]:
     return sorted(
         (lab for lab in discover_labs(root, lang=langue_a_transmettre()) if lab.is_offered),
-        key=lambda lab: (lab.bloc, lab.bloc_order, lab.id),
+        key=pedagogical_sort_key,
     )
+
+
+def _catalog_items(root: Path) -> list[dict[str, Any]]:
+    labs = _offered(root)
+    scores = get_best_scores(root, [lab.id for lab in labs]) if labs else {}
+    return [_lab_item(root, lab, lab.id in scores) for lab in labs]
+
+
+def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "total": len(items),
+        "attempted": sum(item["state"] != "new" for item in items),
+        "passed": sum(item["state"] == "passed" for item in items),
+        "failed": sum(item["state"] == "failed" for item in items),
+        "unknown": sum(item["state"] == "unknown" for item in items),
+    }
+
+
+def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
+              selected: str) -> list[dict[str, Any]] | None:
+    current = None
+    for entry in entries:
+        entry["progress"] = None
+        root = roots.get(entry["id"])
+        if root is None:
+            continue
+        try:
+            items = _catalog_items(root)
+        except Exception:  # noqa: BLE001 — isolate one unavailable catalogue
+            continue
+        entry["progress"] = _progress(items)
+        if entry["id"] == selected:
+            current = items
+    return current
 
 
 def snapshot(selected: str = "") -> dict[str, Any]:
@@ -141,15 +186,17 @@ def snapshot(selected: str = "") -> dict[str, Any]:
     data: dict[str, Any] = {"schema": SCHEMA, "catalogs": entries, "selected": selected,
                            "labs": [], "active_lab": None, "resume_lab": None,
                            "account": {"state": "unavailable", "portal": ""}, "error": None}
+    items = _overview(entries, roots, selected)
     root = roots.get(selected)
     if root is None:
         return data
+    if items is None:
+        data["error"] = "catalog_unavailable"
+        return data
     try:
-        labs = _offered(root)
-        scores = get_best_scores(root, [lab.id for lab in labs]) if labs else {}
         data["active_lab"], data["resume_lab"] = _active(root)
         data["account"] = _account(root)
-        data["labs"] = [_lab_item(root, lab, lab.id in scores) for lab in labs]
+        data["labs"] = items
     except Exception:  # noqa: BLE001 — isolate a broken catalog; do not claim zero progress
         data["labs"] = []
         data["error"] = "catalog_unavailable"
@@ -166,7 +213,7 @@ def _catalog_command(action: str, selected: str, entry: dict[str, Any],
 
 
 def _lab_command(action: str, root: Path, lab_id: str,
-                 active: str | None, resumable: str | None) -> list[str]:
+                 active: str | None, resumable: str | None, target: str) -> list[str]:
     labs = {lab.id: lab for lab in _offered(root)}
     if lab_id not in labs or lab_id.startswith("-") or any(ord(c) < 32 for c in lab_id):
         raise ValueError(_("workspace_lab_missing"))
@@ -174,7 +221,7 @@ def _lab_command(action: str, root: Path, lab_id: str,
     if action == "start":
         if active:
             raise ValueError(_("workspace_resume_first"))
-        return ["start", lab_id, "--immersive", *options]
+        return ["start", lab_id, "--immersive", *_target_options(labs[lab_id], target), *options]
     if action == "resume":
         if lab_id != resumable:
             raise ValueError(_("workspace_no_preparation"))
@@ -188,6 +235,16 @@ def _lab_command(action: str, root: Path, lab_id: str,
     raise ValueError(_("workspace_bad_action"))
 
 
+def _target_options(lab: LabDefinition, target: str) -> list[str]:
+    if lab.runtime.type == RuntimeType.SHELL and not target:
+        return []
+    if not target or target.startswith("-") or target not in {t.name for t in lab.runtime.targets}:
+        raise ValueError(_("workspace_target_required"))
+    if lab.runtime.type == RuntimeType.SHELL:
+        raise ValueError(_("workspace_target_required"))
+    return ["--target", target]
+
+
 def _clean_command(root: Path, lab: LabDefinition, active: str | None,
                    resumable: str | None) -> list[str]:
     if lab.id != active or resumable != lab.id:
@@ -198,9 +255,9 @@ def _clean_command(root: Path, lab: LabDefinition, active: str | None,
     return ["clean", lab.id, *target, "--lab-home", str(root)]
 
 
-def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
+def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
-    if action not in ACTIONS:
+    if action not in ACTIONS or (target and action != "start"):
         raise ValueError(_("workspace_bad_action"))
     entries, roots = _catalogs()
     entry = next((item for item in entries if item["id"] == selected), None)
@@ -223,7 +280,7 @@ def command_for(action: str, selected: str, lab_id: str = "") -> list[str]:
         if action != "login" and account not in {"local_session", "expired"}:
             raise ValueError(_("workspace_login_first"))
         return [action, "--lab-home", str(root)]
-    return _lab_command(action, root, lab_id, active, resumable)
+    return _lab_command(action, root, lab_id, active, resumable, target)
 
 
 def _layout(
@@ -241,28 +298,28 @@ def _layout(
             + config + "        }\n    }\n}\n")
 
 
-def _request(path: Path, action: str, selected: str, lab: str) -> None:
+def _request(path: Path, action: str, selected: str, lab: str, target: str = "") -> None:
     # Parent creates the private directory; exclusive creation prevents replacing
     # a request or following a symlink. Never accept arbitrary argv.
     if action not in ACTIONS or not selected or any(len(v) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in v)
-                                    for v in (selected, lab)):
+                                    for v in (selected, lab, target)):
         raise ValueError(_("workspace_bad_request"))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as out:
-        json.dump({"action": action, "selected": selected, "lab": lab}, out)
+        json.dump({"action": action, "selected": selected, "lab": lab, "target": target}, out)
 
 
-def _read_request(mailbox: Path) -> tuple[str, str, str]:
+def _read_request(mailbox: Path) -> tuple[str, str, str, str]:
     request = json.loads(mailbox.read_text(encoding="utf-8"))
-    action, selected, lab = (request[key] for key in ("action", "selected", "lab"))
-    if not all(isinstance(value, str) for value in (action, selected, lab)):
+    action, selected, lab, target = (request[key] for key in ("action", "selected", "lab", "target"))
+    if not all(isinstance(value, str) for value in (action, selected, lab, target)):
         raise ValueError(_("workspace_bad_request"))
-    return action, selected, lab
+    return action, selected, lab, target
 
 
 def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
                        selected: str, notice: str, view: str,
-                       focus_lab: str) -> tuple[str, str, str] | None:
+                       focus_lab: str) -> tuple[str, str, str, str] | None:
     with tempfile.TemporaryDirectory(prefix="dsoxlab-dashboard-") as directory:
         home = Path(directory)
         mailbox = home / "request.json"
@@ -315,13 +372,13 @@ def ouvrir() -> None:
             continue
         if request is None:
             return
-        action, selected, lab = request
+        action, selected, lab, target = request
         if action in {"start", "resume", "clean", "guide"}:
             view, focus_lab = "labs", lab
         elif action in {"install", "update", "remove", "use"}:
             view, focus_lab = "catalogs", ""
         try:
-            argv = command_for(action, selected, lab)
+            argv = command_for(action, selected, lab, target)
             notice = _execute(action, argv, env)
         except (ValueError, RuntimeError) as exc:
             notice = _("workspace_refused", detail=str(exc))
@@ -357,8 +414,8 @@ def main() -> None:
     args = sys.argv[1:]
     if len(args) == 2 and args[0] == "snapshot":
         print(json.dumps(snapshot(args[1]), ensure_ascii=False))
-    elif len(args) == 5 and args[0] == "request":
-        _request(Path(args[1]), args[2], args[3], args[4])
+    elif len(args) == 6 and args[0] == "request":
+        _request(Path(args[1]), args[2], args[3], args[4], args[5])
         print('{"schema":1,"accepted":true}')
     else:
         raise SystemExit(2)
