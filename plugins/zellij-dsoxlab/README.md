@@ -177,3 +177,27 @@ Previews use synthetic data in the real renderer. A live test with the installed
 Zellij client, shell/VM labs and the browser callback is required before
 shipping. Persistent synchronization receipts and a single-session controller are
 follow-up work. The graphical refactoring in #433 is a separate branch.
+
+
+### Keeping catalogues current
+
+The dashboard rebuilds its local lab inventory and search index every 60
+seconds while idle. It never pulls content automatically. R explicitly
+refreshes local data, U fetches the selected managed catalogue's configured
+upstream, u updates that catalogue, and A updates all installed managed
+catalogues after confirmation (active lab environments are skipped).
+Git ahead/behind counts compare the local HEAD with the last fetched
+upstream, not with a live server. The last explicit or opt-in check result
+and timestamp are saved privately under XDG state, scoped to the current
+checkout and upstream configuration. No remote URL is stored in this receipt.
+
+Set DSOXLAB_REFRESH_INTERVAL=0 to disable the timer, or a value from 1 to
+3600 seconds. Remote checks remain off by default. To opt in for the
+currently selected managed catalogue, set DSOXLAB_CATALOG_CHECK_UPDATES=1;
+DSOXLAB_CATALOG_CHECK_INTERVAL controls the minimum interval between
+attempts (1–168 hours, default 24). Manual U bypasses the interval. Failed
+attempts are also rate-limited. These environment variables work in this
+branch; integration with the separate global TOML preferences PR #435
+remains to be done. When the timer is disabled, automatic remote checks
+are disabled too. Updates remain explicit, fast-forward only through the
+existing CLI. No automatic reset or cleanup is performed.
