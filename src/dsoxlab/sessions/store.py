@@ -210,9 +210,39 @@ def get_results(
             params.append(section)
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
-        query += " ORDER BY validated_at DESC LIMIT ?"
+        query += " ORDER BY validated_at DESC, id DESC LIMIT ?"
         params.append(limit)
         return [dict(r) for r in conn.execute(query, params).fetchall()]
+
+
+
+def get_recent_results_by_lab(
+    root: Path, lab_ids: list[str], *, limit: int,
+) -> dict[str, list[dict[str, Any]]]:
+    """Read at most limit recent attempts per requested lab, on one connection.
+
+    Batches keep the number of SQL parameters below legacy SQLite limits.
+    Ranking is done by SQLite, not by materializing the full result history.
+    """
+    if not lab_ids or limit <= 0:
+        return {}
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    ids = list(dict.fromkeys(lab_ids))
+    with _get_db(root) as conn:
+        for start in range(0, len(ids), 500):
+            batch = ids[start:start + 500]
+            placeholders = ",".join("?" * len(batch))
+            rows = conn.execute(
+                f"WITH ranked AS (SELECT id, ROW_NUMBER() OVER ("  # noqa: S608 — bound parameters
+                f"PARTITION BY lab_id ORDER BY validated_at DESC, id DESC) AS position "
+                f"FROM results WHERE lab_id IN ({placeholders})) "
+                "SELECT results.* FROM results JOIN ranked ON ranked.id = results.id "
+                "WHERE ranked.position <= ? ORDER BY results.lab_id, ranked.position",
+                [*batch, limit],
+            )
+            for row in rows:
+                grouped.setdefault(row["lab_id"], []).append(dict(row))
+    return grouped
 
 
 def get_all_results(root: Path) -> list[dict[str, Any]]:

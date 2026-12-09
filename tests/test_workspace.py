@@ -1,0 +1,362 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dsoxlab.models.runtime import RuntimeConfig, RuntimeType, Target
+from dsoxlab.services import workspace
+
+
+def _entry(*, installed: bool = True) -> dict[str, object]:
+    return {"id": "demo", "title": "demo", "installed": installed, "managed": True,
+            "active": True, "description": "", "repository": ""}
+
+
+def _lab() -> SimpleNamespace:
+    return SimpleNamespace(id="lab", title="Example", section="linux", level="l1",
+                           lab_type="lab", bloc=1, bloc_order=1, skills=["shell"],
+                           difficulty="beginner", estimated_time="30m", is_offered=True,
+                           feedback_policy="verdict", exam_passing_score=0,
+                           runtime=RuntimeConfig(type=RuntimeType.SHELL))
+
+
+def test_empty_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([], {}))
+    data = workspace.snapshot()
+    assert data["schema"] == 1
+    assert data["catalogs"] == []
+    assert data["labs"] == []
+
+
+def test_catalog_install_uses_known_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry(installed=False)], {}))
+    assert workspace.command_for("install", "demo") == ["catalog", "add", "demo"]
+    with pytest.raises(ValueError):
+        workspace.command_for("install", "--force")
+
+
+def test_start_resume_and_cleanup_are_separate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    assert workspace.command_for("start", "demo", "lab") == [
+        "start", "lab", "--immersive", "--lab-home", str(tmp_path),
+    ]
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
+    with pytest.raises(ValueError, match=r"clean|nettoy"):
+        workspace.command_for("start", "demo", "lab")
+    with pytest.raises(ValueError, match=r"Clean|Nettoy"):
+        workspace.command_for("remove", "demo")
+    assert workspace.command_for("resume", "demo", "lab")[0:3] == ["resume", "lab", "--immersive"]
+    with pytest.raises(ValueError, match=r"restricted|restreint"):
+        workspace.command_for("guide", "demo", "lab")
+
+
+def test_submit_does_not_make_environment_disposable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "read_context", lambda root: SimpleNamespace(active_lab=None))
+    monkeypatch.setattr(workspace, "est_nettoye", lambda root, lab: False)
+    monkeypatch.setattr(workspace.reprise, "lire", lambda root: SimpleNamespace(lab="lab"))
+    assert workspace._active(tmp_path) == ("lab", None)
+
+
+def test_verdict_projection_never_returns_score(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "get_recent_results_by_lab", lambda *args, **kwargs: {
+        "lab": [{"score": 50, "max_score": 100, "passed_tests": 1, "total_tests": 2}],
+    })
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    item = workspace.snapshot()["labs"][0]
+    assert item["state"] == "failed"
+    assert item["best"] is None
+    assert item["guide_allowed"] is False
+    assert "criteria" not in item
+
+
+def test_mailbox_is_exclusive_and_never_accepts_arbitrary_command(tmp_path: Path) -> None:
+    path = tmp_path / "request.json"
+    with pytest.raises(ValueError):
+        workspace._request(path, "sh", "demo", "")
+    assert not path.exists()
+    workspace._request(path, "push", "demo", "")
+    assert json.loads(path.read_text()) == {"action": "push", "selected": "demo", "lab": "", "target": ""}
+    assert path.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(FileExistsError):
+        workspace._request(path, "remove", "demo", "")
+
+
+def test_layout_has_dashboard_role(tmp_path: Path) -> None:
+    text = workspace._layout(tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "notice")
+    assert 'role "dashboard"' in text
+    assert 'selected "demo"' in text
+    assert text.count("plugin location=") == 1
+    assert "command=" not in text
+
+
+def test_push_receipt_reports_only_confirmed_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dsoxlab.i18n import _load
+
+    monkeypatch.setattr(workspace, "_", lambda key, **params: _load("fr")[key].format(**params))
+    receipt = {"schema": 1, "dry_run": False, "added": 3, "duplicates": 2,
+               "total": 9, "excluded": {"old": 1}, "written": True}
+    assert workspace.push_notice(0, json.dumps(receipt)) == (
+        "Envoi confirmé : 3 ajoutées, 2 doublons, 1 écartées, 9 sur le site"
+    )
+    receipt["written"] = False
+    assert workspace.push_notice(0, json.dumps(receipt)).startswith("Déjà à jour")
+    assert workspace.push_notice(1, json.dumps(receipt)) == "Envoi échoué (1)"
+    receipt["dry_run"] = True
+    assert workspace.push_notice(0, json.dumps(receipt)) == "Accusé de réception indisponible"
+    assert workspace.push_notice(0, "{}") == "Accusé de réception indisponible"
+
+
+def test_layout_restores_lab_selection(tmp_path: Path) -> None:
+    text = workspace._layout(
+        tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "",
+        view="labs", focus_lab="lab",
+    )
+    assert 'view "labs"' in text
+    assert 'focus_lab "lab"' in text
+
+
+def test_target_is_validated_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lab = _lab()
+    lab.runtime = RuntimeConfig(type=RuntimeType.VM, targets=[
+        Target(name="ubuntu", host="ubuntu.lab"), Target(name="rhel", host="rhel.lab"),
+    ])
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "_offered", lambda root: [lab])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab")
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab", "--other")
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab", "deleted")
+    assert workspace.command_for("start", "demo", "lab", "rhel") == [
+        "start", "lab", "--immersive", "--target", "rhel", "--lab-home", str(tmp_path),
+    ]
+    assert workspace._targets(lab)[0]["hosts"] == ["ubuntu.lab"]
+
+
+def test_catalog_totals_distinguish_unknown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [_entry(), {**_entry(), "id": "broken"}, {**_entry(installed=False), "id": "remote"}]
+
+    def items(root: Path) -> list[dict[str, str]]:
+        if root.name == "broken":
+            raise OSError
+        return [{"state": "new"}, {"state": "passed"}, {"state": "failed"}, {"state": "unknown"}]
+
+    monkeypatch.setattr(workspace, "_catalog_items", items)
+    current = workspace._overview(entries, {"demo": tmp_path, "broken": tmp_path / "broken"}, "demo")
+    assert current is not None
+    assert entries[0]["progress"] == {
+        "total": 4, "attempted": 3, "passed": 1, "failed": 1, "unknown": 1,
+    }
+    assert entries[1]["progress"] is None
+    assert entries[2]["progress"] is None
+
+
+def test_target_mailbox_roundtrip(tmp_path: Path) -> None:
+    path = tmp_path / "request.json"
+    workspace._request(path, "start", "demo", "lab", "rhel")
+    assert workspace._read_request(path) == ("start", "demo", "lab", "rhel")
+
+
+def test_global_index_has_catalogue_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [_entry(), {**_entry(), "id": "second"}]
+    item = {
+        "id": "same", "title": "Services", "section": "linux", "level": "l1",
+        "kind": "lab", "skills": ["systemd"], "difficulty": "", "state": "passed",
+        "best": {"score": 100, "max": 100}, "targets": [{"id": "private"}],
+    }
+    monkeypatch.setattr(workspace, "_catalog_items", lambda root: [item])
+    index: list[dict[str, object]] = []
+    workspace._overview(entries, {"demo": tmp_path, "second": tmp_path / "second"}, "demo", index)
+    assert [(hit["catalog"], hit["id"]) for hit in index] == [("demo", "same"), ("second", "same")]
+    assert all("best" not in hit and "targets" not in hit for hit in index)
+
+
+@pytest.mark.parametrize("reference", [
+    "http://example.org/repo.git", "file:///tmp/repo", "ext::command",
+    "https://user:token@example.org/repo.git", "https://example.org/repo?token=secret",
+    "https://example.org/repo#fragment", "https://example.org/", "--force",
+    "https://example.org/repo\nother", "https://example.org:99999/repo",
+])
+def test_external_url_rejects_unsafe_forms(reference: str) -> None:
+    with pytest.raises(ValueError):
+        workspace.external_reference(reference)
+
+
+def test_external_install_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    reference = "https://example.org/training/catalog.git"
+    assert workspace.external_reference(reference) == reference
+    assert workspace.command_for("install_external", "@external") == ["catalog", "add"]
+    with pytest.raises(ValueError):
+        workspace.command_for("install_external", "demo")
+    answers = iter([reference, "no"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert workspace._ask_external() is None
+    answers = iter([reference, "yes"])
+    assert workspace._ask_external() == reference
+
+
+def test_catalog_refresh_discovers_new_labs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace.catalog_status, "status", lambda root: {"state": "unknown"})
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "get_recent_results_by_lab", lambda *args, **kwargs: {})
+    labs = [_lab()]
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: list(labs))
+    before = workspace.snapshot("demo")
+    new = _lab()
+    new.id = "new-lab"
+    labs.append(new)
+    after = workspace.snapshot("demo")
+    assert before["catalogs"][0]["progress"]["total"] == 1
+    assert after["catalogs"][0]["progress"]["total"] == 2
+    assert {item["id"] for item in after["labs"]} == {"lab", "new-lab"}
+    assert {item["id"] for item in after["search_index"]} == {"lab", "new-lab"}
+
+
+def test_local_refresh_never_fetches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    calls: list[Path] = []
+    monkeypatch.setattr(workspace.catalog_status, "fetch", lambda root: calls.append(root) or True)
+    monkeypatch.setattr(workspace.catalog_status, "status", lambda root: {"state": "current"})
+    monkeypatch.setattr(workspace, "_catalog_items", lambda root: [])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    workspace.snapshot("demo")
+    assert calls == []
+    assert workspace._check_updates("demo")["remote_checked"] is True
+    assert calls == [tmp_path]
+
+
+def test_catalog_update_reports_real_inventory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "command_for", lambda *args: ["catalog", "update", "demo"])
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    inventories = iter([{"old", "kept"}, {"kept", "new"}])
+    monkeypatch.setattr(workspace, "_lab_ids", lambda root: next(inventories))
+    monkeypatch.setattr(workspace.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    monkeypatch.setattr(workspace, "_", lambda key, **params: f"{key}:{params}")
+    ok, notice = workspace._update_catalogue(["catalog", "update", "demo"], {})
+    assert ok
+    assert notice == "workspace_update_counts:{'added': 1, 'removed': 1, 'total': 2}"
+
+
+def test_batch_update_preserves_active_labs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed = [SimpleNamespace(id=name, racine=tmp_path / name) for name in ("active", "ok", "fail")]
+    monkeypatch.setattr(workspace.catalog, "installes", lambda: installed)
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", None) if root.name == "active" else (None, None))
+    called: list[str] = []
+
+    def update(argv: list[str], env: dict[str, str]) -> tuple[bool, str]:
+        called.append(argv[-1])
+        return argv[-1] == "ok", "result"
+
+    monkeypatch.setattr(workspace, "_update_catalogue", update)
+    monkeypatch.setattr(workspace, "_", lambda key, **params: f"{key}:{params}")
+    assert workspace.command_for("update_all", "@all") == ["catalog", "update"]
+    with pytest.raises(ValueError):
+        workspace.command_for("update_all", "active")
+    assert workspace._update_all({}) == "workspace_update_all_counts:{'updated': 1, 'skipped': 1, 'failed': 1}"
+    assert called == ["ok", "fail"]
+
+
+def test_refresh_interval_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "0")
+    assert workspace.refresh_interval() == 0
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "120")
+    assert workspace.refresh_interval() == 120
+    monkeypatch.setenv("DSOXLAB_REFRESH_INTERVAL", "9999")
+    assert workspace.refresh_interval() == 60
+
+
+def test_periodic_remote_check_requires_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "snapshot", lambda selected: {"local": True})
+    monkeypatch.setattr(workspace, "_check_updates", lambda selected: {"remote": True})
+    monkeypatch.setattr(workspace.catalog_status, "due", lambda root, hours: True)
+    monkeypatch.delenv("DSOXLAB_CATALOG_CHECK_UPDATES", raising=False)
+    assert workspace._periodic_snapshot("demo") == {"local": True}
+    monkeypatch.setenv("DSOXLAB_CATALOG_CHECK_UPDATES", "1")
+    assert workspace._periodic_snapshot("demo") == {"remote": True}
+    monkeypatch.setattr(workspace.catalog_status, "due", lambda root, hours: False)
+    assert workspace._periodic_snapshot("demo") == {"local": True}
+
+
+def test_admin_uses_canonical_preference_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin = workspace.workspace_admin
+    prefs = SimpleNamespace(
+        SETTINGS={"ansible.verbosity": object()},
+        show=lambda: {"ansible.verbosity": {"value": 2, "source": "user", "environment": "DSOXLAB_ANSIBLE_VERBOSITY"}},
+        get=lambda key: 120,
+    )
+    monkeypatch.setattr(admin, "preference_module", lambda: prefs)
+    monkeypatch.setattr(admin, "trace_module", lambda: None)
+    data = admin.projection()
+    assert data["settings"][0]["key"] == "ansible.verbosity"
+    assert data["traces"] is None
+    assert workspace.refresh_interval() == 120
+    assert workspace.command_for("config_edit", "@admin", "ansible.verbosity") == ["config", "set", "ansible.verbosity"]
+    with pytest.raises(ValueError):
+        workspace.command_for("config_edit", "@admin", "token")
+    with pytest.raises(ValueError):
+        workspace.command_for("config_edit", "demo", "ansible.verbosity")
+
+
+def test_admin_refuses_raw_ansible_trace_during_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
+    monkeypatch.setattr(workspace, "_offered", lambda root: [_lab()])
+    monkeypatch.setattr(workspace.workspace_admin, "command", lambda *args: ["logs", "show", "trace"])
+    with pytest.raises(ValueError):
+        workspace.command_for("show_log", "@admin", "trace")
+
+
+def test_failed_lab_opens_new_trace_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    trace_ids = iter([{"old"}, {"old", "new"}])
+    monkeypatch.setattr(workspace, "_trace_ids", lambda: next(trace_ids))
+    monkeypatch.setattr(workspace.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    _notice, diagnostics = workspace._execute_lab("start", ["start", "demo"], {})
+    assert diagnostics
+
+
+def test_catalogue_result_batch_matches_single_lab_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dsoxlab.sessions import store
+
+    # Same timestamp on purpose: the most recently inserted attempt must win.
+    monkeypatch.setattr(store, "_now", lambda: "2026-01-01T00:00:00+00:00")
+    for lab_id, score in (("a", 10), ("b", 20), ("a", 30), ("a", 40), ("old", 50)):
+        store.record_result(
+            tmp_path, lab_id=lab_id, section="linux", score=score,
+            max_score=100, passed_tests=0, total_tests=1, hints_used=0,
+        )
+    original = store._get_db
+    opened: list[Path] = []
+
+    def counted(root: Path) -> object:
+        opened.append(root)
+        return original(root)
+
+    monkeypatch.setattr(store, "_get_db", counted)
+    # More than one batch; absent and duplicate IDs must not produce results.
+    ids = ["a", "b", "a", *[f"missing-{i}" for i in range(510)]]
+    grouped = store.get_recent_results_by_lab(tmp_path, ids, limit=2)
+    assert opened == [tmp_path]
+    assert set(grouped) == {"a", "b"}
+    assert [row["score"] for row in grouped["a"]] == [40, 30]
+    for lab_id, rows in grouped.items():
+        assert rows == store.get_results(tmp_path, lab_id=lab_id, limit=2)
+    opened.clear()
+    assert store.get_recent_results_by_lab(tmp_path, [], limit=2) == {}
+    assert opened == []

@@ -163,8 +163,9 @@ class TestNextProgressPush:
             "total": 1, "attempted": 0, "points": 0, "max_points": 0,
         }
 
+    @pytest.mark.parametrize("as_json", [False, True])
     def test_push_n_envoie_pas_les_tentatives_d_un_brouillon(
-        self, catalogue: Path, monkeypatch: pytest.MonkeyPatch
+        self, catalogue: Path, monkeypatch: pytest.MonkeyPatch, as_json: bool,
     ) -> None:
         from dsoxlab.cli import compte
         from dsoxlab.services import sync_service
@@ -184,10 +185,16 @@ class TestNextProgressPush:
         monkeypatch.setattr(compte, "_portail", lambda root: object())
         monkeypatch.setattr(sync_service, "pousser", pousser)
 
-        resultat = runner.invoke(app, ["push"])
+        resultat = runner.invoke(app, ["push", *(["--json"] if as_json else [])])
 
         assert resultat.exit_code == 0, resultat.stdout
         assert [ligne["lab_id"] for ligne in envoyes[0]["results"]] == ["premier"]
+        if as_json:
+            assert _json(resultat.stdout) == {
+                "schema": 1, "dry_run": False, "added": 1, "duplicates": 0,
+                "excluded": {}, "revision": 1, "replayed": False, "total": 1,
+                "degraded": 0, "written": True,
+            }
 
 
 class TestExport:

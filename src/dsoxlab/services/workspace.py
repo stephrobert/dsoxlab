@@ -1,0 +1,667 @@
+"""Host-side dashboard coordinator. No lab logic or credentials in the WASM.
+
+The dashboard is a short-lived Zellij session. Explicit actions are handed back
+to its Python parent, which invokes the existing interactive CLI on the real
+TTY. On return the dashboard is recreated. In particular we never nest Zellij
+or silently reset a lab. The private mailbox carries IDs, not shell commands.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from ..config import get_lab_home, read_context
+from ..discovery.repo import read_repo_metadata
+from ..discovery.scanner import discover_labs
+from ..i18n import _, langue_a_transmettre
+from ..models.lab import LabDefinition
+from ..models.runtime import RuntimeType
+from ..runtimes.base import SessionSpec
+from ..sessions.store import get_recent_results_by_lab
+from ..sync import SyncIndisponible, jetons
+from . import (
+    catalog,
+    catalog_status,
+    immersive,
+    reprise,
+    sync_service,
+    vue_resultats,
+    workspace_admin,
+)
+from .lab_state import est_nettoye
+from .progress_service import pedagogical_sort_key
+
+logger = logging.getLogger(__name__)
+
+SCHEMA = 1
+ADMIN_ACTIONS = frozenset({"config_edit", "config_reset", "show_log", "doctor", "support"})
+ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
+                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) | ADMIN_ACTIONS
+
+
+def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
+    installed = catalog.installes()
+    roots = {item.id: item.racine.resolve() for item in installed}
+    active = catalog.racine_active()
+    # A checkout or demo outside the managed directory is browsable, not removable.
+    try:
+        local = get_lab_home()
+    except (RuntimeError, ValueError, OSError):
+        local = None
+    if local is not None and (local / "meta.yml").is_file() and local.resolve() not in roots.values():
+        roots["@local"] = local.resolve()
+    if active is not None and active.resolve() not in roots.values():
+        roots["@active"] = active.resolve()
+    known = catalog.proposes(catalog.lire_manifeste())
+    lang = langue_a_transmettre()
+    entries: list[dict[str, Any]] = [
+        {"id": item.id, "title": item.id, "installed": True, "managed": True,
+         # A configured Git remote may embed credentials. Do not copy it to the UI.
+         "active": item.actif, "description": "", "repository": ""}
+        for item in installed
+    ]
+    for key in ("@local", "@active"):
+        if key in roots:
+            entries.append({"id": key, "title": roots[key].name, "installed": True,
+                            "managed": False, "active": active is not None and roots[key] == active.resolve(),
+                            "description": str(roots[key]), "repository": ""})
+    origins = {item.depot for item in installed if item.depot}
+    for item in known:
+        if item.id not in roots and item.depot not in origins:
+            entries.append({"id": item.id, "title": item.id, "installed": False,
+                            "managed": True, "active": False,
+                            "description": item.description(lang), "repository": item.depot})
+    return entries, roots
+
+
+def _account(root: Path) -> dict[str, str]:
+    # Read local token metadata only. Do not refresh, make network calls, or
+    # export credentials/identity claims to the renderer.
+    try:
+        portal = sync_service.configuration(read_repo_metadata(root))
+    except SyncIndisponible:
+        return {"state": "unavailable", "portal": ""}
+    cfg = portal.identite
+    session = jetons.lire(cfg.emetteur)
+    state = "disconnected"
+    if session is not None and session.liee_a(cfg.api, cfg.domaine, cfg.client_id):
+        state = "expired" if session.expire else "local_session"
+    return {"state": state, "portal": cfg.emetteur}
+
+
+def _active(root: Path) -> tuple[str | None, str | None]:
+    active = read_context(root).active_lab
+    if active and est_nettoye(root, active):
+        active = None
+    try:
+        prepared = reprise.lire(root)
+    except RuntimeError:
+        return active, None
+    if est_nettoye(root, prepared.lab):
+        return active, None
+    # submit clears the context but does not clean the resources. Do not
+    # silently prepare another lab on top of that environment.
+    return active or prepared.lab, prepared.lab if prepared.lab == active else None
+
+
+def _result_state(result: dict[str, Any]) -> tuple[str, Any]:
+    last = result["last"] or {}
+    if result["state"] == "none":
+        return "new", None
+    if result["state"] not in {"withheld", "measured"}:
+        return "unknown", None
+    verdict = last.get("verdict")
+    state = "passed" if verdict is True else "failed" if verdict is False else None
+    if result["state"] == "withheld":
+        return state or "unknown", None
+    if state is None:
+        status = last.get("status")
+        state = status if status in {"passed", "failed"} else "unknown"
+    return state, result["best"]
+
+
+def _targets(lab: LabDefinition) -> list[dict[str, Any]]:
+    if lab.runtime.type == RuntimeType.SHELL:
+        return []
+    fr = langue_a_transmettre() == "fr"
+    return [{"id": t.name, "label": (t.label_fr if fr else t.label_en) or t.name,
+             "hosts": t.hosts()} for t in lab.runtime.targets]
+
+
+def _lab_item(lab: LabDefinition, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    state, best = _result_state(vue_resultats.projection_from_rows(lab, rows))
+    return {
+        "id": lab.id, "title": lab.title, "section": lab.section or "",
+        "level": lab.level, "kind": lab.lab_type, "bloc": lab.bloc or None,
+        "skills": list(lab.skills), "difficulty": lab.difficulty or "",
+        "duration": lab.estimated_time or "", "state": state, "best": best,
+        "guide_allowed": lab.feedback_policy != "verdict",
+        "runtime": lab.runtime.type.value, "targets": _targets(lab),
+    }
+
+
+def _offered(root: Path) -> list[LabDefinition]:
+    return sorted(
+        (lab for lab in discover_labs(root, lang=langue_a_transmettre()) if lab.is_offered),
+        key=pedagogical_sort_key,
+    )
+
+
+def _catalog_items(root: Path) -> list[dict[str, Any]]:
+    labs = _offered(root)
+    rows = get_recent_results_by_lab(root, [lab.id for lab in labs], limit=vue_resultats.HISTORIQUE_MAX)
+    return [_lab_item(lab, rows.get(lab.id, [])) for lab in labs]
+
+
+def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "total": len(items),
+        "attempted": sum(item["state"] != "new" for item in items),
+        "passed": sum(item["state"] == "passed" for item in items),
+        "failed": sum(item["state"] == "failed" for item in items),
+        "unknown": sum(item["state"] == "unknown" for item in items),
+    }
+
+
+def _search_item(catalog_id: str, item: dict[str, Any]) -> dict[str, Any]:
+    """Compact cross-catalogue index: no runtime credentials or test details."""
+    fields = ("id", "title", "section", "level", "kind", "skills", "difficulty", "state")
+    return {"catalog": catalog_id, **{key: item[key] for key in fields}}
+
+
+def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
+              selected: str, index: list[dict[str, Any]] | None = None) -> list[dict[str, Any]] | None:
+    current = None
+    for entry in entries:
+        entry["progress"] = None
+        entry["git"] = None
+        root = roots.get(entry["id"])
+        if root is None:
+            continue
+        if entry["managed"]:
+            entry["git"] = catalog_status.status(root)
+        try:
+            items = _catalog_items(root)
+        except Exception:  # noqa: BLE001 — isolate one unavailable catalogue
+            # Do not log exception text or Git URLs: they may contain credentials.
+            logger.warning("workspace_catalog_unavailable")
+            continue
+        entry["progress"] = _progress(items)
+        if index is not None:
+            index.extend(_search_item(entry["id"], item) for item in items)
+        if entry["id"] == selected:
+            current = items
+    return current
+
+
+def snapshot(selected: str = "") -> dict[str, Any]:
+    entries, roots = _catalogs()
+    ids = {e["id"] for e in entries}
+    if selected not in ids:
+        selected = next((e["id"] for e in entries if e["active"]),
+                        next(iter(roots), entries[0]["id"] if entries else ""))
+    data: dict[str, Any] = {"schema": SCHEMA, "catalogs": entries, "selected": selected,
+                           "labs": [], "search_index": [], "active_lab": None, "resume_lab": None,
+                           "account": {"state": "unavailable", "portal": ""}, "error": None,
+                           "admin": workspace_admin.projection()}
+    items = _overview(entries, roots, selected, data["search_index"])
+    root = roots.get(selected)
+    if root is None:
+        return data
+    if items is None:
+        data["error"] = "catalog_unavailable"
+        return data
+    try:
+        data["active_lab"], data["resume_lab"] = _active(root)
+        data["account"] = _account(root)
+        data["labs"] = items
+    except Exception:  # noqa: BLE001 — isolate a broken catalog; do not claim zero progress
+        data["labs"] = []
+        data["error"] = "catalog_unavailable"
+    return data
+
+
+def _catalog_command(action: str, selected: str, entry: dict[str, Any],
+                     active: str | None) -> list[str]:
+    if not entry["managed"]:
+        raise ValueError(_("workspace_unmanaged"))
+    if action in {"update", "remove"} and active:
+        raise ValueError(_("workspace_finish_first"))
+    return ["catalog", action, selected]
+
+
+def _lab_command(action: str, root: Path, lab_id: str,
+                 active: str | None, resumable: str | None, target: str) -> list[str]:
+    labs = {lab.id: lab for lab in _offered(root)}
+    if lab_id not in labs or lab_id.startswith("-") or any(ord(c) < 32 for c in lab_id):
+        raise ValueError(_("workspace_lab_missing"))
+    options = ["--lab-home", str(root)]
+    if action == "start":
+        if active:
+            raise ValueError(_("workspace_resume_first"))
+        return ["start", lab_id, "--immersive", *_target_options(labs[lab_id], target), *options]
+    if action == "resume":
+        if lab_id != resumable:
+            raise ValueError(_("workspace_no_preparation"))
+        return ["resume", lab_id, "--immersive", *options]
+    if action == "clean":
+        return _clean_command(root, labs[lab_id], active, resumable)
+    if action == "guide":
+        if labs[lab_id].feedback_policy == "verdict":
+            raise ValueError(_("workspace_guide_restricted"))
+        return ["guide", lab_id, "--open", *options]
+    raise ValueError(_("workspace_bad_action"))
+
+
+def _target_options(lab: LabDefinition, target: str) -> list[str]:
+    if lab.runtime.type == RuntimeType.SHELL and not target:
+        return []
+    if not target or target.startswith("-") or target not in {t.name for t in lab.runtime.targets}:
+        raise ValueError(_("workspace_target_required"))
+    if lab.runtime.type == RuntimeType.SHELL:
+        raise ValueError(_("workspace_target_required"))
+    return ["--target", target]
+
+
+def _clean_command(root: Path, lab: LabDefinition, active: str | None,
+                   resumable: str | None) -> list[str]:
+    if lab.id != active or resumable != lab.id:
+        raise ValueError(_("workspace_cli_recover"))
+    preparation = reprise.lire(root)
+    reprise.verifier(root, lab, preparation)
+    target = ["--target", preparation.target] if preparation.target else []
+    return ["clean", lab.id, *target, "--lab-home", str(root)]
+
+
+def _account_command(action: str, root: Path) -> list[str]:
+    account = _account(root)["state"]
+    if account == "unavailable":
+        raise ValueError(_("workspace_no_portal"))
+    if action != "login" and account not in {"local_session", "expired"}:
+        raise ValueError(_("workspace_login_first"))
+    return [action, "--lab-home", str(root)]
+
+
+def _special_command(action: str, selected: str, lab_id: str, target: str) -> list[str]:
+    sentinel, command = ("@external", "add") if action == "install_external" else ("@all", "update")
+    if selected != sentinel or lab_id or target:
+        raise ValueError(_("workspace_bad_action"))
+    return ["catalog", command]
+
+
+def _admin_command(action: str, selected: str, item: str) -> list[str]:
+    if selected != "@admin":
+        raise ValueError(_("workspace_bad_action"))
+    if action == "show_log":
+        # Do not expose raw diagnostic output through an active exam. If
+        # an environment cannot be identified, require recovery via CLI.
+        for root in _catalogs()[1].values():
+            active, _resume = _active(root)
+            if active and not any(lab.id == active and lab.feedback_policy != "verdict" for lab in _offered(root)):
+                raise ValueError(_("workspace_guide_restricted"))
+    argv = workspace_admin.command(action, item)
+    if argv is None:
+        raise ValueError(_("workspace_bad_action"))
+    return argv
+
+
+def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
+    """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
+    if action not in ACTIONS or (target and action != "start"):
+        raise ValueError(_("workspace_bad_action"))
+    if action in ADMIN_ACTIONS:
+        return _admin_command(action, selected, lab_id)
+    if action in {"install_external", "update_all"}:
+        return _special_command(action, selected, lab_id, target)
+    entries, roots = _catalogs()
+    entry = next((item for item in entries if item["id"] == selected), None)
+    if entry is None or selected.startswith("-"):
+        raise ValueError(_("workspace_catalog_missing"))
+    if action == "install":
+        if entry["installed"]:
+            raise ValueError(_("workspace_installed"))
+        return ["catalog", "add", selected]
+    root = roots.get(selected)
+    if root is None:
+        raise ValueError(_("workspace_install_first"))
+    active, resumable = _active(root)
+    if action in {"update", "remove", "use"}:
+        return _catalog_command(action, selected, entry, active)
+    if action in {"login", "logout", "push"}:
+        return _account_command(action, root)
+    return _lab_command(action, root, lab_id, active, resumable, target)
+
+
+def refresh_interval() -> int:
+    if workspace_admin.preference_module() is not None:
+        return int(workspace_admin.setting("interface.refresh_interval_seconds", 60))
+    raw = os.environ.get("DSOXLAB_REFRESH_INTERVAL", "60")
+    if raw.isascii() and raw.isdecimal() and len(raw) <= 4:
+        value = int(raw)
+        if 0 <= value <= 3600:
+            return value
+    return 60
+
+
+def _layout(
+    plugin: Path, mailbox: Path, selected: str, notice: str,
+    *, view: str = "catalogs", focus_lab: str = "",
+) -> str:
+    notice = "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in notice)[:400]
+    fields = {"role": "dashboard", "python": sys.executable, "root": str(Path.cwd()),
+              "mailbox": str(mailbox), "selected": selected, "notice": notice,
+              "view": view, "focus_lab": focus_lab,
+              "refresh_interval": str(refresh_interval()),
+              "lang": langue_a_transmettre()}
+    config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
+    return ("layout {\n    pane borderless=true focus=true {\n"
+            f"        plugin location={immersive._quote('file:' + str(plugin))} {{\n"
+            + config + "        }\n    }\n}\n")
+
+
+def _request(path: Path, action: str, selected: str, lab: str, target: str = "") -> None:
+    # Parent creates the private directory; exclusive creation prevents replacing
+    # a request or following a symlink. Never accept arbitrary argv.
+    if action not in ACTIONS or not selected or any(len(v) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in v)
+                                    for v in (selected, lab, target)):
+        raise ValueError(_("workspace_bad_request"))
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        json.dump({"action": action, "selected": selected, "lab": lab, "target": target}, out)
+
+
+def _read_request(mailbox: Path) -> tuple[str, str, str, str]:
+    request = json.loads(mailbox.read_text(encoding="utf-8"))
+    action, selected, lab, target = (request[key] for key in ("action", "selected", "lab", "target"))
+    if not all(isinstance(value, str) for value in (action, selected, lab, target)):
+        raise ValueError(_("workspace_bad_request"))
+    return action, selected, lab, target
+
+
+def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
+                       selected: str, notice: str, view: str,
+                       focus_lab: str) -> tuple[str, str, str, str] | None:
+    with tempfile.TemporaryDirectory(prefix="dsoxlab-dashboard-") as directory:
+        home = Path(directory)
+        mailbox = home / "request.json"
+        layout, config = home / "layout.kdl", home / "config.kdl"
+        layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
+        cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd())
+        cfg = "\n".join(line for line in cfg.splitlines() if 'bind "F9"' not in line) + "\n"
+        config.write_text(cfg, encoding="utf-8")
+        result = subprocess.run([executable, "--config", str(config), "--layout", str(layout)],
+                                env=env, check=False)
+        if result.returncode:
+            raise RuntimeError(_("immersive_failed", code=result.returncode))
+        return _read_request(mailbox) if mailbox.is_file() else None
+
+
+def external_reference(raw: str) -> str:
+    """Only explicit HTTPS Git URLs without inline credentials or parameters."""
+    if len(raw) > 1024 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in raw):
+        raise ValueError(_("workspace_external_invalid"))
+    url = urlsplit(raw)
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.password is not None or not url.path.strip("/")
+            or url.query or url.fragment or "\\" in raw or "@" in url.netloc):
+        raise ValueError(_("workspace_external_invalid"))
+    # Accessing port validates its syntax/range.
+    port = url.port
+    if port == 0:
+        raise ValueError(_("workspace_external_invalid"))
+    return raw
+
+
+def _ask_external() -> str | None:
+    raw = input(_("workspace_external_url")).strip()
+    if not raw:
+        return None
+    reference = external_reference(raw)
+    print(_("workspace_external_trust"))
+    answer = input(_("workspace_external_confirm"))
+    return reference if answer.strip().lower() in {"yes", "oui"} else None
+
+
+def _lab_ids(root: Path) -> set[str] | None:
+    try:
+        return {lab.id for lab in _offered(root)}
+    except Exception:  # noqa: BLE001 — no count is better than a false count
+        logger.warning("Cannot compare catalogue lab inventories")
+        return None
+
+
+def _update_catalogue(argv: list[str], env: dict[str, str]) -> tuple[bool, str]:
+    selected = argv[-1]
+    # Repeat the safety checks immediately before the interactive handoff.
+    command_for("update", selected)
+    roots = _catalogs()[1]
+    root = roots[selected]
+    before = _lab_ids(root)
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    if result.returncode:
+        return False, _("workspace_exit", action="update", code=result.returncode)
+    after = _lab_ids(root)
+    if before is None or after is None:
+        return True, _("workspace_update_unmeasured")
+    return True, _("workspace_update_counts", added=len(after - before),
+                    removed=len(before - after), total=len(after))
+
+
+def _update_all(env: dict[str, str]) -> str:
+    """Apply the same single-catalogue guard to each installed checkout."""
+    updated = skipped = failed = 0
+    for item in catalog.installes():
+        try:
+            if _active(item.racine)[0]:
+                skipped += 1
+                print(f"{item.id}: " + _("workspace_finish_first"))
+                continue
+            ok, notice = _update_catalogue(["catalog", "update", item.id], env)
+        except (ValueError, RuntimeError, OSError):
+            failed += 1
+            print(f"{item.id}: " + _("workspace_update_failed"))
+            continue
+        print(f"{item.id}: {notice}")
+        if ok:
+            updated += 1
+        else:
+            failed += 1
+    return _("workspace_update_all_counts", updated=updated, skipped=skipped, failed=failed)
+
+
+def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action == "config_edit":
+        raw = input(_("workspace_setting_value", setting=argv[-1])).strip()
+        if not raw:
+            return _("workspace_cancelled")
+        # No shell; use the typed CLI validator. '--' stops option parsing.
+        argv = [*argv[:2], "--", argv[-1], raw]
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    input(_("workspace_return"))
+    return _("workspace_exit", action=action, code=result.returncode)
+
+
+def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action in ADMIN_ACTIONS:
+        return _execute_admin(action, argv, env)
+    if action in {"update", "update_all"}:
+        notice = _update_all(env) if action == "update_all" else _update_catalogue(argv, env)[1]
+        print(notice)
+        input(_("workspace_return"))
+        return notice
+    if action == "install_external":
+        reference = _ask_external()
+        if reference is None:
+            return _("workspace_cancelled")
+        argv = [*argv, reference]
+    if action == "remove":
+        answer = input(_("workspace_confirm_remove"))
+        if answer.strip().lower() not in {"yes", "oui"}:
+            return _("workspace_cancelled")
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    if action == "push":
+        result = subprocess.run([*cli, *argv, "--json"], env=env, check=False,
+                                stdout=subprocess.PIPE, text=True)
+        notice = push_notice(result.returncode, result.stdout)
+        print(notice)
+    else:
+        result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+        notice = _("workspace_exit", action=action, code=result.returncode)
+    if result.returncode or action not in {"start", "resume"}:
+        input(_("workspace_return"))
+    return notice
+
+
+def _trace_ids() -> set[str]:
+    traces = workspace_admin.projection()["traces"]
+    return {entry["id"] for entry in traces} if traces is not None else set()
+
+
+def _execute_lab(action: str, argv: list[str], env: dict[str, str]) -> tuple[str, bool]:
+    """Return a real failure flag; never infer it by parsing translated output."""
+    before = _trace_ids()
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
+    if result.returncode:
+        input(_("workspace_return"))
+    # Exit 130 is an interruption, not a setup failure. A new trace is a clue,
+    # not proof of the exact cause (another process could have written it).
+    diagnostics = result.returncode not in {0, 130} and bool(_trace_ids() - before)
+    return _("workspace_exit", action=action, code=result.returncode), diagnostics
+
+
+def _next_view(action: str, lab: str, view: str, focus: str) -> tuple[str, str]:
+    if action in ADMIN_ACTIONS:
+        return ("logs" if action in {"show_log", "doctor", "support"} else "settings"), focus
+    if action in {"start", "resume", "clean", "guide"}:
+        return "labs", lab
+    if action in {"install", "install_external", "update", "update_all", "remove", "use"}:
+        return "catalogs", ""
+    return view, focus
+
+
+def _handle_request(
+    request: tuple[str, str, str, str], env: dict[str, str],
+    previous_selected: str, view: str, focus_lab: str,
+) -> tuple[str, str, str, str]:
+    action, selected, lab, target = request
+    view, focus_lab = _next_view(action, lab, view, focus_lab)
+    try:
+        argv = command_for(action, selected, lab, target)
+        if action in {"start", "resume"}:
+            notice, diagnostics = _execute_lab(action, argv, env)
+            if diagnostics:
+                view = "logs"
+        else:
+            notice = _execute(action, argv, env)
+        if action in {"install_external", "update_all"}:
+            selected = ""
+    except (ValueError, RuntimeError, OSError) as exc:
+        notice = _("workspace_refused", detail=str(exc))
+    if action in ADMIN_ACTIONS:
+        selected = previous_selected
+    return selected, notice, view, focus_lab
+
+
+def ouvrir() -> None:
+    executable = immersive.verifier()
+    plugin = immersive.plugin_experimental()
+    if plugin is None:
+        raise RuntimeError(_("workspace_plugin_required"))
+    selected, notice = "", ""
+    view, focus_lab = "catalogs", ""
+    env = {**os.environ, "DSOXLAB_LANG": langue_a_transmettre()}
+    env.pop("DSOXLAB_LAB_SESSION", None)
+    env.pop("DSOXLAB_TARGET", None)
+    while True:
+        try:
+            request = _dashboard_session(executable, plugin, env, selected, notice, view, focus_lab)
+        except (ValueError, KeyError, TypeError):
+            selected, notice = "", _("workspace_bad_request")
+            continue
+        if request is None:
+            return
+        selected, notice, view, focus_lab = _handle_request(request, env, selected, view, focus_lab)
+
+
+def _receipt(stdout: str) -> tuple[bool, int, int, int, int]:
+    receipt = json.loads(stdout)
+    if receipt["schema"] != 1 or receipt["dry_run"] is not False:
+        raise ValueError(_("workspace_bad_receipt"))
+    added, duplicates, total = (receipt[key] for key in ("added", "duplicates", "total"))
+    excluded = receipt["excluded"]
+    if any(type(n) is not int or n < 0 for n in (added, duplicates, total, *excluded.values())):
+        raise ValueError(_("workspace_bad_receipt"))
+    if type(receipt["written"]) is not bool:
+        raise ValueError(_("workspace_bad_receipt"))
+    return receipt["written"], added, duplicates, sum(excluded.values()), total
+
+
+def push_notice(code: int, stdout: str) -> str:
+    if code != 0:
+        return _("workspace_push_failed", code=code)
+    try:
+        written, added, duplicates, excluded, total = _receipt(stdout)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return _("workspace_bad_receipt")
+    return _("workspace_push_written" if written else "workspace_push_current",
+             added=added, duplicates=duplicates, excluded=excluded, total=total)
+
+
+def _check_updates(selected: str) -> dict[str, Any]:
+    """Explicit fetch, then rebuild the entire local projection."""
+    entries, roots = _catalogs()
+    entry = next((e for e in entries if e["id"] == selected), None)
+    root = roots.get(selected)
+    checked = bool(entry and entry["managed"] and root is not None and catalog_status.fetch(root))
+    data = snapshot(selected)
+    data["remote_checked"] = checked
+    return data
+
+
+def _periodic_snapshot(selected: str) -> dict[str, Any]:
+    """Local refresh by default. Optional remote check of selected catalogue only."""
+    enabled = os.environ.get("DSOXLAB_CATALOG_CHECK_UPDATES", "").strip().lower() in {
+        "1", "true", "yes", "on", "oui",
+    }
+    if not workspace_admin.setting("catalogs.check_updates", enabled):
+        return snapshot(selected)
+    raw = os.environ.get("DSOXLAB_CATALOG_CHECK_INTERVAL", "24")
+    hours = int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else 24
+    hours = int(workspace_admin.setting("catalogs.check_interval_hours", hours if 1 <= hours <= 168 else 24))
+    entries, roots = _catalogs()
+    entry = next((e for e in entries if e["id"] == selected), None)
+    root = roots.get(selected)
+    if entry and entry["managed"] and root is not None and catalog_status.due(root, hours):
+        return _check_updates(selected)
+    return snapshot(selected)
+
+
+def main() -> None:
+    # Private host bridge called by WASM using separated arguments. No secrets
+    # or untrusted stdout/stderr are sent to the renderer.
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "snapshot":
+        print(json.dumps(snapshot(args[1]), ensure_ascii=False))
+    elif len(args) == 2 and args[0] == "periodic":
+        print(json.dumps(_periodic_snapshot(args[1]), ensure_ascii=False))
+    elif len(args) == 2 and args[0] == "check-updates":
+        print(json.dumps(_check_updates(args[1]), ensure_ascii=False))
+    elif len(args) == 6 and args[0] == "request":
+        _request(Path(args[1]), args[2], args[3], args[4], args[5])
+        print('{"schema":1,"accepted":true}')
+    else:
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

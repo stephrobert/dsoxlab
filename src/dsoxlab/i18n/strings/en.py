@@ -163,6 +163,41 @@ STRINGS: dict[str, str] = {
     "guide_opening":     "Opening the guide for {lab_id} in your browser…",
     "guide_no_url":      "Lab {lab_id} declares no doc_url: no guide to open.",
     "guide_no_browser":  "No browser could be opened. Copy the URL above.",
+    "workspace_external_invalid": "Enter an HTTPS Git URL without inline credentials, query parameters or fragment.",
+    "workspace_external_url": "HTTPS Git URL (empty to cancel): ",
+    "workspace_external_trust": "A catalogue can run code on your machine when you play its labs. Only install catalogues you trust.",
+    "workspace_external_confirm": "Install this catalogue? [yes/no] ",
+    "workspace_update_failed": "Catalogue update failed.",
+    "workspace_update_all_counts": "Updates completed: {updated} successful, {skipped} skipped (active lab), {failed} failed.",
+    "workspace_update_unmeasured": "Catalogue updated; lab inventory unavailable.",
+    "workspace_update_counts": "Catalogue updated: {added} new, {removed} removed, {total} available.",
+    "workspace_setting_value": "New value for {setting} (empty to cancel): ",
+    "workspace_target_required": "Choose a valid execution target.",
+    "workspace_unmanaged": "Unmanaged catalog",
+    "workspace_finish_first": "Clean or finish the active lab first",
+    "workspace_lab_missing": "Lab no longer available",
+    "workspace_resume_first": "Resume or explicitly clean the active lab first",
+    "workspace_no_preparation": "No matching preparation",
+    "workspace_cli_recover": "Use the CLI to recover the active environment",
+    "workspace_guide_restricted": "External resources are restricted",
+    "workspace_bad_action": "Unsupported workspace action",
+    "workspace_catalog_missing": "Catalog no longer available",
+    "workspace_installed": "Catalog already installed",
+    "workspace_install_first": "Install the catalog first",
+    "workspace_no_portal": "Catalog has no supported portal",
+    "workspace_login_first": "Log in to this portal first",
+    "workspace_bad_request": "Invalid handoff",
+    "workspace_confirm_remove": "Remove catalog and its local files? [yes/no] ",
+    "workspace_cancelled": "Cancelled",
+    "workspace_exit": "{action}: exit {code}",
+    "workspace_return": "Press Enter to return to the dashboard",
+    "workspace_plugin_required": "DSOXLab WASM plugin required; install the packaged build.",
+    "workspace_refused": "Action refused: {detail}",
+    "workspace_bad_receipt": "Push receipt unavailable",
+    "workspace_push_failed": "Push failed ({code})",
+    "workspace_push_written": "Push confirmed: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
+    "workspace_push_current": "Already up to date: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
+    "cmd_tui_help": "Open the interactive learning workspace (catalogs, labs and account).",
     "cmd_start_help":
         "Play a lab end to end: context, prerequisites, infrastructure if needed, "
         "then the session. Every step is announced with the single command that "
@@ -983,6 +1018,8 @@ Each lab declares:
   [cyan]logs[/cyan]                   List or inspect local Ansible diagnostics.
 
   [cyan]config[/cyan]                 Manage local user preferences (show, get, set, reset).
+
+  [cyan]tui[/cyan]                  Open the interactive catalogue, lab and account dashboard.
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Play a lab end to end. Announces each step with the
                        single command that replays it alone: context, prerequisites,

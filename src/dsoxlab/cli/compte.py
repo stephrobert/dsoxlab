@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from ..i18n import _
-from ..reporting import error, info, note, success, warn
+from ..reporting import error, info, machine, note, success, warn
 from ..reporting.console import console
 from ..security import IdentifiantRefuse
 from ..security.terminal import texte_affichable
@@ -168,6 +168,7 @@ def push(
     dry_run: Annotated[bool, typer.Option(
         "--dry-run", help=_("opt_push_dry_run"),
     )] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=_("opt_json"))] = False,
 ) -> None:
     """Envoie les preuves locales vers le compte, en les fusionnant.
 
@@ -207,8 +208,12 @@ def push(
 
     if dry_run:
         conversion = construction.convertir(document)
-        info(_("push_essai", preuves=len(conversion["preuves"])))
-        _dire_les_ecarts(conversion["ecartees"])
+        if as_json:
+            machine.emit({"dry_run": True, "eligible": len(conversion["preuves"]),
+                          "excluded": conversion["ecartees"]})
+        else:
+            info(_("push_essai", preuves=len(conversion["preuves"])))
+            _dire_les_ecarts(conversion["ecartees"])
         return
 
     try:
@@ -226,7 +231,15 @@ def push(
         note(_(_CONSIGNES.get(erreur.code, "push_refuse_suite")))
         raise typer.Exit(1) from None
 
-    _dire_l_envoi(envoi)
+    if as_json:
+        machine.emit({
+            "dry_run": False, "added": envoi.ajoutees, "duplicates": envoi.doublons,
+            "excluded": envoi.ecartees, "revision": envoi.revision,
+            "replayed": envoi.rejoue, "total": envoi.total,
+            "degraded": envoi.degradees, "written": envoi.ecrit,
+        })
+    else:
+        _dire_l_envoi(envoi)
 
 
 def _dire_l_envoi(envoi: Envoi) -> None:

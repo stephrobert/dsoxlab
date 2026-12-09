@@ -62,6 +62,7 @@ chacun signifie *et* le geste qu'il appelle — `7` se réessaie, `9` se répare
 | `dsoxlab infra status` | la joignabilité SSH des hôtes déclarés | 0, ou 1 dès qu'un hôte déclaré ne répond pas (le document est rendu quand même) |
 | `dsoxlab doctor` | le diagnostic de l'environnement | 0, toujours : le verdict est dans `ok`. Avec `--strict`, 9 (un requis échoue) ou 10 (un requis n'a pas pu être mesuré) |
 | `dsoxlab validate-structure` | chaque anomalie de contrat trouvée | 0, ou 1 dès qu'un lab échoue (le document est rendu quand même) |
+| `dsoxlab push` | accusé de réception du portail (ou simulation hors ligne) | 0, ou 1 en cas d'erreur (aucun document) |
 | `dsoxlab support` | le rapport de diagnostic anonymisé | 0 |
 
 `doctor --json --fix` est refusé, et le dit sur la sortie d'erreur : les
@@ -69,6 +70,20 @@ commandes de remédiation écrivent sur la sortie standard, et le document en
 deviendrait illisible. On lit le diagnostic d'abord, on agit ensuite.
 
 ---
+
+## `push --json`
+
+Seul un envoi explicite transmet les preuves du catalogue sélectionné.
+Le document est un accusé de réception, pas un import de progression distante.
+En cas de succès, le schéma 1 porte `dry_run: false`, `added` (ajouts),
+`duplicates` (doublons), `excluded` (motif vers nombre d'écarts),
+`revision`, `replayed`, `total`, `degraded` et `written`.
+`written: false` indique que le magasin distant contenait déjà les preuves
+fusionnées. `total` est le total du magasin distant, pas le nombre de labs
+validés localement. `push --dry-run --json` rend plutôt `dry_run: true`,
+`eligible` et `excluded`, sans requête au portail ni connexion nécessaire.
+Aucun jeton, contenu de preuve ou identité n'est émis. En cas d'erreur,
+lire le code de sortie et stderr, sans annoncer un envoi confirmé.
 
 ## L'objet lab
 

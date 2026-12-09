@@ -4,7 +4,7 @@ name: Zellij plugin
 
 on:
   push:
-    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui, feat/zellij-workspace-style]
+    branches: [main, feat/zellij-wasm-plugin, feat/zellij-rich-ui, feat/zellij-workspace-style, feat/zellij-catalog-workspace, integration/zellij-ratatui]
     paths:
       - "plugins/zellij-dsoxlab/**"
       - "src/dsoxlab/services/immersive.py"
@@ -75,6 +75,8 @@ jobs:
           cargo run --locked --quiet -- --preview 5 120 header > preview/header.ansi
           cargo run --locked --quiet -- --preview 36 120 course > preview/wide-reader.ansi
           cargo run --locked --quiet -- --preview 1 120 footer > preview/footer.ansi
+          cargo run --locked --quiet -- --preview 36 100 dashboard > preview/dashboard.ansi
+          cargo run --locked --quiet -- --preview 24 40 dashboard > preview/dashboard-compact.ansi
 
       - name: Compile the WASM plugin
         run: cargo build --locked --release --target wasm32-wasip1

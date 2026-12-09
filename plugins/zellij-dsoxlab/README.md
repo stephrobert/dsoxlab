@@ -182,3 +182,118 @@ layouts remain separate improvements. References:
 https://zellij.dev/documentation/creating-a-layout.html
 https://zellij.dev/documentation/keybindings-possible-actions.html
 https://zellij.dev/documentation/plugin-api-commands.html
+## Catalogue dashboard (experimental)
+
+Run `dsoxlab tui` outside Zellij, with the packaged WASM or an up-to-date
+local WASM override. No catalogue or provisioned VM is required to open
+the dashboard. Existing immersive lab commands remain unchanged.
+
+- **1 Catalogs:** select a known/installed catalogue using the mouse or
+  arrows and Enter. Explicitly install, update, activate or remove a
+  managed catalogue. A local checkout/demo is browsable but not removed.
+  The overview reports measured local progress across installed catalogues,
+  with a per-catalogue passed/total count. Unavailable catalogues are explicitly
+  excluded rather than counted as zero progress. The counts reflect the latest
+  permitted verdict, not a remote synchronization or lifetime achievement.
+- **e External catalogue:** from the catalogue screen, confirm the handoff and
+  enter a Git HTTPS URL on the host terminal. URLs with embedded credentials,
+  query parameters or fragments are rejected; confirm trust before cloning.
+  No force-overwrite option is exposed. Use the existing Git credential helper
+  if authentication is needed. This also works with no installed catalogues.
+- **3 Search:** search a compact index of all readable installed catalogues.
+  Each result carries its catalogue ID and lab ID; selecting it opens and
+  refreshes that catalogue before any action is permitted. Scores and target
+  details are not duplicated in the global index. Unavailable catalogues are
+  explicitly reported. Use `/` to edit the search, arrows and Enter to open.
+- **2 Labs:** browse the selected installed catalogue. Search with `/`
+  by title, ID, section, level, kind, skill or difficulty; cycle filters
+  with `f`. Progress distinguishes unattempted, passed, failed and unknown.
+  Scores are supplied by the existing filtered result service; verdict-only
+  exams expose no score or criteria. Counts reflect the last recorded
+  verdict, not an assertion that the current lab files match an old score.
+- **Enter / s / r:** start or resume the selected lab after confirmation.
+  For a VM lab, the confirmation lists the selected target and its declared
+  hosts. Choose among multiple targets with Up/Down (or the arrow buttons),
+  then confirm. A single target is preselected. Shell labs need no target.
+  The host resolves the lab again and validates the target before passing
+  `--target` to `start`; resume retains its original preparation.
+  The parent invokes the existing CLI with an explicit catalogue root.
+  An active or prepared environment must be explicitly cleaned first.
+  If a marker is missing or no longer valid, use the normal CLI to recover.
+- **g / x:** open an allowed guide or explicitly clean the verified
+  environment. Clean retains the CLI's own confirmation.
+- **l / p / o:** log in, send the selected catalogue's local proofs or log out.
+  The account state is local metadata, not a live authentication check.
+  OAuth and the browser callback stay in Python/the host TTY. No token is
+  serialized to the plugin. Push retains the engine's existing merge semantics
+  and does not import distant progress. Nothing is sent automatically.
+  The receipt from `push --json` distinguishes additions, duplicates,
+  exclusions and the total on the portal. A missing receipt is not a success.
+- **R / F10:** refresh or quit.
+
+The first version uses an explicit handoff: the dashboard's private Zellij
+session closes, the host runs the existing command, then reopens the
+dashboard. This permits the current `start --immersive` and
+`resume --immersive` flow without nested multiplexers or duplicated
+provisioning. It is not yet a single persistent Zellij session. The dashboard
+requests RunCommands and ChangeApplicationState; the current lab reader
+retains its own permission requirements.
+
+```sh
+cargo run --locked -- --preview 36 100 dashboard
+cargo run --locked -- --preview 24 40 dashboard
+```
+
+Previews use synthetic data in the real renderer. A live test with the installed
+Zellij client, shell/VM labs and the browser callback is required before
+shipping. Persistent synchronization receipts and a single-session controller are
+follow-up work. The graphical refactoring in #433 is a separate branch.
+
+
+### Keeping catalogues current
+
+The dashboard rebuilds its local lab inventory and search index every 60
+seconds while idle. It never pulls content automatically. R explicitly
+refreshes local data, U fetches the selected managed catalogue's configured
+upstream, u updates that catalogue, and A updates all installed managed
+catalogues after confirmation (active lab environments are skipped).
+Git ahead/behind counts compare the local HEAD with the last fetched
+upstream, not with a live server. The last explicit or opt-in check result
+and timestamp are saved privately under XDG state, scoped to the current
+checkout and upstream configuration. No remote URL is stored in this receipt.
+
+Set DSOXLAB_REFRESH_INTERVAL=0 to disable the timer, or a value from 1 to
+3600 seconds. Remote checks remain off by default. To opt in for the
+currently selected managed catalogue, set DSOXLAB_CATALOG_CHECK_UPDATES=1;
+DSOXLAB_CATALOG_CHECK_INTERVAL controls the minimum interval between
+attempts (1–168 hours, default 24). Manual U bypasses the interval. Failed
+attempts are also rate-limited. These environment variables work in this
+branch; integration with the separate global TOML preferences PR #435
+remains to be done. When the timer is disabled, automatic remote checks
+are disabled too. Updates remain explicit, fast-forward only through the
+existing CLI. No automatic reset or cleanup is performed.
+
+
+### Administrative screens
+
+Press 4 for settings or 5 for journals. Settings display the effective
+value, source and environment override. Enter edits a supported key on the
+host TTY and x resets it, after confirmation. The canonical typed preferences
+service from PR #435 performs all validation and persistence; no second
+configuration file exists. The refresh timer and optional remote checks
+use these preferences when the service is present. Settings applied to
+session construction take effect on reopening the dashboard.
+
+Journals list only retained trace IDs, UTC timestamps and sizes. Enter
+opens a selected local trace on the host TTY after confirmation; raw
+output never enters the WASM or its snapshot. The host rejects arbitrary
+paths and raw trace viewing when an active verdict-only lab cannot be
+excluded. d runs doctor and b displays the support report without opening
+or submitting an issue. The timer pauses in administrative screens.
+After a nonzero, non-interrupted lab exit accompanied by a newly retained
+trace, the dashboard opens the journal index. This is a diagnostic hint,
+not a definitive correlation of the trace to the failed operation.
+
+The dashboard is independently buildable: if the diagnostics PR #435
+has not been integrated, settings and trace services explicitly appear
+unavailable. The two branches must be tested together before acceptance.

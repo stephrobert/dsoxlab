@@ -3,6 +3,7 @@ mod ui;
 mod theme;
 mod brand;
 use theme::Theme;
+mod dashboard;
 use markdown::DocLine;
 use ui::{strip_terminal, Control, Frame, Style};
 
@@ -727,6 +728,7 @@ fn guide_toast(code: Option<i32>, stdout: &[u8], fr: bool) -> String {
 
 #[derive(Default)]
 struct Ui {
+    dashboard: Option<dashboard::Dashboard>,
     config: Config,
     allowed: bool,
     pending: BTreeMap<u64, Action>,
@@ -828,6 +830,10 @@ fn main() {
     }
     let rows = args.get(2).and_then(|v| v.parse::<usize>().ok()).unwrap_or(30).clamp(1, 120);
     let cols = args.get(3).and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 240);
+    if args.get(4).map(String::as_str) == Some("dashboard") {
+        print!("{}", dashboard::Dashboard::preview(rows, cols));
+        return;
+    }
     let view = match args.get(4).map(String::as_str) {
         Some("results") => View::Results,
         Some("course") => View::Course,
@@ -1040,6 +1046,7 @@ impl Ui {
         self.inline_sel = None;
         self.drag = None;
         match control {
+            Control::Dashboard(_) => {},
             Control::Guide => if !self.restricted { self.start(Action::Guide) },
             Control::Challenge => self.select(View::Challenge),
             Control::Course => self.select(View::Course),
@@ -1811,6 +1818,17 @@ impl Ui {
 #[cfg(target_arch = "wasm32")]
 impl ZellijPlugin for Ui {
     fn load(&mut self, configuration: BTreeMap<String, String>) {
+        if configuration.get("role").map(String::as_str) == Some("dashboard") {
+            let dashboard = dashboard::Dashboard::from_map(&configuration);
+            let valid = dashboard.valid();
+            self.dashboard = Some(dashboard);
+            subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
+                        EventType::Key, EventType::Mouse, EventType::Timer]);
+            if valid {
+                request_permission(&[PermissionType::RunCommands, PermissionType::ChangeApplicationState]);
+            }
+            return;
+        }
         self.config = Config::from_map(&configuration);
         if matches!(self.config.role.as_str(), "header" | "footer") {
             set_selectable(false);
@@ -1832,6 +1850,7 @@ impl ZellijPlugin for Ui {
 
     fn update(&mut self, event: Event) -> bool {
         if matches!(self.config.role.as_str(), "header" | "footer") { return false; }
+        if let Some(dashboard) = &mut self.dashboard { return dashboard.update(event); }
         match event {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
@@ -1945,6 +1964,7 @@ impl ZellijPlugin for Ui {
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
+        if let Some(dashboard) = &mut self.dashboard { dashboard.render(rows, cols); return; }
         self.frame = self.build_frame(rows, cols);
         self.relayout();
         print!("{}", self.frame.ansi());

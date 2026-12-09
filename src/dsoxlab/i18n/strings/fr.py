@@ -164,6 +164,41 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "workspace_external_invalid": "Saisissez une URL Git HTTPS sans identifiants intégrés, paramètres ni fragment.",
+    "workspace_external_url": "URL Git HTTPS (vide pour annuler) : ",
+    "workspace_external_trust": "Un catalogue peut exécuter du code sur votre poste lorsque vous jouez ses labs. Installez uniquement des catalogues de confiance.",
+    "workspace_external_confirm": "Installer ce catalogue ? [oui/non] ",
+    "workspace_update_failed": "Échec de la mise à jour du catalogue.",
+    "workspace_update_all_counts": "Mises à jour : {updated} réussies, {skipped} ignorées (lab actif), {failed} en échec.",
+    "workspace_update_unmeasured": "Catalogue mis à jour ; inventaire des labs indisponible.",
+    "workspace_update_counts": "Catalogue mis à jour : {added} nouveaux, {removed} retirés, {total} disponibles.",
+    "workspace_setting_value": "Nouvelle valeur pour {setting} (vide pour annuler) : ",
+    "workspace_target_required": "Choisissez une cible d’exécution valide.",
+    "workspace_unmanaged": "Catalogue non géré",
+    "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
+    "workspace_lab_missing": "Lab indisponible",
+    "workspace_resume_first": "Reprenez ou nettoyez explicitement le lab actif",
+    "workspace_no_preparation": "Aucun environnement correspondant",
+    "workspace_cli_recover": "Utilisez la CLI pour récupérer l’environnement actif",
+    "workspace_guide_restricted": "L’accès aux ressources externes est restreint",
+    "workspace_bad_action": "Action non prise en charge",
+    "workspace_catalog_missing": "Catalogue indisponible",
+    "workspace_installed": "Catalogue déjà installé",
+    "workspace_install_first": "Installez d’abord le catalogue",
+    "workspace_no_portal": "Ce catalogue ne propose pas de portail compatible",
+    "workspace_login_first": "Connectez-vous d’abord à ce portail",
+    "workspace_bad_request": "Transfert invalide",
+    "workspace_confirm_remove": "Supprimer le catalogue et ses fichiers locaux ? [oui/non] ",
+    "workspace_cancelled": "Annulé",
+    "workspace_exit": "{action} : code de sortie {code}",
+    "workspace_return": "Entrée : retour au tableau de bord",
+    "workspace_plugin_required": "Le plugin WASM DSOXLab est requis ; installez le paquet qui l’embarque.",
+    "workspace_refused": "Action refusée : {detail}",
+    "workspace_bad_receipt": "Accusé de réception indisponible",
+    "workspace_push_failed": "Envoi échoué ({code})",
+    "workspace_push_written": "Envoi confirmé : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "workspace_push_current": "Déjà à jour : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte).",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
         "besoin, puis la session. Chaque étape est annoncée avec la commande "
@@ -1000,6 +1035,8 @@ Chaque lab déclare :
   [cyan]logs[/cyan]                   Liste ou consulte les diagnostics Ansible locaux.
 
   [cyan]config[/cyan]                 Gère les préférences locales (show, get, set, reset).
+
+  [cyan]tui[/cyan]                  Ouvre le tableau de bord interactif des catalogues, labs et du compte.
 
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
                        commande unique qui la rejoue seule : contexte, prérequis,

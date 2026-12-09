@@ -16,7 +16,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize), Targets, Terminal(u32), NativeSelection,
+    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize), Targets, Terminal(u32), NativeSelection, Dashboard(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
