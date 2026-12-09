@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dsoxlab.services import workspace
+
+
+def _entry(*, installed: bool = True) -> dict[str, object]:
+    return {"id": "demo", "title": "demo", "installed": installed, "managed": True,
+            "active": True, "description": "", "repository": ""}
+
+
+def _lab() -> SimpleNamespace:
+    return SimpleNamespace(id="lab", title="Example", section="linux", level="l1",
+                           lab_type="lab", bloc=1, bloc_order=1, skills=["shell"],
+                           difficulty="beginner", estimated_time="30m", is_offered=True,
+                           feedback_policy="verdict")
+
+
+def test_empty_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([], {}))
+    data = workspace.snapshot()
+    assert data["schema"] == 1
+    assert data["catalogs"] == []
+    assert data["labs"] == []
+
+
+def test_catalog_install_uses_known_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry(installed=False)], {}))
+    assert workspace.command_for("install", "demo") == ["catalog", "add", "demo"]
+    with pytest.raises(ValueError):
+        workspace.command_for("install", "--force")
+
+
+def test_start_resume_and_cleanup_are_separate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    assert workspace.command_for("start", "demo", "lab") == [
+        "start", "lab", "--immersive", "--lab-home", str(tmp_path),
+    ]
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
+    with pytest.raises(ValueError, match="clean"):
+        workspace.command_for("start", "demo", "lab")
+    with pytest.raises(ValueError, match="Clean"):
+        workspace.command_for("remove", "demo")
+    assert workspace.command_for("resume", "demo", "lab")[0:3] == ["resume", "lab", "--immersive"]
+    with pytest.raises(ValueError, match="restricted"):
+        workspace.command_for("guide", "demo", "lab")
+
+
+def test_submit_does_not_make_environment_disposable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "read_context", lambda root: SimpleNamespace(active_lab=None))
+    monkeypatch.setattr(workspace, "est_nettoye", lambda root, lab: False)
+    monkeypatch.setattr(workspace.reprise, "lire", lambda root: SimpleNamespace(lab="lab"))
+    assert workspace._active(tmp_path) == ("lab", None)
+
+
+def test_verdict_projection_never_returns_score(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "get_best_scores", lambda *args: {"lab": (50, 100)})
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    monkeypatch.setattr(workspace.vue_resultats, "projection", lambda *args: {
+        "state": "withheld", "last": {"verdict": False}, "best": None,
+    })
+    item = workspace.snapshot()["labs"][0]
+    assert item["state"] == "failed"
+    assert item["best"] is None
+    assert item["guide_allowed"] is False
+    assert "criteria" not in item
+
+
+def test_mailbox_is_exclusive_and_never_accepts_arbitrary_command(tmp_path: Path) -> None:
+    path = tmp_path / "request.json"
+    with pytest.raises(ValueError):
+        workspace._request(path, "sh", "demo", "")
+    assert not path.exists()
+    workspace._request(path, "push", "demo", "")
+    assert json.loads(path.read_text()) == {"action": "push", "selected": "demo", "lab": ""}
+    assert path.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(FileExistsError):
+        workspace._request(path, "remove", "demo", "")
+
+
+def test_layout_contains_only_dashboard_role(tmp_path: Path) -> None:
+    text = workspace._layout(tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "notice")
+    assert 'role "dashboard"' in text
+    assert 'selected "demo"' in text
+    assert text.count("plugin location=") == 1
+    assert "command=" not in text
