@@ -464,7 +464,9 @@ workstation running dsoxlab, not in the VM. From an interactive terminal
 outside an existing Zellij session:
 
 ```bash
-dsoxlab run <id> --immersive
+dsoxlab start --immersive       # suggested next lab, prerequisites and VM
+dsoxlab start <id> --immersive  # selected lab, prerequisites and VM
+dsoxlab run <id> --immersive    # VM already available
 dsoxlab run <id> --target <target> --immersive
 ```
 
@@ -492,3 +494,5 @@ It neither installs Zellij nor changes your personal configuration. Omit
 4. Run checks twice and verify results and history on the workstation.
 5. Close with F10 and verify that the VMs and results remain available.
 6. Repeat with another --target and verify SSH and check address the same VM.
+
+With `start --immersive`, the Zellij preflight runs before context changes, diagnostics and provisioning. If the suggested next lab uses a shell or local session, rerun `start` without this option: the prototype remains limited to SSH sessions.
