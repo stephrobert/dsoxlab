@@ -467,3 +467,40 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Écrire son propre catalogue](./catalog-author.fr.md)
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
+
+## Mode immersif expérimental (labs VM)
+
+Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
+
+```bash
+dsoxlab run <id> --immersive
+# Pour choisir une autre cible :
+dsoxlab run <id> --target <cible> --immersive
+```
+
+La colonne de gauche présente trois panneaux : Mission, Cours et Validation.
+Cliquez sur leur titre pour les afficher. La colonne de droite reste votre
+session SSH, même quand vous changez de panneau à gauche. F6 change le focus,
+F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
+transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
+envoyés au portail automatiquement.
+
+La validation ne démarre qu'après sélection de son panneau et pression sur
+Entrée. Entrée permet également de relancer une commande terminée. Dans les
+panneaux de lecture, utilisez les commandes habituelles du pager (flèches,
+Page Up/Down, q). Le moteur de validation et le catalogue restent sur le poste.
+Aucun fichier pédagogique, test ou identifiant n'est ajouté dans la VM.
+
+Ce prototype fonctionne pour les labs VM avec session SSH, notamment KVM et
+Incus. Il ne couvre pas encore les labs shell, les sessions locales ni les
+terminaux multiples. Il n'installe pas Zellij et ne modifie pas sa configuration
+personnelle. Pour revenir au comportement habituel, omettez --immersive.
+
+### Recette manuelle
+
+1. Jouer un lab VM sous KVM, puis le même sous Incus.
+2. Lire l'énoncé et le cours, puis éditer un fichier avec Vim dans le SSH.
+3. Vérifier Ctrl-W, Ctrl-C et Échap dans Vim ; changer de panneau sans perdre le SSH.
+4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
+5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
+6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
