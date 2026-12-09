@@ -1,6 +1,14 @@
 //! Small terminal component toolkit. Layout and mouse hit testing share geometry.
-//! ANSI is generated exclusively by this module; untrusted text is never markup.
+//! Ratatui draws widgets into an in-memory Buffer. Only the final transport
+//! serializes trusted cell attributes to ANSI for the Zellij WASM renderer.
 
+use std::fmt::Write;
+use ratatui::{
+    buffer::Buffer,
+    layout::Rect,
+    style::{Color, Modifier, Style as RatStyle},
+    widgets::{Gauge, Paragraph, Widget},
+};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,18 +23,20 @@ pub enum Style {
 }
 
 impl Style {
-    fn ansi(self) -> &'static str {
+    fn rat(self) -> RatStyle {
+        let color = Color::Indexed;
+        let base = RatStyle::default().fg(Color::Reset).bg(Color::Reset);
         match self {
-            Self::Normal => "\x1b[0m",
-            Self::Header => "\x1b[1;38;5;231;48;5;24m",
-            Self::Active => "\x1b[1;38;5;231;48;5;25m",
-            Self::Button => "\x1b[38;5;255;48;5;238m",
-            Self::Primary => "\x1b[1;38;5;231;48;5;22m",
-            Self::Disabled => "\x1b[38;5;250;48;5;236m",
-            Self::Muted => "\x1b[2m",
-            Self::Good => "\x1b[1;38;5;40m",
-            Self::Bad => "\x1b[1;38;5;203m",
-            Self::Match => "\x1b[1;38;5;16;48;5;220m",
+            Self::Normal => base,
+            Self::Header => base.fg(color(231)).bg(color(24)).add_modifier(Modifier::BOLD),
+            Self::Active => base.fg(color(231)).bg(color(25)).add_modifier(Modifier::BOLD),
+            Self::Button => base.fg(color(255)).bg(color(238)),
+            Self::Primary => base.fg(color(231)).bg(color(22)).add_modifier(Modifier::BOLD),
+            Self::Disabled => base.fg(color(250)).bg(color(236)),
+            Self::Muted => base.add_modifier(Modifier::DIM),
+            Self::Good => base.fg(color(40)).add_modifier(Modifier::BOLD),
+            Self::Bad => base.fg(color(203)).add_modifier(Modifier::BOLD),
+            Self::Match => base.fg(color(16)).bg(color(220)).add_modifier(Modifier::BOLD),
         }
     }
 }
@@ -40,11 +50,10 @@ struct Hit {
     enabled: bool,
 }
 
-#[derive(Default)]
 pub struct Frame {
     rows: usize,
     cols: usize,
-    lines: Vec<String>,
+    buffer: Buffer,
     hits: Vec<Hit>,
     row: usize,
     col: usize,
@@ -63,9 +72,19 @@ pub fn clip(text: &str, width: usize) -> String {
     }).collect()
 }
 
+impl Default for Frame {
+    fn default() -> Self { Self::new(0, 0) }
+}
+
 impl Frame {
     pub fn new(rows: usize, cols: usize) -> Self {
-        Self { rows, cols, lines: vec![String::new(); rows], ..Self::default() }
+        // Bound memory use for pathological terminal dimensions.
+        let rows = rows.min(512);
+        let cols = cols.min(512);
+        Self {
+            rows, cols, buffer: Buffer::empty(Rect::new(0, 0, cols as u16, rows as u16)),
+            hits: Vec::new(), row: 0, col: 0,
+        }
     }
 
     pub fn row(&self) -> usize { self.row }
@@ -80,17 +99,23 @@ impl Frame {
     }
 
     pub fn line(&mut self, text: &str, style: Style) {
-        self.span(text, style);
+        if style == Style::Header && self.row < self.rows {
+            let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
+            Paragraph::new(clip(text, self.cols)).style(style.rat()).render(area, &mut self.buffer);
+        } else {
+            self.span(text, style);
+        }
         self.newline();
     }
 
     pub fn span(&mut self, text: &str, style: Style) {
         if self.row >= self.rows || self.col >= self.cols { return; }
         let text = clip(text, self.cols - self.col);
-        self.col += UnicodeWidthStr::width(text.as_str());
-        self.lines[self.row].push_str(style.ansi());
-        self.lines[self.row].push_str(&text);
-        self.lines[self.row].push_str("\x1b[0m");
+        let width = UnicodeWidthStr::width(text.as_str());
+        if width == 0 { return; }
+        let area = Rect::new(self.col as u16, self.row as u16, width as u16, 1);
+        Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+        self.col += width;
     }
 
     pub fn newline(&mut self) {
@@ -128,29 +153,79 @@ impl Frame {
         if self.rows == 0 { return; }
         self.row = self.rows - 1;
         self.col = 0;
-        self.lines[self.row].clear();
-        self.span(text, Style::Header);
+        self.hits.retain(|hit| hit.row != self.row);
+        self.line(text, Style::Header);
     }
 
-    pub fn ansi(&self) -> String { self.lines.join("\r\n") }
+    /// The stock Ratatui Gauge widget is responsible for both geometry and fill.
+    pub fn gauge(&mut self, score: u64, max: u64) {
+        if max == 0 || self.row >= self.rows || self.cols == 0 { return; }
+        let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
+        let ratio = score.min(max) as f64 / max as f64;
+        Gauge::default()
+            .ratio(ratio)
+            .label("")
+            .gauge_style(RatStyle::default().fg(Color::Indexed(40)).bg(Color::Indexed(236)))
+            .use_unicode(true)
+            .render(area, &mut self.buffer);
+        self.newline();
+    }
+
+    /// Zellij invokes render() on demand and consumes complete stdout frames.
+    /// No raw mode, terminal cursor queries or Crossterm backend is involved.
+    pub fn ansi(&self) -> String {
+        let mut output = String::new();
+        for row in 0..self.rows {
+            if row > 0 { output.push_str("\r\n"); }
+            let mut last_style = None;
+            let mut col = 0;
+            while col < self.cols {
+                let cell = &self.buffer[(col as u16, row as u16)];
+                let style = (cell.fg, cell.bg, cell.modifier);
+                if last_style != Some(style) {
+                    output.push_str("\x1b[0m");
+                    color_sgr(&mut output, cell.fg, true);
+                    color_sgr(&mut output, cell.bg, false);
+                    if cell.modifier.contains(Modifier::BOLD) { output.push_str("\x1b[1m"); }
+                    if cell.modifier.contains(Modifier::DIM) { output.push_str("\x1b[2m"); }
+                    if cell.modifier.contains(Modifier::REVERSED) { output.push_str("\x1b[7m"); }
+                    last_style = Some(style);
+                }
+                let symbol = safe_line(cell.symbol());
+                let width = UnicodeWidthStr::width(symbol.as_str()).max(1);
+                if symbol.is_empty() { output.push(' '); } else { output.push_str(&symbol); }
+                // A wide grapheme occupies its own continuation cell(s).
+                col += width;
+            }
+            output.push_str("\x1b[0m");
+        }
+        output
+    }
 
     #[cfg(test)]
     pub fn visible_rows(&self) -> Vec<String> {
-        self.lines.iter().map(|line| {
-            let mut esc = false;
-            line.chars().filter(|c| {
-                if *c == '\x1b' { esc = true; return false; }
-                if esc { if *c == 'm' { esc = false; } return false; }
-                true
-            }).collect()
+        (0..self.rows).map(|row| {
+            let mut line = String::new();
+            let mut col = 0;
+            while col < self.cols {
+                let symbol = self.buffer[(col as u16, row as u16)].symbol();
+                line.push_str(symbol);
+                col += UnicodeWidthStr::width(symbol).max(1);
+            }
+            line
         }).collect()
     }
 }
 
-pub fn progress(score: u64, max: u64, width: usize) -> String {
-    if max == 0 { return String::new(); }
-    let count = ((u128::from(score.min(max)) * width as u128) / u128::from(max)) as usize;
-    format!("{}{}", "━".repeat(count), "─".repeat(width - count))
+// Encode only typed colors generated by Ratatui, never control text from data.
+fn color_sgr(out: &mut String, color: Color, fg: bool) {
+    let code = if fg { 38 } else { 48 };
+    match color {
+        Color::Indexed(n) => { let _ = write!(out, "\x1b[{code};5;{n}m"); }
+        Color::Rgb(r, g, b) => { let _ = write!(out, "\x1b[{code};2;{r};{g};{b}m"); }
+        // The palette uses Indexed/Reset only. Reset handles the terminal default.
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -189,9 +264,25 @@ mod tests {
 
     #[test]
     fn progress_is_bounded_even_for_large_values() {
-        assert_eq!(progress(50, 100, 8), "━━━━────");
-        assert_eq!(progress(u64::MAX, 1, 8), "━━━━━━━━");
-        assert_eq!(progress(0, 0, 8), "");
+        let mut f = Frame::new(3, 10);
+        f.gauge(50, 100);
+        assert_eq!(f.row(), 1);
+        assert!(f.ansi().contains("\x1b[38;5;40m") || f.ansi().contains("\x1b[48;5;40m"));
+        f.gauge(u64::MAX, 1);
+        assert_eq!(f.row(), 2);
+        f.gauge(0, 0);
+        assert_eq!(f.row(), 2);
+    }
+
+    #[test]
+    fn button_and_header_are_real_ratatui_cells() {
+        let mut f = Frame::new(3, 24);
+        f.line("DSOXLab", Style::Header);
+        f.button("Cours", Control::Course, Style::Active, true);
+        assert_eq!(f.buffer[(0, 0)].bg, Color::Indexed(24));
+        assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
+        assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
+        assert_eq!(f.click(1, 2), Some(Control::Course));
     }
 
     #[test]
