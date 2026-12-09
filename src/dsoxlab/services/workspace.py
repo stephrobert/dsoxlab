@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 SCHEMA = 1
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push", "install_external"})
+                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"})
 
 
 def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
@@ -281,14 +281,19 @@ def _account_command(action: str, root: Path) -> list[str]:
     return [action, "--lab-home", str(root)]
 
 
+def _special_command(action: str, selected: str, lab_id: str, target: str) -> list[str]:
+    sentinel, command = ("@external", "add") if action == "install_external" else ("@all", "update")
+    if selected != sentinel or lab_id or target:
+        raise ValueError(_("workspace_bad_action"))
+    return ["catalog", command]
+
+
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
     if action not in ACTIONS or (target and action != "start"):
         raise ValueError(_("workspace_bad_action"))
-    if action == "install_external":
-        if selected != "@external" or lab_id or target:
-            raise ValueError(_("workspace_bad_action"))
-        return ["catalog", "add"]
+    if action in {"install_external", "update_all"}:
+        return _special_command(action, selected, lab_id, target)
     entries, roots = _catalogs()
     entry = next((item for item in entries if item["id"] == selected), None)
     if entry is None or selected.startswith("-"):
@@ -394,7 +399,7 @@ def _lab_ids(root: Path) -> set[str] | None:
         return None
 
 
-def _update_catalogue(argv: list[str], env: dict[str, str]) -> str:
+def _update_catalogue(argv: list[str], env: dict[str, str]) -> tuple[bool, str]:
     selected = argv[-1]
     # Repeat the safety checks immediately before the interactive handoff.
     command_for("update", selected)
@@ -404,17 +409,39 @@ def _update_catalogue(argv: list[str], env: dict[str, str]) -> str:
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
     if result.returncode:
-        return _("workspace_exit", action="update", code=result.returncode)
+        return False, _("workspace_exit", action="update", code=result.returncode)
     after = _lab_ids(root)
     if before is None or after is None:
-        return _("workspace_update_unmeasured")
-    return _("workspace_update_counts", added=len(after - before),
-             removed=len(before - after), total=len(after))
+        return True, _("workspace_update_unmeasured")
+    return True, _("workspace_update_counts", added=len(after - before),
+                    removed=len(before - after), total=len(after))
+
+
+def _update_all(env: dict[str, str]) -> str:
+    """Apply the same single-catalogue guard to each installed checkout."""
+    updated = skipped = failed = 0
+    for item in catalog.installes():
+        try:
+            if _active(item.racine)[0]:
+                skipped += 1
+                print(f"{item.id}: " + _("workspace_finish_first"))
+                continue
+            ok, notice = _update_catalogue(["catalog", "update", item.id], env)
+        except (ValueError, RuntimeError, OSError):
+            failed += 1
+            print(f"{item.id}: " + _("workspace_update_failed"))
+            continue
+        print(f"{item.id}: {notice}")
+        if ok:
+            updated += 1
+        else:
+            failed += 1
+    return _("workspace_update_all_counts", updated=updated, skipped=skipped, failed=failed)
 
 
 def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
-    if action == "update":
-        notice = _update_catalogue(argv, env)
+    if action in {"update", "update_all"}:
+        notice = _update_all(env) if action == "update_all" else _update_catalogue(argv, env)[1]
         print(notice)
         input(_("workspace_return"))
         return notice
@@ -462,12 +489,12 @@ def ouvrir() -> None:
         action, selected, lab, target = request
         if action in {"start", "resume", "clean", "guide"}:
             view, focus_lab = "labs", lab
-        elif action in {"install", "install_external", "update", "remove", "use"}:
+        elif action in {"install", "install_external", "update", "update_all", "remove", "use"}:
             view, focus_lab = "catalogs", ""
         try:
             argv = command_for(action, selected, lab, target)
             notice = _execute(action, argv, env)
-            if action == "install_external":
+            if action in {"install_external", "update_all"}:
                 selected = ""  # select the actual active catalogue on return
         except (ValueError, RuntimeError) as exc:
             notice = _("workspace_refused", detail=str(exc))
