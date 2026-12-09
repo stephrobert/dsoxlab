@@ -382,7 +382,7 @@ impl Ui {
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-        if rows < 12 || cols < 18 {
+        if rows < 16 || cols < 24 {
             frame.line(" DSOXLab ", Style::Header);
             frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
             frame.line("1 / 2 / 3 / 4", Style::Normal);
@@ -444,6 +444,7 @@ impl Ui {
             if let Some(query) = self.search.as_ref() {
                 frame.line(&format!("{} {}{}", tr("Recherche:", "Search:"), query,
                     if self.editing_search { "▏" } else { "" }), Style::Active);
+                frame.button(tr("Modifier", "Edit"), Control::Search, Style::Button, true);
                 frame.button(tr("Suivant", "Next match"), Control::FindNext, Style::Button, !query.is_empty());
                 frame.button("×", Control::CloseSearch, Style::Button, true);
             } else {
@@ -453,8 +454,12 @@ impl Ui {
         }
         if let Some((score, max)) = self.score {
             let label = format!("{score}/{max} pts");
-            frame.line(&label, Style::Good);
-            frame.line(&ui::progress(score, max, cols.saturating_sub(1)), Style::Good);
+            frame.line(&format!("{} {label}", tr("Dernier score:", "Last score:")), Style::Good);
+            let bar = ui::progress(score, max, cols.saturating_sub(1));
+            let (done, rest) = bar.split_at(bar.find('─').unwrap_or(bar.len()));
+            frame.span(done, Style::Good);
+            frame.span(rest, Style::Muted);
+            frame.newline();
         }
 
         // Every frame is rebuilt at the new size; stale click regions are discarded.
@@ -469,6 +474,10 @@ impl Ui {
                 tr("Aucune tentative. Cliquez sur Valider.", "No attempt yet. Click Check.")
             } else { page.text.as_str() };
         let body = wrap(content, cols.saturating_sub(2).max(1));
+        if !query.is_empty() && frame.row() < rows.saturating_sub(3) {
+            let count = body.iter().filter(|line| line.to_lowercase().contains(&query)).count();
+            frame.line(&format!("{}: {count}", tr("Lignes trouvées", "Matching lines")), Style::Muted);
+        }
         let available = rows.saturating_sub(frame.row().saturating_add(2));
         page.max_scroll = body.len().saturating_sub(available.max(1));
         page.scroll = page.scroll.min(page.max_scroll);
@@ -533,7 +542,7 @@ impl ZellijPlugin for Ui {
             Event::RunCommandResult(code, stdout, _, context) => {
                 self.finish(code, &stdout, &context);
             }
-            Event::Key(key) if key.key_modifiers.is_empty() => {
+            Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 if self.help_open {
                     if matches!(key.bare_key, BareKey::Esc | BareKey::Char('?')) {
                         self.help_open = false;
@@ -707,7 +716,7 @@ mod tests {
         let mut ui = ready_ui();
         ui.selected = View::Course;
         ui.pages.insert(View::Course, Page {
-            text: "intro\\nsecond\\nneedle\\nend".into(), loaded: true,
+            text: "intro\nsecond\nneedle\nend".into(), loaded: true,
             max_scroll: 3, ..Page::default()
         });
         ui.search = Some("needle".into());
