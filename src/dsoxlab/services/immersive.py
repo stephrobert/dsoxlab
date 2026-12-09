@@ -32,6 +32,13 @@ mouse_hover_tips false
 #: souris, la console garde sa sélection et son clic droit natifs (coller le
 #: presse-papier) ; les boutons du cours ne répondent alors qu'au clavier.
 VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
+VARIABLE_THEME = "DSOXLAB_IMMERSIVE_THEME"
+
+
+def theme_actif() -> str:
+    """Palette of the reader. Keep a classic fallback for limited terminals."""
+    value = os.environ.get(VARIABLE_THEME, "").strip().lower()
+    return value if value in {"dark", "light", "contrast", "classic"} else "dark"
 
 
 def souris_active() -> bool:
@@ -73,6 +80,7 @@ def construire_config(spec: SessionSpec, root: Path) -> str:
         + _CONFIG_TETE
         + "keybinds clear-defaults=true {\n"
         "    normal {\n"
+        '        bind "F5" { ToggleFocusFullscreen; }\n'
         '        bind "F6" { SwitchFocus; }\n'
         '        bind "F7" { MoveFocus "Up"; }\n'
         '        bind "F8" { MoveFocus "Down"; }\n'
@@ -162,6 +170,7 @@ def _plugin_pane(
         "target": target or "",
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
+        "theme": theme_actif(),
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
