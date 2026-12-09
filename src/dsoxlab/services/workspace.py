@@ -26,7 +26,15 @@ from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
 from ..sessions.store import get_best_scores
 from ..sync import SyncIndisponible, jetons
-from . import catalog, catalog_status, immersive, reprise, sync_service, vue_resultats, workspace_admin
+from . import (
+    catalog,
+    catalog_status,
+    immersive,
+    reprise,
+    sync_service,
+    vue_resultats,
+    workspace_admin,
+)
 from .lab_state import est_nettoye
 from .progress_service import pedagogical_sort_key
 
@@ -533,6 +541,39 @@ def _execute_lab(action: str, argv: list[str], env: dict[str, str]) -> tuple[str
     return _("workspace_exit", action=action, code=result.returncode), diagnostics
 
 
+def _next_view(action: str, lab: str, view: str, focus: str) -> tuple[str, str]:
+    if action in ADMIN_ACTIONS:
+        return ("logs" if action in {"show_log", "doctor", "support"} else "settings"), focus
+    if action in {"start", "resume", "clean", "guide"}:
+        return "labs", lab
+    if action in {"install", "install_external", "update", "update_all", "remove", "use"}:
+        return "catalogs", ""
+    return view, focus
+
+
+def _handle_request(
+    request: tuple[str, str, str, str], env: dict[str, str],
+    previous_selected: str, view: str, focus_lab: str,
+) -> tuple[str, str, str, str]:
+    action, selected, lab, target = request
+    view, focus_lab = _next_view(action, lab, view, focus_lab)
+    try:
+        argv = command_for(action, selected, lab, target)
+        if action in {"start", "resume"}:
+            notice, diagnostics = _execute_lab(action, argv, env)
+            if diagnostics:
+                view = "logs"
+        else:
+            notice = _execute(action, argv, env)
+        if action in {"install_external", "update_all"}:
+            selected = ""
+    except (ValueError, RuntimeError, OSError) as exc:
+        notice = _("workspace_refused", detail=str(exc))
+    if action in ADMIN_ACTIONS:
+        selected = previous_selected
+    return selected, notice, view, focus_lab
+
+
 def ouvrir() -> None:
     executable = immersive.verifier()
     plugin = immersive.plugin_experimental()
@@ -551,28 +592,7 @@ def ouvrir() -> None:
             continue
         if request is None:
             return
-        previous_selected = selected
-        action, selected, lab, target = request
-        if action in ADMIN_ACTIONS:
-            view = "logs" if action in {"show_log", "doctor", "support"} else "settings"
-        elif action in {"start", "resume", "clean", "guide"}:
-            view, focus_lab = "labs", lab
-        elif action in {"install", "install_external", "update", "update_all", "remove", "use"}:
-            view, focus_lab = "catalogs", ""
-        try:
-            argv = command_for(action, selected, lab, target)
-            if action in {"start", "resume"}:
-                notice, diagnostics = _execute_lab(action, argv, env)
-                if diagnostics:
-                    view = "logs"
-            else:
-                notice = _execute(action, argv, env)
-            if action in {"install_external", "update_all"}:
-                selected = ""  # select the actual active catalogue on return
-        except (ValueError, RuntimeError, OSError) as exc:
-            notice = _("workspace_refused", detail=str(exc))
-        if action in ADMIN_ACTIONS:
-            selected = previous_selected
+        selected, notice, view, focus_lab = _handle_request(request, env, selected, view, focus_lab)
 
 
 def _receipt(stdout: str) -> tuple[bool, int, int, int, int]:
