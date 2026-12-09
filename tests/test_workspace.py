@@ -166,3 +166,41 @@ def test_target_mailbox_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "request.json"
     workspace._request(path, "start", "demo", "lab", "rhel")
     assert workspace._read_request(path) == ("start", "demo", "lab", "rhel")
+
+
+def test_global_index_has_catalogue_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [_entry(), {**_entry(), "id": "second"}]
+    item = {
+        "id": "same", "title": "Services", "section": "linux", "level": "l1",
+        "kind": "lab", "skills": ["systemd"], "difficulty": "", "state": "passed",
+        "best": {"score": 100, "max": 100}, "targets": [{"id": "private"}],
+    }
+    monkeypatch.setattr(workspace, "_catalog_items", lambda root: [item])
+    index: list[dict[str, object]] = []
+    workspace._overview(entries, {"demo": tmp_path, "second": tmp_path / "second"}, "demo", index)
+    assert [(hit["catalog"], hit["id"]) for hit in index] == [("demo", "same"), ("second", "same")]
+    assert all("best" not in hit and "targets" not in hit for hit in index)
+
+
+@pytest.mark.parametrize("reference", [
+    "http://example.org/repo.git", "file:///tmp/repo", "ext::command",
+    "https://user:token@example.org/repo.git", "https://example.org/repo?token=secret",
+    "https://example.org/repo#fragment", "https://example.org/", "--force",
+    "https://example.org/repo\nother", "https://example.org:99999/repo",
+])
+def test_external_url_rejects_unsafe_forms(reference: str) -> None:
+    with pytest.raises(ValueError):
+        workspace.external_reference(reference)
+
+
+def test_external_install_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    reference = "https://example.org/training/catalog.git"
+    assert workspace.external_reference(reference) == reference
+    assert workspace.command_for("install_external", "@external") == ["catalog", "add"]
+    with pytest.raises(ValueError):
+        workspace.command_for("install_external", "demo")
+    answers = iter([reference, "no"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert workspace._ask_external() is None
+    answers = iter([reference, "yes"])
+    assert workspace._ask_external() == reference
