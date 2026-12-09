@@ -79,8 +79,7 @@ https://zellij.dev/documentation/plugin-api-configuration.html.
 
 ## Rich workspace interface
 
-The plugin pane is now rendered using reusable ANSI terminal components, which
-Zellij supports via its stdout renderer. There are colored tabs, a primary
+The plugin pane now uses Ratatui 0.30.2, pinned with its default terminal backends disabled. Buttons and text use Paragraph widgets, and progress uses the stock Gauge widget. The widgets render into a Ratatui Buffer; a small adapter serializes the cells to ANSI on stdout for Zellij. Zellij still owns all keyboard/mouse events and terminal lifecycle. No Crossterm raw mode or alternate screen is requested. There are colored tabs, a primary
 validation button, disabled controls during checks, course navigation buttons,
 a score progress bar, a search field, viewport controls and a help view.
 
@@ -102,10 +101,12 @@ cargo run --manifest-path plugins/zellij-dsoxlab/Cargo.toml -- --preview 32 52 c
 cargo run --manifest-path plugins/zellij-dsoxlab/Cargo.toml -- --preview 32 52 results
 ```
 
-These are synthetic demonstration data rendered by the same component code
+These are synthetic demonstration data rendered by the same Ratatui component code
 as the WASM; they are not live grading results or screenshots of a running
 Zellij session. The CI artifact also contains ANSI versions of the previews.
 
 Manual acceptance: resize the pane, click each button at both widths, try
 disabled validation while a check runs, use mouse and keyboard search, verify
 no score bar on a verdict-only exam, and focus the real SSH pane to test Vim.
+
+References: https://ratatui.rs/concepts/backends/ and https://docs.rs/ratatui/0.30.2/ratatui/buffer/struct.Buffer.html. The click map uses the same rectangles as the widgets. The output adapter does not interpret catalog text as ANSI, and emits only typed colors/modifiers. Review the CI-generated Cargo.lock before distribution; no new plugin permissions are needed.
