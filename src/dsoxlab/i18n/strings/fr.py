@@ -164,6 +164,7 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte).",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
         "besoin, puis la session. Chaque étape est annoncée avec la commande "
