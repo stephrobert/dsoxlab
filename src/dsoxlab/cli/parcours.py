@@ -59,6 +59,7 @@ from ..security.terminal import texte_affichable
 from ..security.urls import URLRefusee
 from ..services import (
     guide_url,
+    immersive,
     open_lab_session,
     run_lab,
 )
@@ -176,11 +177,23 @@ def run(
     target: Annotated[str | None, typer.Option("--target", "-t",
         help=_("opt_run_target"))] = None,
     lab_home: LabHomeOption = None,
+    mode_immersif: Annotated[bool, typer.Option("--immersive",
+        help=_("opt_run_immersive"))] = False,
 ) -> None:
     root = _root(lab_home)
     lang = _lang(root)
     lab = _lab_a_jouer(root, lab_id, lang)
     _dire_si_brouillon(lab)
+    zellij: str | None = None
+    if mode_immersif:
+        if lab.runtime.type.value not in ("vm", "kvm", "incus") or lab.runtime.session == "local":
+            error(_("immersive_vm_only"))
+            raise typer.Exit(2)
+        try:
+            zellij = immersive.verifier()
+        except RuntimeError as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
 
     info(_("lab_starting", lab_id=texte_affichable(lab.id),
            runtime=lab.runtime.type.value))
@@ -228,15 +241,21 @@ def run(
     # La session SSH s'ouvre sur un hôte dépourvu de dsoxlab : une fois dedans,
     # l'apprenant ne peut plus afficher sa mission. On la lui met sous les yeux
     # avant d'entrer, elle reste dans le défilement du terminal.
-    if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
-        print_lab_challenge(lab, lang=lang)
-
-    print_lab_welcome(lab)
+    if zellij is None:
+        if lab.runtime.type.value in ("vm", "kvm", "incus") and lab.runtime.session != "local":
+            print_lab_challenge(lab, lang=lang)
+        print_lab_welcome(lab)
 
     try:
-        open_lab_session(lab)   # bloquant : sous-shell interactif
+        if zellij is None:
+            open_lab_session(lab)   # bloquant : sous-shell interactif
+        else:
+            immersive.ouvrir(zellij, root, lab, target)
     except Interrupted as exc:
         _interrompu(exc, f"dsoxlab run {lab.id}")
+    except RuntimeError as exc:
+        error(str(exc))
+        raise typer.Exit(2) from None
 
     # Retour au shell parent : on garde active_lab posé pour que
     # ``dsoxlab check`` et ``dsoxlab submit`` (sans argument) sachent
