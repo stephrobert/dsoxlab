@@ -164,6 +164,7 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "workspace_target_required": "Choisissez une cible d’exécution valide.",
     "workspace_unmanaged": "Catalogue non géré",
     "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
     "workspace_lab_missing": "Lab indisponible",
