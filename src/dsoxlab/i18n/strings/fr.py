@@ -133,6 +133,11 @@ STRINGS: dict[str, str] = {
     "immersive_missing": "Zellij est absent. Installez-le depuis https://zellij.dev/ ou relancez sans --immersive.",
     "immersive_plugin_missing": "Le plugin WASM local indiqué par DSOXLAB_ZELLIJ_PLUGIN est introuvable. Vérifiez le chemin ou retirez cette variable.",
     "immersive_plugin_invalid": "Le fichier du plugin ne possède pas un en-tête WebAssembly valide.",
+    "immersive_nouveau_terminal": "Terminal 2",
+    "immersive_console_wsl":
+        "WSL sans Terminal Windows : la console Windows standard affiche les emoji "
+        "en carrés et peut écrire du texte brut. Le Terminal Windows est conseillé "
+        "(F9 ouvre un second terminal, Alt+q quitte).",
     "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
     "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
     "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
@@ -289,6 +294,9 @@ STRINGS: dict[str, str] = {
     "cmd_challenge_help": "Affiche la mission du challenge (challenge/README.md).",
     "cmd_challenge_arg":  "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_hint_help":      "Affiche le prochain indice du challenge (son coût réduit le maximum de points atteignable).",
+    "opt_hint_json": "Écrire l'indice en document JSON, pour un lecteur qui demande confirmation avant de le facturer",
+    "opt_hint_info": "Avec --json : annoncer le prochain indice et son coût, sans rien facturer",
+    "hint_info_sans_json": "--info n'a de sens qu'avec --json.",
     "cmd_hint_arg":       "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_check_help":     "Exécute les tests, calcule le score (hints déduits) et enregistre le résultat.",
     "cmd_check_arg":      "Identifiant du lab (optionnel si un lab est actif en session)",

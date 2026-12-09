@@ -15,6 +15,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
+    Hint, HintYes, HintNo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +92,24 @@ pub struct Frame {
 pub fn safe_line(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()
         && !matches!(*c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
+}
+
+/// Drop emoji and pictographs from prose.
+///
+/// A terminal cell grid cannot size them: the legacy Windows console draws a
+/// box, other terminals disagree with Zellij about their width (two cells or
+/// one) and the line shifts. Code blocks and inline code keep every character:
+/// a command is copied as written. The check marks ✓ ✔ ✗ ✘ stay, the course
+/// uses them to say true or false.
+pub fn strip_pictographs(text: &str) -> String {
+    text.chars().filter(|c| !is_pictograph(*c)).collect()
+}
+
+fn is_pictograph(c: char) -> bool {
+    matches!(c,
+        '\u{1F000}'..='\u{1FAFF}' | '\u{2300}'..='\u{23FF}' | '\u{2600}'..='\u{2712}'
+        | '\u{2715}'..='\u{2716}' | '\u{2719}'..='\u{27BF}' | '\u{2B00}'..='\u{2BFF}'
+        | '\u{FE0E}' | '\u{FE0F}' | '\u{200D}' | '\u{20E3}')
 }
 
 /// Remove terminal control sequences AND their payload from untrusted text.
@@ -499,5 +518,13 @@ mod tests {
     fn wide_text_clips_without_splitting_unicode() {
         assert_eq!(clip("界ab", 3), "界a");
         assert_eq!(clip("界", 1), "");
+    }
+
+    #[test]
+    fn pictographs_leave_prose_but_check_marks_stay() {
+        assert_eq!(strip_pictographs("\u{1F527} Avant de commencer"), " Avant de commencer");
+        assert_eq!(strip_pictographs("a\u{23CE}b \u{2705}\u{FE0F}c"), "ab c");
+        assert_eq!(strip_pictographs("\u{2714} oui \u{2718} non \u{2713}"), "\u{2714} oui \u{2718} non \u{2713}");
+        assert_eq!(strip_pictographs("accentué é à ü 界 ─ ▸"), "accentué é à ü 界 ─ ▸");
     }
 }

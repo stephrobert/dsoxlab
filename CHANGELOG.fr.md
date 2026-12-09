@@ -13,6 +13,22 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Ajouté
 
+- **Les indices depuis le panneau Zellij, avec confirmation.** `h` (ou le bouton
+  Indice) demande d'abord au moteur ce que coûte le prochain indice et l'affiche
+  dans une fenêtre : « Cet indice coûte 5 pts. Déjà dépensé : 0 pts. Voulez-vous
+  vraiment le voir ? ». Seul `o` / `y` (ou le bouton Oui) le révèle et le facture ;
+  Entrée, Échap, `n` ou toute autre touche annulent sans rien facturer. `hint --json`
+  révèle le prochain indice en document JSON (`schema` 1 : `state` `revealed`,
+  `position`, `total`, `cost`, `spent`, `text`) et `hint --info --json` l'annonce
+  seulement (`state` `available`), sans rien écrire dans la base de progression.
+  `all_used`, `none` et `not_exercise` disent pourquoi il n'y a rien à révéler.
+  Le `dsoxlab hint` en texte est inchangé.
+- **F9 ouvre un second terminal dans l'espace Zellij**, flottant, avec le même
+  répertoire et la même connexion SSH que le terminal du lab.
+- **`DSOXLAB_IMMERSIVE_MOUSE=0` rend la souris à la console** : sa sélection et
+  son clic droit pour coller refonctionnent.
+- **Un avertissement sous WSL sans le Terminal Windows**, dont la console standard
+  affiche les emoji en carrés.
 - **`doctor` contrôle Zellij, et `doctor --fix --clients` l'installe.** Zellij
   ne sert qu'à `--immersive` : le contrôle est informatif, jamais requis. Aucun
   dépôt de base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04) :
@@ -20,6 +36,22 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   somme SHA256 (celle du fichier de la release porte sur le binaire extrait, pas
   sur l'archive) et l'installe dans `~/.local/bin`, sans `sudo`. Un zellij
   installé là mais absent du `PATH` est signalé comme tel, pas comme « absent ».
+
+### Modifié
+
+- **Le panneau du cours défile par écrans.** Page Up/Down, Espace ou `b` avancent
+  d'un écran moins deux lignes (dix lignes fixes avant), la molette de trois lignes
+  par cran, `j` et `k` d'une ligne.
+- **Les emoji sont retirés de la prose du panneau du cours**, et le bouton de
+  collage ne dessine plus `⏎` : les deux s'affichaient en carrés dans certaines
+  consoles. Les blocs de code et le code en ligne gardent tous leurs caractères.
+
+### Corrigé
+
+- **Zellij 0.46 ouvrait un écran d'installation au premier démarrage**, qui gardait
+  le focus alors que les touches de l'espace étaient effacées : rien ne pouvait le
+  fermer. L'espace coupe désormais cet écran, les notes de version et les
+  infobulles.
 
 ## [0.12.0] - 2026-12-09
 

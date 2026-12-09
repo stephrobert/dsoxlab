@@ -5,7 +5,7 @@
 //! the screen are the typed ones of `ui::Style`. Nothing here executes,
 //! opens or fetches anything: links and images are shown as text.
 
-use crate::ui::{strip_terminal, Style};
+use crate::ui::{strip_pictographs, strip_terminal, Style};
 use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -151,6 +151,7 @@ impl Reader {
         if let Some((_, code)) = &mut self.code { code.push_str(text); return; }
         if let Some(table) = &mut self.table { table.cell.push_str(text); return; }
         let style = self.style();
+        let text = strip_pictographs(text);
         let mut word = String::new();
         for c in text.chars() {
             if c.is_whitespace() {
@@ -426,7 +427,7 @@ impl Reader {
         let inner = outer.saturating_sub(4).max(4);
         let label = if lang.is_empty() { String::new() } else { format!(" {lang} ") };
         // Two buttons on the top border; dropped when the block is too narrow.
-        let chips = [if self.fr { " copier " } else { " copy " }, if self.fr { " ⏎ coller " } else { " ⏎ paste " }];
+        let chips = [if self.fr { " copier " } else { " copy " }, if self.fr { " coller " } else { " paste " }];
         let chips_width = text_width(chips[0]) + 1 + text_width(chips[1]);
         let with_chips = outer >= 3 + text_width(&label) + chips_width + 2;
         let fill = outer.saturating_sub(3 + text_width(&label) + if with_chips { chips_width + 1 } else { 0 }).max(0);
@@ -721,5 +722,16 @@ mod tests {
             let rows = text(&render(md, width, true));
             assert!(rows.iter().all(|r| text_width(r) <= width.max(12)), "{width}: {rows:?}");
         }
+    }
+
+    #[test]
+    fn emoji_in_titles_and_text_are_dropped_but_code_keeps_them() {
+        let doc = render("## \u{1F527} Avant de commencer\n\nUn point \u{1F4DA} utile et `\u{1F527}x`.\n\n```bash\necho \u{1F527}\n```\n", 60, true);
+        let text = text(&doc).join("\n");
+        let titre = text.lines().find(|l| l.contains("Avant")).unwrap();
+        assert_eq!(titre.trim_start(), "Avant de commencer");
+        assert!(text.contains("Un point utile"));
+        assert!(text.contains("\u{1F527}x"), "inline code is copied as written");
+        assert!(text.contains("echo \u{1F527}"), "code blocks are copied as written");
     }
 }

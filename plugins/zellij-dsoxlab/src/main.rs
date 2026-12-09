@@ -18,6 +18,10 @@ enum Action {
     History,
     Prev,
     Next,
+    /// Ask what the next hint costs. Charges nothing.
+    Hint,
+    /// Reveal the next hint, and be charged for it.
+    HintReveal,
 }
 
 impl Action {
@@ -28,6 +32,7 @@ impl Action {
             Self::Check => "check",
             Self::Guide => "guide",
             Self::History => "scores",
+            Self::Hint | Self::HintReveal => "hint",
         }
     }
 
@@ -37,7 +42,7 @@ impl Action {
             Self::Challenge => Some(View::Challenge),
             Self::Course | Self::Prev | Self::Next => Some(View::Course),
             Self::Check => Some(View::Results),
-            Self::Guide | Self::History => None,
+            Self::Guide | Self::History | Self::Hint | Self::HintReveal => None,
         }
     }
 }
@@ -248,6 +253,72 @@ struct History {
 }
 
 /// Read the engine's filtered view. Anything unexpected is refused as a whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HintDetails {
+    position: u64,
+    total: u64,
+    cost: u64,
+    spent: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum HintPopup {
+    /// The cost is announced; nothing is charged until the learner says yes.
+    Asking(HintDetails),
+    /// The learner said yes: the engine is charging and reading the hint.
+    Working,
+    Revealed(HintDetails, String),
+    Message(String),
+}
+
+#[derive(Deserialize)]
+struct HintDoc {
+    schema: u64,
+    state: String,
+    #[serde(default)]
+    position: u64,
+    #[serde(default)]
+    total: u64,
+    #[serde(default)]
+    cost: u64,
+    #[serde(default)]
+    spent: u64,
+    text: Option<String>,
+}
+
+/// What the learner sees once the engine has answered. A failed command, a
+/// document of another version or an answer that does not match the question
+/// all say so: nothing is shown as a hint that the engine did not charge.
+fn receive_hint(action: Action, code: Option<i32>, stdout: &[u8], fr: bool) -> HintPopup {
+    let failure = if fr {
+        "Indice indisponible : la commande a échoué. Consultez la CLI DSOXLab sur l’hôte."
+    } else {
+        "Hint unavailable: the command failed. Consult the DSOXLab CLI on the host."
+    };
+    let Some(doc) = serde_json::from_slice::<HintDoc>(stdout).ok()
+        .filter(|d| code == Some(0) && d.schema == 1 && stdout.len() <= 64 * 1024)
+    else { return HintPopup::Message(failure.into()) };
+    let details = HintDetails { position: doc.position, total: doc.total, cost: doc.cost, spent: doc.spent };
+    match (doc.state.as_str(), action) {
+        ("available", Action::Hint) => HintPopup::Asking(details),
+        ("revealed", Action::HintReveal) => match doc.text.map(|t| clean(&t)).filter(|t| !t.trim().is_empty()) {
+            Some(text) => HintPopup::Revealed(details, text),
+            None => HintPopup::Message(failure.into()),
+        },
+        ("all_used", _) => HintPopup::Message(if fr {
+            format!("Tous les indices de ce lab ont été utilisés ({}).", doc.total)
+        } else {
+            format!("Every hint of this lab has been used ({}).", doc.total)
+        }),
+        ("none", _) => HintPopup::Message(
+            if fr { "Ce lab n'a pas d'indice." } else { "This lab has no hint." }.into()),
+        ("not_exercise", _) => HintPopup::Message(
+            if fr { "Ce lab ne note personne : il n'y a pas d'indice à demander." }
+            else { "This lab grades nobody: there is no hint to ask for." }.into()),
+        _ => HintPopup::Message(failure.into()),
+    }
+}
+
 fn parse_history(bytes: &[u8], fr: bool) -> Option<History> {
     let doc: HistoryDoc = serde_json::from_slice(bytes).ok()?;
     if doc.schema != 1 { return None; }
@@ -364,6 +435,12 @@ impl Config {
             action.command().into(), self.lab.clone(),
             "--lab-home".into(), self.root.clone(),
         ];
+        if matches!(action, Action::Hint | Action::HintReveal) {
+            // `--info` only announces the cost: the engine charges on the second call.
+            args.push("--json".into());
+            if action == Action::Hint { args.push("--info".into()); }
+            return args;
+        }
         if action == Action::History {
             // The filtered view: the engine applies the exam policy, never us.
             return vec![
@@ -634,6 +711,8 @@ struct Ui {
     notice: String,
     frame: Frame,
     help_open: bool,
+    // The hint window: asks before a hint is charged.
+    hint: Option<HintPopup>,
     score: Option<(u64, u64)>,
     // One line of feedback under the tabs (guide opened, URL to copy...).
     toast: String,
@@ -691,6 +770,10 @@ fn key_of(key: BareKey) -> Key {
 /// Keys the text modes understand, whatever the host calls them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key { Esc, Backspace, Enter, Up, Down, Home, End, Char(char), Other }
+
+/// What a key does in the hint window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HintStep { Ignore, Redraw, Reveal }
 
 #[derive(Clone, Copy, Debug)]
 struct Drag {
@@ -821,6 +904,10 @@ impl Ui {
             self.toast = guide_toast(code, stdout, fr);
             return;
         }
+        if matches!(action, Action::Hint | Action::HintReveal) {
+            self.hint = Some(receive_hint(action, code, stdout, fr));
+            return;
+        }
         if action == Action::History {
             // A failed read keeps what was shown and says so.
             match parse_history(stdout, fr).filter(|_| code == Some(0) && stdout.len() <= 512 * 1024) {
@@ -896,6 +983,19 @@ impl Ui {
         page.scroll = page.scroll.saturating_sub(n);
     }
 
+    /// One screen minus two lines, so the last lines read stay in view.
+    /// A fixed ten lines was far too short on a tall pane and too long on a
+    /// short one.
+    fn page_step(&self) -> usize {
+        self.body_rows.saturating_sub(2).max(1)
+    }
+
+    /// A wheel notch moves three lines: one line per notch felt stuck.
+    fn wheel(&mut self, n: usize, down: bool) {
+        let lines = n.max(1).saturating_mul(3);
+        if down { self.down(lines) } else { self.up(lines) }
+    }
+
     fn activate(&mut self, control: Control) {
         self.toast.clear();
         self.copy_note.clear();
@@ -907,7 +1007,10 @@ impl Ui {
             Control::Results => self.select(View::Results),
             Control::Check => self.start(Action::Check),
             Control::Help => self.help_open = true,
-            Control::CloseHelp => { self.help_open = false; self.toc_open = false; }
+            Control::Hint => self.ask_hint(),
+            Control::HintYes => self.confirm_hint(),
+            Control::HintNo => self.hint = None,
+            Control::CloseHelp => { self.help_open = false; self.toc_open = false; self.hint = None; }
             Control::Paste => self.paste(),
             Control::Toc => if !self.heads.is_empty() { self.toc_open = true; self.toc_cursor = 0; },
             Control::Search => if self.selected != View::Results { self.query = Some(String::new()); self.match_idx = 0; },
@@ -1026,7 +1129,7 @@ impl Ui {
             Some(markdown::CodeRef { block, line: None }) => {
                 self.copy_block(block);
                 let paste = self.chips.get(&index).is_some_and(|chips|
-                    chips.iter().any(|(a, b, label)| col >= *a && col < *b && label.contains('⏎')));
+                    chips.iter().any(|(a, b, label)| col >= *a && col < *b && label.contains("paste") || label.contains("coller")));
                 if paste && self.can_paste() { self.paste(); }
                 true
             }
@@ -1075,6 +1178,112 @@ impl Ui {
         }
     }
 
+    fn hint_enabled(&self) -> bool {
+        self.allowed && self.config.valid() && self.hint.is_none()
+    }
+
+    /// First step: ask the engine what the next hint costs. Nothing is charged.
+    fn ask_hint(&mut self) {
+        if !self.hint_enabled() { return; }
+        self.hint = Some(HintPopup::Working);
+        self.start(Action::Hint);
+    }
+
+    /// Second step, only after an explicit yes: charge and read the hint.
+    fn confirm_hint(&mut self) {
+        if !matches!(self.hint, Some(HintPopup::Asking(_))) { return; }
+        self.hint = Some(HintPopup::Working);
+        self.start(Action::HintReveal);
+    }
+
+    /// Keys while the hint window is open. Only `o` / `y` charges a hint:
+    /// Enter, Esc or any other key leave the window and charge nothing.
+    fn hint_step(&mut self, key: Key) -> HintStep {
+        match (&self.hint, key) {
+            (Some(HintPopup::Asking(_)), Key::Char('o' | 'O' | 'y' | 'Y')) => HintStep::Reveal,
+            (Some(HintPopup::Asking(_)), Key::Esc | Key::Enter | Key::Char('n' | 'N')) => {
+                self.hint = None;
+                HintStep::Redraw
+            }
+            (Some(HintPopup::Revealed(..) | HintPopup::Message(_)), Key::Esc | Key::Enter | Key::Char('q')) => {
+                self.hint = None;
+                HintStep::Redraw
+            }
+            _ => HintStep::Ignore,
+        }
+    }
+
+    fn hint_key(&mut self, key: Key) -> bool {
+        match self.hint_step(key) {
+            HintStep::Reveal => { self.confirm_hint(); true }
+            HintStep::Redraw => true,
+            HintStep::Ignore => false,
+        }
+    }
+
+    fn hint_view(&self, frame: &mut Frame, cols: usize, fr: bool) {
+        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let Some(popup) = &self.hint else { return };
+        let mut lines: Vec<(String, Style)> = Vec::new();
+        let title = match popup {
+            HintPopup::Asking(d) | HintPopup::Revealed(d, _) => if fr {
+                format!("Indice {}/{}", d.position, d.total)
+            } else {
+                format!("Hint {}/{}", d.position, d.total)
+            },
+            _ => tr("Indice", "Hint").to_owned(),
+        };
+        match popup {
+            HintPopup::Asking(d) => {
+                frame.button(tr("Oui, voir l'indice [o]", "Yes, show the hint [y]"), Control::HintYes, Style::Primary, true);
+                frame.button(tr("Non [n]", "No [n]"), Control::HintNo, Style::Button, true);
+                lines.push((if fr {
+                    format!("Cet indice coûte {} pts.", d.cost)
+                } else {
+                    format!("This hint costs {} pts.", d.cost)
+                }, Style::Warn));
+                lines.push((if fr {
+                    format!("Déjà dépensé en indices : {} pts.", d.spent)
+                } else {
+                    format!("Already spent on hints: {} pts.", d.spent)
+                }, Style::Normal));
+                lines.push((tr("Chaque indice baisse le score maximum que vous pouvez atteindre.",
+                               "Every hint lowers the highest score you can reach.").to_owned(), Style::Normal));
+                lines.push((String::new(), Style::Normal));
+                lines.push((tr("Voulez-vous vraiment le voir ?", "Do you really want to see it?").to_owned(), Style::Active));
+            }
+            HintPopup::Working => {
+                frame.button(tr("Patientez…", "Please wait…"), Control::HintNo, Style::Disabled, false);
+                lines.push((tr("Lecture de l'indice…", "Reading the hint…").to_owned(), Style::Muted));
+            }
+            HintPopup::Revealed(d, text) => {
+                frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+                lines.push((text.clone(), Style::Normal));
+                lines.push((String::new(), Style::Normal));
+                lines.push((if fr {
+                    format!("Coût : -{} pts · total des indices : -{} pts", d.cost, d.spent)
+                } else {
+                    format!("Cost: -{} pts · hints total: -{} pts", d.cost, d.spent)
+                }, Style::Muted));
+            }
+            HintPopup::Message(text) => {
+                frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+                lines.push((text.clone(), Style::Normal));
+            }
+        }
+        frame.end_buttons();
+        let inner = frame.boxed(&title, "");
+        let width = cols.saturating_sub(6);
+        let wrapped = lines.iter().flat_map(|(line, style)|
+            wrap(line, width).into_iter().map(move |l| (l, *style)));
+        for (line, style) in wrapped.take(inner) { frame.inner_line(&line, style); }
+        match popup {
+            HintPopup::Asking(_) => frame.hint_bar(&[("o", tr("Voir", "Show"), 0), ("n / Esc", tr("Annuler", "Cancel"), 1)]),
+            HintPopup::Working => frame.hint_bar(&[("…", tr("En cours", "Running"), 0)]),
+            _ => frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]),
+        }
+    }
+
     fn guide_enabled(&self) -> bool {
         self.allowed && !self.restricted && self.config.valid()
     }
@@ -1104,6 +1313,10 @@ impl Ui {
         let target = if self.config.target.is_empty() { tr("local", "local") } else { &self.config.target };
         frame.line(&format!(" DSOXLab  ▸  {} · {} ", self.config.lab, target), Style::Header);
 
+        if self.hint.is_some() {
+            self.hint_view(&mut frame, cols, fr);
+            return frame;
+        }
         if self.toc_open && !self.help_open {
             frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
             frame.end_buttons();
@@ -1133,7 +1346,7 @@ impl Ui {
                     tr("Tab  vue suivante", "Tab  next view"),
                 ]),
                 (tr("Lecture", "Reading"), vec![
-                    tr("↑ ↓ PgUp PgDn Home End ou molette", "↑ ↓ PgUp PgDn Home End or wheel"),
+                    tr("↑ ↓ j k · PgUp PgDn Espace b (page) · Home End · molette", "↑ ↓ j k · PgUp PgDn Space b (page) · Home End · wheel"),
                     tr("clic sur la barre de droite : saut", "click the right bar to jump"),
                 ]),
                 (tr("Copier du code", "Copy code"), vec![
@@ -1155,10 +1368,12 @@ impl Ui {
                 ]),
                 (tr("Validation", "Check"), vec![
                     tr("4  lancer la validation", "4  run the check"),
+                    tr("h  demander un indice (coûte des points, confirmation)", "h  ask for a hint (costs points, asks first)"),
                     tr("g  ouvrir le guide web (sur l'hôte)", "g  open the web guide (on the host)"),
                 ]),
                 (tr("Session", "Session"), vec![
                     tr("F6  colonne · F7 / F8  panneau haut / bas", "F6  column · F7 / F8  pane up / down"),
+                    tr("F9  nouveau terminal (flottant)", "F9  new terminal (floating)"),
                     tr("Alt+q ou F10  quitter", "Alt+q or F10  quit"),
                     tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys."),
                 ]),
@@ -1194,7 +1409,8 @@ impl Ui {
             frame.button(if narrow { "s" } else { tr("s Sommaire", "s Contents") }, Control::Toc, Style::Button, !self.heads.is_empty());
             frame.button(if narrow { "/" } else { tr("/ Chercher", "/ Search") }, Control::Search, Style::Button, true);
         }
-        frame.button(if narrow { "v ⏎" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
+        frame.button(if narrow { "v" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
+        frame.button(if narrow { "h" } else { tr("h Indice", "h Hint") }, Control::Hint, Style::Button, self.hint_enabled());
         frame.button("?", Control::Help, Style::Button, true);
         frame.end_buttons();
         if self.selected == View::Course && self.nav().is_some_and(|n| n.total > 1) {
@@ -1433,6 +1649,7 @@ impl ZellijPlugin for Ui {
                 if std::mem::take(&mut self.reload_history) { self.start(Action::History); }
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
+                if self.hint.is_some() { return self.hint_key(key_of(key.bare_key)); }
                 if self.query.is_some() && !self.help_open { return self.search_key(key_of(key.bare_key)); }
                 if self.toc_open && !self.help_open { return self.toc_key(key_of(key.bare_key)); }
                 if self.help_open {
@@ -1461,10 +1678,13 @@ impl ZellijPlugin for Ui {
                             self.activate(next);
                         }
                         BareKey::Char('?') => self.activate(Control::Help),
+                        BareKey::Char('h') => self.activate(Control::Hint),
                         BareKey::Up => self.up(1),
                         BareKey::Down => self.down(1),
-                        BareKey::PageUp => self.up(10),
-                        BareKey::PageDown => self.down(10),
+                        BareKey::PageUp | BareKey::Char('b') => self.up(self.page_step()),
+                        BareKey::PageDown | BareKey::Char(' ') => self.down(self.page_step()),
+                        BareKey::Char('k') => self.up(1),
+                        BareKey::Char('j') => self.down(1),
                         BareKey::Home => self.page().scroll = 0,
                         BareKey::End => { let page = self.page(); page.scroll = page.max_scroll; },
                         _ => return false,
@@ -1489,8 +1709,8 @@ impl ZellijPlugin for Ui {
             }
             Event::Mouse(Mouse::Hold(row, _)) => if self.drag.is_some() { self.drag_to(row) } else { return false },
             Event::Mouse(Mouse::Release(..)) => if self.drag.is_some() { self.end_drag() } else { return false },
-            Event::Mouse(Mouse::ScrollUp(n)) => self.up(n),
-            Event::Mouse(Mouse::ScrollDown(n)) => self.down(n),
+            Event::Mouse(Mouse::ScrollUp(n)) => self.wheel(n, false),
+            Event::Mouse(Mouse::ScrollDown(n)) => self.wheel(n, true),
             _ => return false,
         }
         true
@@ -2074,7 +2294,7 @@ mod copy_tests {
         let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
         let chips = ui.chips.get(&top).expect("buttons on the top border").clone();
         assert_eq!(chips.len(), 2);
-        assert!(chips[0].2.contains("copy") && chips[1].2.contains('⏎'));
+        assert!(chips[0].2.contains("copy") && chips[1].2.contains("paste"));
         // Copy button: copies, never pastes.
         ui.terminal = Some(7);
         assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
@@ -2187,5 +2407,187 @@ mod copy_tests {
         assert_eq!(criteria_summary(&view, true).unwrap(), "2/5 critères satisfaits");
         let empty = result_view(br#"{"check":{"status":"passed","passed":1,"total":1,"score":100,"max_score":100,"output_withheld":false,"criteria":[]}}"#, false).unwrap();
         assert!(criteria_summary(&empty, false).is_none());
+    }
+
+    #[test]
+    fn a_page_is_the_screen_minus_two_lines_and_the_wheel_moves_three() {
+        let mut ui = reading("null");
+        assert!(ui.body_rows > 4);
+        ui.page().max_scroll = 1000;
+        ui.page().scroll = 0;
+        let step = ui.body_rows - 2;
+        assert_eq!(ui.page_step(), step);
+        ui.down(ui.page_step());
+        assert_eq!(ui.page().scroll, step);
+        ui.wheel(1, true);
+        assert_eq!(ui.page().scroll, step + 3);
+        ui.wheel(2, false);
+        assert_eq!(ui.page().scroll, step - 3);
+        ui.wheel(100, false);
+        assert_eq!(ui.page().scroll, 0, "never below the top");
+        ui.page().scroll = 999;
+        ui.wheel(100, true);
+        assert_eq!(ui.page().scroll, 1000, "never past the end");
+    }
+
+    #[test]
+    fn a_page_is_never_zero_even_on_a_tiny_pane() {
+        let mut ui = reading("null");
+        ui.body_rows = 1;
+        assert_eq!(ui.page_step(), 1);
+        ui.body_rows = 0;
+        assert_eq!(ui.page_step(), 1);
+    }
+
+    // ── hints: ask before charging ────────────────────────────────────────────
+
+    fn available() -> Vec<u8> {
+        br#"{"schema":1,"kind":"hint","lab":"l","state":"available","position":2,"total":3,"cost":10,"spent":5}"#.to_vec()
+    }
+
+    fn details() -> HintDetails { HintDetails { position: 2, total: 3, cost: 10, spent: 5 } }
+
+    #[test]
+    fn the_cost_is_announced_before_anything_is_charged() {
+        let popup = receive_hint(Action::Hint, Some(0), &available(), true);
+        assert_eq!(popup, HintPopup::Asking(details()));
+    }
+
+    #[test]
+    fn a_revealed_hint_needs_the_reveal_question_not_the_info_one() {
+        let revealed = br#"{"schema":1,"kind":"hint","lab":"l","state":"revealed","position":2,"total":3,"cost":10,"spent":15,"text":"Check the port."}"#;
+        // The info call must never turn into a shown hint.
+        assert!(matches!(receive_hint(Action::Hint, Some(0), revealed, false), HintPopup::Message(_)));
+        match receive_hint(Action::HintReveal, Some(0), revealed, false) {
+            HintPopup::Revealed(d, text) => { assert_eq!(d.spent, 15); assert_eq!(text, "Check the port."); }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn terminal_sequences_in_a_hint_text_are_dropped() {
+        let doc = format!(r#"{{"schema":1,"state":"revealed","position":1,"total":1,"cost":5,"spent":5,"text":"ok\u001b]8;;http://evil\u0007x"}}"#);
+        match receive_hint(Action::HintReveal, Some(0), doc.as_bytes(), true) {
+            HintPopup::Revealed(_, text) => assert_eq!(text, "okx"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_failed_or_foreign_answer_shows_no_hint() {
+        for (code, body) in [
+            (Some(1), available()),
+            (None, available()),
+            (Some(0), b"not json".to_vec()),
+            (Some(0), br#"{"schema":2,"state":"available"}"#.to_vec()),
+            (Some(0), br#"{"schema":1,"state":"revealed","text":"   "}"#.to_vec()),
+        ] {
+            assert!(matches!(receive_hint(Action::HintReveal, code, &body, true), HintPopup::Message(_)), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_to_ask_is_said_in_plain_words() {
+        for (state, expect) in [("all_used", "utilisés"), ("none", "pas d'indice"), ("not_exercise", "ne note personne")] {
+            let body = format!(r#"{{"schema":1,"state":"{state}","total":3}}"#);
+            match receive_hint(Action::Hint, Some(0), body.as_bytes(), true) {
+                HintPopup::Message(m) => assert!(m.contains(expect), "{m}"),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn only_o_or_y_charges_a_hint() {
+        for key in [Key::Char('o'), Key::Char('O'), Key::Char('y'), Key::Char('Y')] {
+            let mut ui = reading("null");
+            ui.hint = Some(HintPopup::Asking(details()));
+            assert_eq!(ui.hint_step(key), HintStep::Reveal);
+        }
+        // Enter, Esc and every other key leave the window without charging.
+        for key in [Key::Enter, Key::Esc, Key::Char('n'), Key::Char('N')] {
+            let mut ui = reading("null");
+            ui.hint = Some(HintPopup::Asking(details()));
+            assert_eq!(ui.hint_step(key), HintStep::Redraw);
+            assert!(ui.hint.is_none());
+        }
+        for key in [Key::Char(' '), Key::Up, Key::Char('x'), Key::Other] {
+            let mut ui = reading("null");
+            ui.hint = Some(HintPopup::Asking(details()));
+            assert_eq!(ui.hint_step(key), HintStep::Ignore);
+            assert!(matches!(ui.hint, Some(HintPopup::Asking(_))), "a stray key keeps the question open");
+        }
+    }
+
+    #[test]
+    fn a_shown_hint_and_a_message_close_but_never_charge() {
+        for popup in [HintPopup::Revealed(details(), "t".into()), HintPopup::Message("m".into())] {
+            for key in [Key::Esc, Key::Enter, Key::Char('q')] {
+                let mut ui = reading("null");
+                ui.hint = Some(popup.clone());
+                assert_eq!(ui.hint_step(key), HintStep::Redraw);
+                assert!(ui.hint.is_none());
+            }
+            let mut ui = reading("null");
+            ui.hint = Some(popup.clone());
+            assert_eq!(ui.hint_step(Key::Char('o')), HintStep::Ignore, "o charges nothing outside the question");
+        }
+    }
+
+    #[test]
+    fn nothing_closes_the_window_while_the_engine_works() {
+        let mut ui = reading("null");
+        ui.hint = Some(HintPopup::Working);
+        for key in [Key::Esc, Key::Enter, Key::Char('o'), Key::Char('n')] {
+            assert_eq!(ui.hint_step(key), HintStep::Ignore);
+        }
+        assert_eq!(ui.hint, Some(HintPopup::Working));
+    }
+
+    #[test]
+    fn the_window_says_the_cost_and_offers_yes_and_no() {
+        let mut ui = reading("null");
+        ui.hint = Some(HintPopup::Asking(details()));
+        let frame = ui.build_frame(30, 80);
+        let rows = frame.visible_rows().join("\n");
+        assert!(rows.contains("Hint 2/3"), "{rows}");
+        assert!(rows.contains("costs 10 pts"), "{rows}");
+        assert!(rows.contains("Already spent on hints: 5 pts"), "{rows}");
+        assert!(rows.contains("Do you really want to see it?"), "{rows}");
+        let controls: Vec<Control> = (0..30).flat_map(|r| (0..80).filter_map(move |c| Some((r, c))))
+            .filter_map(|(r, c)| frame.click(r, c)).collect();
+        assert!(controls.contains(&Control::HintYes) && controls.contains(&Control::HintNo));
+    }
+
+    #[test]
+    fn the_hint_button_is_off_while_a_window_is_open() {
+        let mut ui = reading("null");
+        assert!(ui.hint_enabled());
+        ui.hint = Some(HintPopup::Working);
+        assert!(!ui.hint_enabled());
+        ui.hint = None;
+        ui.allowed = false;
+        assert!(!ui.hint_enabled(), "no hint without permission to run commands");
+    }
+
+    #[test]
+    fn the_engine_is_asked_in_two_distinct_steps() {
+        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() };
+        let ask = config.argv(Action::Hint);
+        let reveal = config.argv(Action::HintReveal);
+        assert!(ask.contains(&"--info".to_owned()) && ask.contains(&"--json".to_owned()));
+        assert!(reveal.contains(&"--json".to_owned()) && !reveal.contains(&"--info".to_owned()));
+        assert_eq!(ask[3], "hint");
+        assert_eq!(reveal[3], "hint");
+    }
+
+    #[test]
+    fn long_hint_lines_wrap_inside_the_window() {
+        let mut ui = reading("null");
+        ui.hint = Some(HintPopup::Asking(details()));
+        let rows = ui.build_frame(30, 50).visible_rows();
+        let joined = rows.join("\n");
+        assert!(joined.contains("atteindre") || joined.contains("reach"), "{joined}");
+        assert!(rows.iter().all(|r| r.chars().count() <= 50));
     }
 }
