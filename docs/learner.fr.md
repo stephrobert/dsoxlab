@@ -473,7 +473,9 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
 
 ```bash
-dsoxlab run <id> --immersive
+dsoxlab start --immersive       # prochain lab suggéré, prérequis et VM
+dsoxlab start <id> --immersive  # lab choisi, prérequis et VM
+dsoxlab run <id> --immersive    # VM déjà prête
 # Pour choisir une autre cible :
 dsoxlab run <id> --target <cible> --immersive
 ```
@@ -504,3 +506,5 @@ personnelle. Pour revenir au comportement habituel, omettez --immersive.
 4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
 5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
 6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
+
+Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement. Si le prochain lab suggéré est un lab shell ou une session locale, relancez `start` sans cette option : le prototype reste limité aux sessions SSH.
