@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ..i18n import _
+from ..i18n import _, langue_a_transmettre
 from ..interrupt import Interrupted, Stage
 from ..models.lab import LabDefinition
 from ..runtimes.base import SessionSpec
@@ -108,7 +108,8 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
             result = subprocess.run(
                 [executable, "--config", str(config), "--layout", str(disposition)],
                 cwd=root,
-                env={**os.environ, "DSOXLAB_TARGET": resolved.name},
+                env={**os.environ, "DSOXLAB_TARGET": resolved.name,
+                     "DSOXLAB_LANG": langue_a_transmettre()},
                 check=False,
             )
         except KeyboardInterrupt:
