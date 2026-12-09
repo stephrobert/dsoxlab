@@ -39,9 +39,19 @@ VARIABLE_CLIPBOARD = "DSOXLAB_IMMERSIVE_CLIPBOARD"
 VARIABLE_MULTILINE = "DSOXLAB_IMMERSIVE_MULTILINE_PASTE"
 
 
+def disposition_active() -> str:
+    """Initial workspace balance; changes never provision or reset a lab."""
+    value = os.environ.get(VARIABLE_LAYOUT, "").strip().lower()
+    return value if value in {"standard", "reading", "practice", "classic"} else "standard"
+
+
 def chrome_actif() -> bool:
     """Allow the original two-pane layout, including older local WASM overrides."""
-    return os.environ.get(VARIABLE_LAYOUT, "").strip().lower() != "classic"
+    return disposition_active() != "classic"
+
+
+def largeur_lecteur() -> str:
+    return {"standard": "50%", "reading": "65%", "practice": "35%", "classic": "45%"}[disposition_active()]
 
 
 def theme_actif() -> str:
@@ -118,6 +128,8 @@ def construire_config(spec: SessionSpec, root: Path) -> str:
         + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"
         "    normal {\n"
+        '        bind "F3" { Resize "Decrease"; }\n'
+        '        bind "F4" { Resize "Increase"; }\n'
         '        bind "F5" { ToggleFocusFullscreen; }\n'
         '        bind "F6" { SwitchFocus; }\n'
         '        bind "F7" { MoveFocus "Up"; }\n'
@@ -217,7 +229,7 @@ def _plugin_pane(
     return (
         # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
         # plugin dessine déjà son propre en-tête.
-        ('pane size="50%" borderless=true {\n' if global_chrome else 'pane size="45%" borderless=true {\n')
+        f'pane size="{largeur_lecteur() if global_chrome else "45%"}" borderless=true {{\n'
         + f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
