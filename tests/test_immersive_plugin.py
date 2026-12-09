@@ -129,3 +129,15 @@ def test_clipboard_selection_and_remote_fallback(monkeypatch: pytest.MonkeyPatch
     monkeypatch.delenv("SSH_CONNECTION")
     monkeypatch.setenv(immersive.VARIABLE_CLIPBOARD, "osc52")
     assert immersive.commande_presse_papiers() is None
+
+
+@pytest.mark.parametrize(("mode", "width"), [("standard", "50%"), ("reading", "65%"), ("practice", "35%")])
+def test_workspace_layout_presets(mode: str, width: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(immersive.VARIABLE_LAYOUT, mode)
+    spec = SessionSpec(command=["bash"])
+    layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=tmp_path / "plugin.wasm")
+    assert f'pane size="{width}" borderless=true' in layout
+    assert layout.count('command="bash"') == 1
+    config = immersive.construire_config(spec, tmp_path)
+    assert 'bind "F3" { Resize "Decrease"; }' in config
+    assert 'bind "F4" { Resize "Increase"; }' in config
