@@ -52,6 +52,7 @@ from ._commun import (
     _confirmer,
     _demander,
     _interrompu,
+    _invalider_la_reprise,
     _read_repo,
     _require_provider,
     _root,
@@ -109,16 +110,9 @@ def destroy(
     if not yes:
         _confirmer("confirm_destroy", provider=provider)
 
-    # Après la confirmation : tenir le verrou pendant l'attente d'une réponse
-    # au clavier bloquerait l'autre terminal sans rien protéger.
+    # Après la confirmation : un verrou tenu pendant la réponse bloquerait l'autre terminal.
     ctx.call_on_close(_verrou(root, "destroy").release)
-    from ..services import reprise
-
-    try:
-        reprise.invalider(root)
-    except OSError as exc:
-        error(_("resume_marker_error", detail=str(exc)))
-        raise typer.Exit(2) from None
+    _invalider_la_reprise(root)
     info(_("destroy_starting", provider=provider))
     _purge_snapshots_before_destroy(repo_meta)
     try:
@@ -241,13 +235,7 @@ def _retirer_les_hotes_optionnels(
         _confirmer("confirm_destroy_optional", hosts=", ".join(noms))
 
     ctx.call_on_close(_verrou(root, "destroy").release)
-    from ..services import reprise
-
-    try:
-        reprise.invalider(root)
-    except OSError as exc:
-        error(_("resume_marker_error", detail=str(exc)))
-        raise typer.Exit(2) from None
+    _invalider_la_reprise(root)
     info(_("destroy_optional_starting", hosts=", ".join(noms)))
     _purge_snapshots_before_destroy(repo_meta, noms)
     try:

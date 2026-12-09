@@ -107,8 +107,21 @@ jobs:
           fi
           echo "Tag $TAG matches the packaged version $packaged."
 
+      # The Zellij plugin is compiled from source and Cargo.lock here, then
+      # packaged in the wheel: never committed, never downloaded at run time.
+      - name: Embed the Zellij plugin
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-wasip1
+          python3 scripts/embarquer-plugin.py
+
       - name: Build sdist and wheel
         run: uv build
+
+      # A wheel built without the plugin looks fine and silently disables
+      # --immersive: check the packages, not the build log.
+      - name: Check the plugin is packaged
+        run: python3 scripts/embarquer-plugin.py --verifier dist
 
       - name: Check distribution metadata
         run: uvx twine check dist/*

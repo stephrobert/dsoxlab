@@ -38,6 +38,10 @@ STRINGS: dict[str, str] = {
         "`repo.category` from meta.yml when the lab declares none",
     "opt_list_labs_all": "Ignore the active context (dsoxlab use) for this listing",
     "opt_list_labs_drafts": "Also list the labs declared status: draft, marked as such",
+    "opt_scores_ui": "Print the filtered results view for one lab (JSON), the only form an interface may read",
+    "scores_ui_exige_lab": "--ui needs --lab ID",
+    "opt_course_json": "Print the course as a JSON document (Markdown source, sections, position), for a viewer that renders it itself",
+    "opt_challenge_json": "Print the challenge brief as a JSON document (Markdown source), for a viewer that renders it itself",
     "opt_course_drafts": "Show the course of a lab declared status: draft",
     "opt_catalog_list_drafts": "Also list the catalogues the manifest marks draft",
     "lab_brouillon_info":
@@ -136,8 +140,8 @@ STRINGS: dict[str, str] = {
     "immersive_challenge": "Challenge",
     "immersive_course": "Course",
     "immersive_check": "Check - Enter to run",
-    "immersive_terminal": "SSH - F6 focus / F10 quit",
-    "immersive_local_terminal": "Local terminal - F6 focus / F10 quit",
+    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 or Alt+q quit",
+    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 or Alt+q quit",
     "immersive_failed": "Zellij exited with code {code}. The lab remains ready; you can use the normal CLI.",
     "opt_check_target":  "Target to validate against (overrides the session target). Must match a runtime.targets[].name: the tests run on that host.",
     "unknown_target":    "Unknown target '{target}' for this lab. Declared targets: {declared}.",
@@ -980,11 +984,17 @@ Each lab declares:
                        A draft lab runs too, named by its id, with a line
                        saying it is a draft. Same for check, submit and show.
 
+  [cyan]resume[/cyan] [dim][<id>][/dim]       Go back to the last prepared lab without running its setup
+                       again: reconnect only. It refuses, and says why, when the
+                       working directory, the infrastructure or the provider changed.
+    [dim]--immersive[/dim]          Reopen the Zellij workspace.
+
   [cyan]course[/cyan] [dim][<id>][/dim]        Display the whole course (README). Sections, from
                        course.yaml or the headings, only when asked for.
     [dim]--section / -s[/dim]       Section to display: number or id.
     [dim]--next    / -n[/dim]       Next section.  [dim]--prev / -p[/dim]: previous one.
     [dim]--drafts[/dim]             Show the course of a draft lab. Refused otherwise.
+    [dim]--json[/dim]               The course as a document (Markdown, sections, position).
     [dim]--no-pager[/dim]           Print everything at once, without paging.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
@@ -999,6 +1009,7 @@ Each lab declares:
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
   [cyan]challenge[/cyan] [dim][<id>][/dim]     Display the challenge mission (challenge/README.md).
+    [dim]--json[/dim]               The brief as a document (Markdown).
     [dim]--no-pager[/dim]           Print everything at once, without paging.
                        [dim]<id>[/dim] is optional if a lab is active in the session.
 
@@ -1030,6 +1041,7 @@ Each lab declares:
     [dim]--lab     / -l[/dim]       Filter by lab.
     [dim]--top     / -n[/dim]       Limit number of results.
     [dim]--json[/dim]               The history and each exam verdict, as a document.
+    [dim]--ui[/dim]                 With --lab: the filtered view an interface reads (JSON).
 
   [cyan]export[/cyan]               Every result as a JSON document, for reading elsewhere.
                        Unlike [bold]scores[/bold], which is a display, it is never

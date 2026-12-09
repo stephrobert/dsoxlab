@@ -378,8 +378,21 @@ jobs:
           version: "0.11.26"
           enable-cache: true
 
+      # The Zellij plugin is compiled from source and Cargo.lock here, then
+      # packaged in the wheel: never committed, never downloaded at run time.
+      - name: Embed the Zellij plugin
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-wasip1
+          python3 scripts/embarquer-plugin.py
+
       - name: Build the wheel
         run: uv build --wheel --out-dir dist
+
+      # A wheel built without the plugin looks fine and silently disables
+      # --immersive: check the packages, not the build log.
+      - name: Check the plugin is packaged
+        run: python3 scripts/embarquer-plugin.py --verifier dist
 
       - name: Publish it for the distribution jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

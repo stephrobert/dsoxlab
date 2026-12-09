@@ -1,5 +1,7 @@
+mod markdown;
 mod ui;
-use ui::{Control, Frame, Style};
+use markdown::DocLine;
+use ui::{strip_terminal, Control, Frame, Style};
 
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -9,27 +11,33 @@ use zellij_tile::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
-    Challenge,
     Course,
-    CourseNext,
-    CoursePrev,
+    Challenge,
     Check,
+    Guide,
+    History,
+    Prev,
+    Next,
 }
 
 impl Action {
     fn command(self) -> &'static str {
         match self {
             Self::Challenge => "challenge",
-            Self::Course | Self::CourseNext | Self::CoursePrev => "course",
+            Self::Course | Self::Prev | Self::Next => "course",
             Self::Check => "check",
+            Self::Guide => "guide",
+            Self::History => "scores",
         }
     }
 
-    fn view(self) -> View {
+    /// The tab an action fills. Opening the guide changes no tab.
+    fn view(self) -> Option<View> {
         match self {
-            Self::Challenge => View::Challenge,
-            Self::Course | Self::CourseNext | Self::CoursePrev => View::Course,
-            Self::Check => View::Results,
+            Self::Challenge => Some(View::Challenge),
+            Self::Course | Self::Prev | Self::Next => Some(View::Course),
+            Self::Check => Some(View::Results),
+            Self::Guide | Self::History => None,
         }
     }
 }
@@ -37,8 +45,8 @@ impl Action {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum View {
     #[default]
-    Challenge,
     Course,
+    Challenge,
     Results,
 }
 
@@ -48,6 +56,270 @@ struct Page {
     scroll: usize,
     max_scroll: usize,
     loaded: bool,
+    // Text width the command was asked to render at.
+    width: usize,
+    // The text is Markdown source, laid out by the reader at render time.
+    markdown: bool,
+    // Structured last check, shown as a dashboard instead of text.
+    result: Option<ResultView>,
+    // Position in a course split into sections.
+    nav: Option<Nav>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Nav {
+    position: usize,
+    total: usize,
+    title: String,
+}
+
+/// The document `course --json` and `challenge --json` write (schema 1).
+#[derive(serde::Deserialize)]
+struct DocJson {
+    schema: u64,
+    markdown: String,
+    #[serde(default)]
+    section: Option<SectionJson>,
+}
+
+#[derive(serde::Deserialize)]
+struct SectionJson {
+    title: String,
+    position: usize,
+    total: usize,
+}
+
+fn parse_doc(stdout: &[u8]) -> Option<DocJson> {
+    serde_json::from_slice::<DocJson>(stdout).ok().filter(|d| d.schema == 1)
+}
+
+/// What to put on the clipboard for lines `from..=to` of a code block: the
+/// source as written, minus a leading shell prompt (`$ `) that would not run.
+/// Choose the terminal pane that receives a paste, among the panes of the
+/// plugin's own tab: `(id, is_plugin, is_focused, is_selectable, is_suppressed)`.
+fn choose_terminal(panes: &[(u32, bool, bool, bool, bool)]) -> Option<u32> {
+    let usable = |p: &&(u32, bool, bool, bool, bool)| !p.1 && p.3 && !p.4;
+    panes.iter().filter(usable).find(|p| p.2).or_else(|| panes.iter().find(usable)).map(|p| p.0)
+}
+
+/// What is written to the terminal. Never a newline of ours: the learner reads
+/// the line and presses Enter. Several lines go as one bracketed paste, so a
+/// shell shows them without running the first one.
+fn paste_payload(text: &str) -> String {
+    if text.contains('\n') { format!("\x1b[200~{text}\x1b[201~") } else { text.to_owned() }
+}
+
+/// Byte ranges of every case-insensitive occurrence of `needle` in `text`.
+fn find_all(text: &str, needle: &str) -> Vec<(usize, usize)> {
+    if needle.is_empty() { return Vec::new(); }
+    let (low, pin) = (text.to_lowercase(), needle.to_lowercase());
+    // A lowercase form of another length would shift the offsets: skip such a line.
+    if low.len() != text.len() { return Vec::new(); }
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = low[from..].find(&pin) {
+        let (a, b) = (from + i, from + i + pin.len());
+        if text.is_char_boundary(a) && text.is_char_boundary(b) { out.push((a, b)); }
+        from = b.max(from + 1);
+        if from >= low.len() { break; }
+    }
+    out
+}
+
+/// The same line with the given byte ranges of its text in the match style.
+fn highlight(line: &DocLine, ranges: &[(usize, usize)]) -> DocLine {
+    let mut out: DocLine = Vec::new();
+    let mut at = 0usize;
+    for (text, style) in line {
+        let end = at + text.len();
+        let mut cut = at;
+        for &(a, b) in ranges {
+            let (a, b) = (a.max(at), b.min(end));
+            if a >= b { continue; }
+            if a > cut { out.push((text[cut - at..a - at].to_owned(), *style)); }
+            out.push((text[a - at..b - at].to_owned(), Style::Match));
+            cut = b;
+        }
+        if cut < end { out.push((text[cut - at..].to_owned(), *style)); }
+        at = end;
+    }
+    out
+}
+
+fn code_text(lines: &[String], from: usize, to: usize) -> String {
+    let (a, b) = (from.min(to), from.max(to));
+    lines.iter().skip(a).take(b - a + 1)
+        .map(|l| l.strip_prefix("$ ").unwrap_or(l).to_owned())
+        .collect::<Vec<_>>().join("\n")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Satisfied,
+    Unsatisfied,
+    NotEvaluated,
+    Skipped,
+}
+
+impl State {
+    // Engine states are satisfied, unsatisfied, not_evaluated and skipped.
+    // The first two historical names are still read.
+    fn parse(raw: &str) -> Self {
+        match raw {
+            "satisfied" | "passed" => Self::Satisfied,
+            "unsatisfied" | "failed" => Self::Unsatisfied,
+            "skipped" => Self::Skipped,
+            _ => Self::NotEvaluated,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct CriterionView {
+    label: String,
+    state: State,
+    observation: Option<String>,
+    cleanup_failed: bool,
+}
+
+#[derive(Deserialize)]
+struct HistoryDoc {
+    schema: u64,
+    state: String,
+    #[serde(default)]
+    policy: String,
+    #[serde(default)]
+    attempts: Vec<AttemptDoc>,
+    best: Option<ScoreDoc>,
+    last: Option<LastDoc>,
+}
+
+#[derive(Deserialize)]
+struct AttemptDoc {
+    #[serde(default)]
+    at: String,
+    score: u64,
+    max: u64,
+    passed: u64,
+    total: u64,
+}
+
+#[derive(Deserialize)]
+struct ScoreDoc {
+    score: u64,
+    max: u64,
+}
+
+#[derive(Deserialize)]
+struct LastDoc {
+    status: Option<String>,
+    score: Option<u64>,
+    max: Option<u64>,
+    passed: Option<u64>,
+    total: Option<u64>,
+    verdict: Option<bool>,
+    criteria: Option<Vec<HistoryCriterion>>,
+}
+
+#[derive(Deserialize)]
+struct HistoryCriterion {
+    label: String,
+    state: String,
+    mention: Option<String>,
+    observation: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum HistoryState {
+    None,
+    Withheld,
+    Measured,
+}
+
+#[derive(Clone, Debug)]
+struct History {
+    state: HistoryState,
+    // Newest first: (date, score, max, passed, total).
+    attempts: Vec<(String, u64, u64, u64, u64)>,
+    best: Option<(u64, u64)>,
+    last: Option<ResultView>,
+    verdict: Option<bool>,
+    exam: bool,
+}
+
+/// Read the engine's filtered view. Anything unexpected is refused as a whole.
+fn parse_history(bytes: &[u8], fr: bool) -> Option<History> {
+    let doc: HistoryDoc = serde_json::from_slice(bytes).ok()?;
+    if doc.schema != 1 { return None; }
+    let exam = doc.policy == "verdict";
+    let state = match doc.state.as_str() {
+        "none" => HistoryState::None,
+        "withheld" => HistoryState::Withheld,
+        "measured" => HistoryState::Measured,
+        _ => return None,
+    };
+    if state == HistoryState::Withheld {
+        // Nothing but the verdict, whatever else the document carries.
+        let verdict = doc.last.and_then(|l| l.verdict);
+        return Some(History { state, attempts: vec![], best: None, last: None, verdict, exam: true });
+    }
+    let last = doc.last.and_then(|l| {
+        let status = l.status?;
+        let criteria = l.criteria.unwrap_or_default().into_iter().map(|k| CriterionView {
+            label: ui::safe_line(&k.label),
+            state: State::parse(&k.state),
+            observation: k.observation.map(|o| clean(&o)).filter(|o| !o.trim().is_empty()),
+            cleanup_failed: k.mention.as_deref() == Some("teardown_error"),
+        }).collect();
+        Some(ResultView {
+            verdict: verdict_text(&status, fr)?.to_owned(),
+            passed_status: status == "passed",
+            passed: l.passed?, total: l.total?, score: l.score?, max_score: l.max?, criteria,
+        })
+    });
+    Some(History {
+        state,
+        attempts: doc.attempts.into_iter()
+            .map(|a| (ui::safe_line(&a.at), a.score, a.max, a.passed, a.total)).collect(),
+        best: doc.best.map(|b| (b.score, b.max)),
+        last, verdict: None, exam,
+    })
+}
+
+fn spark(values: &[u64]) -> String {
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    values.iter().map(|v| BARS[((*v).min(100) as usize * 7 + 50) / 100]).collect()
+}
+
+fn history_lines(history: &History, width: usize, fr: bool) -> Vec<DocLine> {
+    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+    let mut lines: Vec<DocLine> = vec![Vec::new(), vec![(tr("Historique", "History").to_owned(), Style::H3)]];
+    let Some(first) = history.attempts.first() else { return lines };
+    let last = format!("{}/{}", first.1, first.2);
+    let best = history.best.map_or(String::new(), |(s, m)| format!(" · {} {s}/{m}", tr("meilleur", "best")));
+    lines.push(vec![(format!("{} {last}{best} · {} {}", tr("dernier", "last"), history.attempts.len(),
+        tr("tentative(s)", "attempt(s)")), Style::Normal)]);
+    // Oldest to newest, as a curve; scales differ, so percentages.
+    let percents: Vec<u64> = history.attempts.iter().rev()
+        .map(|a| if a.2 == 0 { 0 } else { a.1.min(a.2) * 100 / a.2 }).collect();
+    lines.push(vec![(spark(&percents), Style::Good), (format!("  {}", tr("ancien → récent", "old → recent")), Style::Muted)]);
+    for (at, score, max, passed, total) in history.attempts.iter().take(8) {
+        let date: String = at.chars().take(16).collect::<String>().replace('T', " ");
+        let row = format!("{date}  {score}/{max}  {passed}/{total} tests");
+        lines.push(vec![(markdown::wrap_plain(&row, width).into_iter().next().unwrap_or_default(), Style::Muted)]);
+    }
+    lines
+}
+
+#[derive(Clone, Debug)]
+struct ResultView {
+    verdict: String,
+    passed_status: bool,
+    passed: u64,
+    total: u64,
+    score: u64,
+    max_score: u64,
+    criteria: Vec<CriterionView>,
 }
 
 #[derive(Default)]
@@ -92,17 +364,30 @@ impl Config {
             action.command().into(), self.lab.clone(),
             "--lab-home".into(), self.root.clone(),
         ];
-        if action == Action::Check {
+        if action == Action::History {
+            // The filtered view: the engine applies the exam policy, never us.
+            return vec![
+                self.python.clone(), "-c".into(), "from dsoxlab.cli import main; main()".into(),
+                "scores".into(), "--lab".into(), self.lab.clone(), "--ui".into(),
+                "--lab-home".into(), self.root.clone(),
+            ];
+        }
+        if action == Action::Guide {
+            // The engine validates the catalogue URL and opens it on the host.
+            args.push("--open".into());
+        } else if action == Action::Check {
             args.push("--json".into());
             if !self.target.is_empty() {
                 args.extend(["--target".into(), self.target.clone()]);
             }
         } else {
+            // A document (Markdown source + sections): this plugin lays it out itself.
+            args.push("--json".into());
             args.push("--no-pager".into());
             match action {
-                Action::CourseNext => args.push("--next".into()),
-                Action::CoursePrev => args.push("--prev".into()),
-                _ => {},
+                Action::Prev => args.push("--prev".into()),
+                Action::Next => args.push("--next".into()),
+                _ => {}
             }
             if action != Action::Challenge && self.draft {
                 args.push("--drafts".into());
@@ -136,21 +421,24 @@ struct Criterion {
     state: String,
     #[serde(default)]
     mention: Option<String>,
+    #[serde(default)]
+    observation: Option<String>,
 }
 
 fn clean(text: &str) -> String {
-    // No terminal escape sequences, CR, or other controls from child output.
-    text.chars()
-        .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
-        .filter(|c| !matches!(*c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-        .collect::<String>()
-        .replace('\t', "    ")
+    // No terminal escape sequence (nor its payload), CR, or other control
+    // from child output.
+    strip_terminal(text).replace('\t', "    ")
 }
 
-fn check_summary(bytes: &[u8], fr: bool) -> Option<String> {
-    let report: Report = serde_json::from_slice(bytes).ok()?;
-    let c = report.check;
-    let verdict = match (c.status.as_str(), fr) {
+fn humanize(id: &str) -> String {
+    let spaced = ui::safe_line(id).replace(['_', '-'], " ");
+    let mut chars = spaced.trim().chars();
+    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
+
+fn verdict_text(status: &str, fr: bool) -> Option<&'static str> {
+    Some(match (status, fr) {
         ("passed", true) => "Validation réussie",
         ("passed", false) => "Validation passed",
         ("failed", true) => "Validation non réussie",
@@ -158,7 +446,100 @@ fn check_summary(bytes: &[u8], fr: bool) -> Option<String> {
         ("not_measured", true) => "Aucune mesure",
         ("not_measured", false) => "Not measured",
         _ => return None,
-    };
+    })
+}
+
+/// Structured dashboard data. `None` when the policy withholds details or
+/// nothing was measured: those cases show the verdict text only.
+fn result_view(bytes: &[u8], fr: bool) -> Option<ResultView> {
+    let c = serde_json::from_slice::<Report>(bytes).ok()?.check;
+    if c.output_withheld || !matches!(c.status.as_str(), "passed" | "failed") { return None; }
+    let criteria = c.criteria.unwrap_or_default().into_iter().map(|k| CriterionView {
+        label: humanize(&k.id),
+        state: State::parse(&k.state),
+        observation: k.observation.map(|o| clean(&o)).filter(|o| !o.trim().is_empty()),
+        cleanup_failed: k.mention.as_deref() == Some("teardown_error"),
+    }).collect();
+    Some(ResultView {
+        verdict: verdict_text(&c.status, fr)?.to_owned(),
+        passed_status: c.status == "passed",
+        passed: c.passed, total: c.total,
+        score: c.score.min(c.max_score), max_score: c.max_score,
+        criteria,
+    })
+}
+
+/// "2/3 criteria met", from the engine's states; nothing when none were recorded.
+fn criteria_summary(view: &ResultView, fr: bool) -> Option<String> {
+    let total = view.criteria.len();
+    if total == 0 { return None; }
+    let met = view.criteria.iter().filter(|k| k.state == State::Satisfied).count();
+    Some(if fr { format!("{met}/{total} critères satisfaits") } else { format!("{met}/{total} criteria met") })
+}
+
+fn result_lines(view: &ResultView, width: usize, fr: bool) -> Vec<DocLine> {
+    result_lines_filtered(view, width, fr, 0)
+}
+
+/// `filter`: 0 every criterion, 1 those to redo (not satisfied or not evaluated), 2 not evaluated only.
+fn result_lines_filtered(view: &ResultView, width: usize, fr: bool, filter: u8) -> Vec<DocLine> {
+    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+    let mut lines: Vec<DocLine> = Vec::new();
+    lines.push(vec![(view.verdict.clone(), if view.passed_status { Style::Good } else { Style::Warn })]);
+    lines.push(vec![(format!("{}/{} tests · {}/{} {}", view.passed, view.total, view.score,
+        view.max_score, tr("points", "points")), Style::Normal)]);
+    lines.push(Vec::new());
+    if view.criteria.is_empty() { return lines; }
+    lines.push(vec![(tr("Critères", "Criteria").to_owned(), Style::H3)]);
+    if filter > 0 {
+        let name = if filter == 1 { tr("à reprendre", "to redo") } else { tr("non évalués", "not evaluated") };
+        lines.push(vec![(format!("{} {name}  (f)", tr("Filtre :", "Filter:")), Style::Muted)]);
+    }
+    for k in view.criteria.iter().filter(|k| match filter {
+        1 => matches!(k.state, State::Unsatisfied | State::NotEvaluated),
+        2 => k.state == State::NotEvaluated,
+        _ => true,
+    }) {
+        let (icon, style) = match k.state {
+            State::Satisfied => ("✓", Style::Good),
+            State::Unsatisfied => ("✗", Style::Bad),
+            State::NotEvaluated => ("!", Style::Warn),
+            State::Skipped => ("—", Style::Muted),
+        };
+        let mut line: DocLine = vec![(format!("{icon} "), style), (k.label.clone(), Style::Normal)];
+        if k.state == State::NotEvaluated {
+            line.push((format!("  ({})", tr("non évalué", "not evaluated")), Style::Warn));
+        }
+        if k.cleanup_failed {
+            line.push((format!("  ⚠ {}", tr("nettoyage en échec", "cleanup failed")), Style::Warn));
+        }
+        lines.push(line);
+        if let Some(note) = &k.observation {
+            if matches!(k.state, State::Unsatisfied | State::NotEvaluated) {
+                for (i, part) in markdown::wrap_plain(note, width.saturating_sub(5)).into_iter().enumerate() {
+                    let lead = if i == 0 { "  ↳ " } else { "    " };
+                    lines.push(vec![(lead.to_owned(), Style::Muted), (part, Style::Muted)]);
+                }
+            }
+        }
+    }
+    lines.push(Vec::new());
+    lines.push(vec![(tr("✓ réussi   ✗ à reprendre   ! non évalué   — sauté",
+        "✓ passed   ✗ to redo   ! not evaluated   — skipped").to_owned(), Style::Muted)]);
+    if view.criteria.iter().any(|k| k.state == State::NotEvaluated) {
+        for part in markdown::wrap_plain(tr(
+            "Un critère non évalué n'est pas une erreur de votre travail : un prérequis a empêché le contrôle. Relancez la validation.",
+            "A criterion that was not evaluated is not a mistake in your work: a prerequisite stopped the check. Run the check again."), width) {
+            lines.push(vec![(part, Style::Muted)]);
+        }
+    }
+    lines
+}
+
+fn check_summary(bytes: &[u8], fr: bool) -> Option<String> {
+    let report: Report = serde_json::from_slice(bytes).ok()?;
+    let c = report.check;
+    let verdict = verdict_text(&c.status, fr)?;
     if c.output_withheld || c.status == "not_measured" {
         return Some(verdict.to_owned());
     }
@@ -182,23 +563,64 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut result = Vec::new();
     for line in text.split('\n') {
-        let mut chunk = String::new();
-        let mut used = 0;
-        for c in line.chars() {
-            let size = c.width().unwrap_or(0);
-            if size > width {
+        // Keep the indentation of continuation lines, break between words.
+        let indent: String = line.chars().take_while(|c| *c == ' ').collect();
+        let indent_width = indent.chars().count().min(width / 2);
+        let indent = " ".repeat(indent_width);
+        let mut current = String::new();
+        let mut used = 0usize;
+        let mut first = true;
+        for word in line.trim_start_matches(' ').split(' ') {
+            let w: usize = word.chars().map(|c| c.width().unwrap_or(0)).sum();
+            let lead = if first { indent_width } else { indent_width };
+            if current.is_empty() {
+                current.push_str(&indent);
+                used = lead;
+            } else if used + 1 + w <= width {
+                current.push(' ');
+                used += 1;
+            } else {
+                result.push(std::mem::take(&mut current));
+                current.push_str(&indent);
+                used = indent_width;
+            }
+            first = false;
+            if used + w <= width {
+                current.push_str(word);
+                used += w;
                 continue;
             }
-            if used + size > width {
-                result.push(std::mem::take(&mut chunk));
-                used = 0;
+            // A single word wider than the line: split by characters.
+            for c in word.chars() {
+                let size = c.width().unwrap_or(0);
+                if size > width { continue; }
+                if used + size > width {
+                    result.push(std::mem::take(&mut current));
+                    current.push_str(&indent);
+                    used = indent_width;
+                }
+                current.push(c);
+                used += size;
             }
-            chunk.push(c);
-            used += size;
         }
-        result.push(chunk);
+        result.push(current.trim_end().to_owned());
     }
     result
+}
+
+/// What the user reads after asking for the online guide. The engine prints
+/// the validated URL first; a third line means no browser could be opened.
+fn guide_toast(code: Option<i32>, stdout: &[u8], fr: bool) -> String {
+    let text = clean(&String::from_utf8_lossy(stdout));
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let url = lines.first().filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+    match (code, url) {
+        (Some(0), Some(url)) if lines.len() >= 3 => format!(
+            "{} {url}", if fr { "Navigateur indisponible, copiez l'adresse :" } else { "No browser, copy the address:" }),
+        (Some(0), Some(url)) => format!("{} {url}", if fr { "Guide ouvert :" } else { "Guide opened:" }),
+        _ => if fr { "Guide indisponible : aucune adresse valide pour ce lab." }
+             else { "Guide unavailable: no valid address for this lab." }.to_owned(),
+    }
 }
 
 #[derive(Default)]
@@ -211,10 +633,70 @@ struct Ui {
     pages: BTreeMap<View, Page>,
     notice: String,
     frame: Frame,
-    search: Option<String>,
-    editing_search: bool,
     help_open: bool,
     score: Option<(u64, u64)>,
+    // One line of feedback under the tabs (guide opened, URL to copy...).
+    toast: String,
+    // The engine withheld details (exam): no outside resource is offered.
+    restricted: bool,
+    // Last recorded attempts, read from the engine without running a check.
+    history: Option<History>,
+    history_failed: bool,
+    // A check just finished: the recorded history must be read again.
+    reload_history: bool,
+    // Code the reader can copy: line index -> source, and the blocks.
+    refs: BTreeMap<usize, markdown::CodeRef>,
+    blocks: Vec<Vec<String>>,
+    // Screen rows of the document body at the last frame.
+    body_top: usize,
+    body_rows: usize,
+    // Selected lines of a code block (block, first, last), and a drag in progress.
+    sel: Option<(usize, usize, usize)>,
+    drag: Option<Drag>,
+    // Inline code of the visible document: line -> (first col, end col, text).
+    inlines: BTreeMap<usize, Vec<(usize, usize, String)>>,
+    inline_sel: Option<(usize, usize)>,
+    // Buttons on code block borders: line -> (first col, end col, label).
+    chips: BTreeMap<usize, Vec<(usize, usize, String)>>,
+    // The terminal pane of this tab, where "paste" writes, and the last text sent.
+    terminal: Option<u32>,
+    pasted: String,
+    // Table of contents (headings of the visible document) and search.
+    heads: Vec<(usize, u8, String)>,
+    toc_open: bool,
+    toc_cursor: usize,
+    toc_top: usize,
+    toc_start: usize,
+    toc_rows: usize,
+    query: Option<String>,
+    match_idx: usize,
+    match_lines: Vec<usize>,
+    search_jump: bool,
+    // Results filter: 0 all, 1 to redo, 2 not evaluated.
+    filter: u8,
+    // Short confirmation shown on the box border, and the last copied text.
+    copy_note: String,
+    copied: String,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn key_of(key: BareKey) -> Key {
+    match key {
+        BareKey::Esc => Key::Esc, BareKey::Backspace => Key::Backspace, BareKey::Enter => Key::Enter,
+        BareKey::Up => Key::Up, BareKey::Down => Key::Down, BareKey::Home => Key::Home,
+        BareKey::End => Key::End, BareKey::Char(c) => Key::Char(c), _ => Key::Other,
+    }
+}
+
+/// Keys the text modes understand, whatever the host calls them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key { Esc, Backspace, Enter, Up, Down, Home, End, Char(char), Other }
+
+#[derive(Clone, Copy, Debug)]
+struct Drag {
+    block: usize,
+    anchor: usize,
+    anchor_index: usize,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -233,19 +715,37 @@ fn main() {
     let view = match args.get(4).map(String::as_str) {
         Some("results") => View::Results,
         Some("course") => View::Course,
-        _ => View::Challenge,
+        Some("challenge") => View::Challenge,
+        _ => View::Course,
     };
     let mut demo = Ui {
         config: Config { lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
             lang: "fr".into(), ..Config::default() },
-        allowed: true, selected: view, score: Some((75, 100)), ..Ui::default()
+        allowed: true, selected: view, score: (view == View::Results).then_some((60, 100)), ..Ui::default()
     };
+    let course = "# DEMONSTRATION · Les services systemd\n\nUn **service** est une unité que `systemd` démarre, surveille et redémarre.\n\n## Afficher le statut\n\n```bash\nsystemctl status nginx   # état détaillé\njournalctl -u nginx -n 20\n```\n\n> [!WARNING]\n> Ne désactivez jamais `sshd` sur une machine distante.\n\n| Commande | Effet |\n|---|---|\n| `enable` | démarre au boot |\n| `disable` | ne démarre plus au boot |\n\n- Étape 1 : lire l'état\n  - actif ou inactif\n- Étape 2 : corriger\n";
+    let challenge = "# DEMONSTRATION · Réparer le service nginx\n\n**Mission.** Diagnostiquer la panne, corriger la configuration et vérifier la persistance.\n\n1. Diagnostiquer la panne.\n2. Corriger la configuration.\n3. Vérifier la persistance après redémarrage.\n";
+    // Developer preview of a real document: --preview ROWS COLS course FILE.md
+    let from_file = args.get(5).and_then(|path| std::fs::read_to_string(path).ok());
     let text = match view {
-        View::Challenge => "DEMONSTRATION — Réparer le service nginx.\n\n1. Diagnostiquer la panne.\n2. Corriger la configuration.\n3. Vérifier la persistance.",
-        View::Course => "DEMONSTRATION — Les services systemd\n\nAfficher le statut :\n  systemctl status nginx\n\nActiver au démarrage :\n  systemctl enable nginx",
-        View::Results => "DEMONSTRATION — Validation non réussie\n\n3/4 tests\n75/100 points\n\n[passed] Installation\n[passed] Configuration\n[passed] Service actif\n[failed] Persistance",
+        _ if from_file.is_some() => from_file.as_deref().unwrap_or(""),
+        View::Challenge => challenge,
+        View::Course => course,
+        View::Results => "",
     };
-    demo.pages.insert(view, Page { text: text.into(), loaded: true, ..Page::default() });
+    let result = (view == View::Results).then(|| ResultView {
+        verdict: "DEMONSTRATION · Validation non réussie".into(), passed_status: false,
+        passed: 3, total: 5, score: 60, max_score: 100,
+        criteria: vec![
+            CriterionView { label: "Exécution du hook".into(), state: State::Satisfied, observation: None, cleanup_failed: false },
+            CriterionView { label: "Blocage d'une action".into(), state: State::Satisfied, observation: None, cleanup_failed: true },
+            CriterionView { label: "Gestion des erreurs".into(), state: State::Unsatisfied,
+                observation: Some("Le code de sortie 2 est attendu quand l'entrée est invalide.".into()), cleanup_failed: false },
+            CriterionView { label: "Transmission du résultat".into(), state: State::NotEvaluated, observation: None, cleanup_failed: false },
+            CriterionView { label: "Journal".into(), state: State::Skipped, observation: None, cleanup_failed: false },
+        ],
+    });
+    demo.pages.insert(view, Page { text: text.into(), loaded: true, markdown: view != View::Results, result, ..Page::default() });
     print!("{}", demo.build_frame(rows, cols).ansi());
 }
 
@@ -256,14 +756,10 @@ impl Ui {
     }
 
     fn busy(&self, view: View) -> bool {
-        self.pending.values().any(|a| a.view() == view)
+        self.pending.values().any(|a| a.view() == Some(view))
     }
 
     fn select(&mut self, view: View) {
-        if self.selected != view {
-            self.search = None;
-            self.editing_search = false;
-        }
         self.selected = view;
         // Reading a previous result must not trigger a new graded attempt.
         if !self.page().loaded && !self.busy(view) {
@@ -276,14 +772,10 @@ impl Ui {
     }
 
     fn reserve(&mut self, action: Action) -> Option<u64> {
-        if !self.allowed || !self.config.valid() || self.busy(action.view()) {
+        if !self.allowed || !self.config.valid() || self.pending.values().any(|a| *a == action) {
             return None;
         }
-        if self.selected != action.view() || action != Action::Check {
-            self.search = None;
-            self.editing_search = false;
-        }
-        self.selected = action.view();
+        if let Some(view) = action.view() { self.selected = view; }
         self.request_id = self.request_id.checked_add(1)?;
         self.pending.insert(self.request_id, action);
         Some(self.request_id)
@@ -292,6 +784,7 @@ impl Ui {
     #[cfg(target_arch = "wasm32")]
     fn start(&mut self, action: Action) {
         let Some(id) = self.reserve(action) else { return };
+        let width = self.content_width();
         let argv = self.config.argv(action);
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
         let env = BTreeMap::from([
@@ -299,11 +792,12 @@ impl Ui {
             ("DSOXLAB_TARGET".into(), self.config.target.clone()),
             ("NO_COLOR".into(), "1".into()),
             ("TERM".into(), "dumb".into()),
-            ("COLUMNS".into(), "80".into()),
+            // Ask the CLI to lay out at the pane width: no second wrap here.
+            ("COLUMNS".into(), width.to_string()),
         ]);
         run_command_with_env_variables_and_cwd(
             &args, env, PathBuf::from(&self.config.root),
-            BTreeMap::from([("request_id".into(), id.to_string())]),
+            BTreeMap::from([("request_id".into(), id.to_string()), ("cols".into(), width.to_string())]),
         );
     }
 
@@ -323,24 +817,73 @@ impl Ui {
         } else {
             "Command failed. Consult the DSOXLab CLI on the host."
         };
+        if action == Action::Guide {
+            self.toast = guide_toast(code, stdout, fr);
+            return;
+        }
+        if action == Action::History {
+            // A failed read keeps what was shown and says so.
+            match parse_history(stdout, fr).filter(|_| code == Some(0) && stdout.len() <= 512 * 1024) {
+                Some(history) => {
+                    self.history_failed = false;
+                    if history.exam { self.restricted = true; }
+                    if self.score.is_none() && history.state == HistoryState::Measured {
+                        self.score = history.last.as_ref().filter(|l| l.max_score > 0).map(|l| (l.score, l.max_score));
+                    }
+                    self.history = Some(history);
+                }
+                None => self.history_failed = true,
+            }
+            return;
+        }
+        let Some(view) = action.view() else { return };
         if action == Action::Check {
+            self.reload_history = matches!(code, Some(0 | 1));
+            self.restricted = serde_json::from_slice::<Report>(stdout).is_ok_and(|r| r.check.output_withheld);
             // Derive display state from the same authoritative policy as the
             // result text; no score survives an exam or failed transport.
             self.score = if matches!(code, Some(0 | 1)) && stdout.len() <= 2 * 1024 * 1024 {
                 visible_score(stdout)
             } else { None };
         }
+        let document = if action != Action::Check && code == Some(0) && stdout.len() <= 2 * 1024 * 1024 {
+            parse_doc(stdout)
+        } else { None };
+        let nav = document.as_ref().and_then(|d| d.section.as_ref())
+            .map(|s| Nav { position: s.position, total: s.total, title: ui::safe_line(&s.title) });
         let text = if stdout.len() > 2 * 1024 * 1024 {
             if fr { "Réponse trop volumineuse. Utilisez la CLI." }
             else { "Response too large. Use the CLI." }.into()
         } else if action == Action::Check && matches!(code, Some(0 | 1)) {
             check_summary(stdout, fr).unwrap_or_else(|| failure.into())
-        } else if action != Action::Check && code == Some(0) {
-            clean(&String::from_utf8_lossy(stdout))
+        } else if let Some(d) = &document {
+            d.markdown.clone()
         } else {
             failure.into()
         };
-        self.pages.insert(action.view(), Page { text, loaded: true, ..Page::default() });
+        let width = context.get("cols").and_then(|c| c.parse::<usize>().ok()).unwrap_or(0);
+        let ok_document = document.is_some();
+        let result = if action == Action::Check && matches!(code, Some(0 | 1)) && stdout.len() <= 2 * 1024 * 1024 {
+            result_view(stdout, fr)
+        } else { None };
+        // A re-layout after a resize keeps the reading position.
+        let scroll = if matches!(action, Action::Prev | Action::Next) { 0 }
+            else { self.pages.get(&view).map_or(0, |p| p.scroll) };
+        self.sel = None;
+        self.pages.insert(view, Page {
+            text, loaded: true, width, scroll, markdown: ok_document, result, nav, ..Page::default()
+        });
+    }
+
+    /// Re-run the visible document when the pane width changed, so the CLI
+    /// output is laid out for the pane instead of being wrapped twice.
+    #[cfg(target_arch = "wasm32")]
+    fn relayout(&mut self) {
+        let width = self.content_width();
+        let view = self.selected;
+        // The Markdown reader lays the document out at render time: a resize
+        // never needs another command.
+        let _ = (width, view);
     }
 
     fn down(&mut self, n: usize) {
@@ -354,50 +897,191 @@ impl Ui {
     }
 
     fn activate(&mut self, control: Control) {
+        self.toast.clear();
+        self.copy_note.clear();
+        self.inline_sel = None;
         match control {
-            Control::Mission => self.select(View::Challenge),
+            Control::Guide => if !self.restricted { self.start(Action::Guide) },
+            Control::Challenge => self.select(View::Challenge),
             Control::Course => self.select(View::Course),
             Control::Results => self.select(View::Results),
             Control::Check => self.start(Action::Check),
-            Control::Previous => self.start(Action::CoursePrev),
-            Control::Next => self.start(Action::CourseNext),
-            Control::All => self.start(Action::Course),
-            Control::Search => {
-                self.search.get_or_insert_with(String::new);
-                self.editing_search = true;
-            }
-            Control::CloseSearch => {
-                self.search = None;
-                self.editing_search = false;
-            }
-            Control::FindNext => {
-                self.editing_search = false;
-                self.find_next();
-            }
-            Control::Help => { self.help_open = true; self.editing_search = false; }
-            Control::CloseHelp => self.help_open = false,
-            Control::Up => self.up(1),
-            Control::Down => self.down(1),
+            Control::Help => self.help_open = true,
+            Control::CloseHelp => { self.help_open = false; self.toc_open = false; }
+            Control::Paste => self.paste(),
+            Control::Toc => if !self.heads.is_empty() { self.toc_open = true; self.toc_cursor = 0; },
+            Control::Search => if self.selected != View::Results { self.query = Some(String::new()); self.match_idx = 0; },
+            Control::Filter => self.filter = (self.filter + 1) % 3,
+            Control::Prev => if self.can_go(-1) { self.start(Action::Prev) },
+            Control::Next => if self.can_go(1) { self.start(Action::Next) },
         }
     }
 
-    fn find_next(&mut self) {
-        let Some(query) = self.search.as_ref().filter(|q| !q.is_empty()) else { return };
-        let query = query.to_lowercase();
-        let width = self.content_width();
-        let page = self.page();
-        let lines = wrap(&page.text, width);
-        let len = lines.len();
-        if len == 0 { return; }
-        let start = page.scroll.saturating_add(1).min(len);
-        if let Some(index) = (start..len).chain(0..start)
-            .find(|&i| lines[i].to_lowercase().contains(&query)) {
-            page.scroll = index.min(page.max_scroll);
+    fn search_key(&mut self, key: Key) -> bool {
+        let Some(q) = self.query.as_mut() else { return false };
+        match key {
+            Key::Esc => { self.query = None; self.match_lines.clear(); self.match_idx = 0; }
+            Key::Backspace => { q.pop(); self.match_idx = 0; self.search_jump = true; }
+            Key::Enter | Key::Down => {
+                if !self.match_lines.is_empty() { self.match_idx = (self.match_idx + 1) % self.match_lines.len(); }
+                self.search_jump = true;
+            }
+            Key::Up => {
+                let n = self.match_lines.len();
+                if n > 0 { self.match_idx = (self.match_idx + n - 1) % n; }
+                self.search_jump = true;
+            }
+            Key::Char(c) if !c.is_control() && q.chars().count() < 64 => {
+                q.push(c);
+                self.match_idx = 0;
+                self.search_jump = true;
+            }
+            _ => return false,
         }
+        true
+    }
+
+    fn toc_key(&mut self, key: Key) -> bool {
+        match key {
+            Key::Esc | Key::Char('s') => self.toc_open = false,
+            Key::Up => self.toc_cursor = self.toc_cursor.saturating_sub(1),
+            Key::Down => self.toc_cursor = (self.toc_cursor + 1).min(self.heads.len().saturating_sub(1)),
+            Key::Home => self.toc_cursor = 0,
+            Key::End => self.toc_cursor = self.heads.len().saturating_sub(1),
+            Key::Enter => self.jump_to_heading(self.toc_cursor),
+            _ => return false,
+        }
+        true
+    }
+
+    fn jump_to_heading(&mut self, index: usize) {
+        let Some(line) = self.heads.get(index).map(|h| h.0) else { return };
+        self.toc_open = false;
+        let page = self.page();
+        page.scroll = line.min(page.max_scroll);
+    }
+
+    fn can_paste(&self) -> bool {
+        self.terminal.is_some() && !self.copied.is_empty()
+    }
+
+    fn paste(&mut self) {
+        let Some(id) = self.terminal.filter(|_| !self.copied.is_empty()) else { return };
+        let payload = paste_payload(&self.copied);
+        #[cfg(target_arch = "wasm32")]
+        {
+            write_chars_to_pane_id(&payload, PaneId::Terminal(id));
+            focus_pane_with_id(PaneId::Terminal(id), false, false);
+        }
+        let _ = id;
+        self.pasted = payload;
+        self.sel = None;
+        self.inline_sel = None;
+        self.copy_note = if self.config.fr() { "Collé : Entrée pour lancer" } else { "Pasted: press Enter to run" }.into();
+    }
+
+    fn nav(&self) -> Option<&Nav> {
+        self.pages.get(&View::Course).and_then(|p| p.nav.as_ref())
+    }
+
+    fn can_go(&self, step: isize) -> bool {
+        self.selected == View::Course && self.allowed && self.nav().is_some_and(|n|
+            if step < 0 { n.position > 1 } else { n.position < n.total })
+    }
+
+    /// Document line under a screen row, if the row is in the body.
+    fn doc_index(&self, row: isize, clamp: bool) -> Option<usize> {
+        let row = usize::try_from(row).ok().or(if clamp { Some(0) } else { None })?;
+        let scroll = self.pages.get(&self.selected).map_or(0, |p| p.scroll);
+        if self.body_rows == 0 { return None; }
+        let last = self.body_top + self.body_rows - 1;
+        if clamp { return Some(scroll + row.clamp(self.body_top, last) - self.body_top); }
+        (row >= self.body_top && row <= last).then(|| scroll + row - self.body_top)
+    }
+
+    fn copy_lines(&mut self, block: usize, from: usize, to: usize) {
+        let Some(lines) = self.blocks.get(block) else { return };
+        let text = code_text(lines, from, to);
+        let count = from.max(to) - from.min(to) + 1;
+        self.sel = Some((block, from.min(to), from.max(to)));
+        let fr = self.config.fr();
+        self.copy_note = if fr { format!("Copié : {count} ligne{}", if count > 1 { "s" } else { "" }) }
+            else { format!("Copied: {count} line{}", if count > 1 { "s" } else { "" }) };
+        #[cfg(target_arch = "wasm32")]
+        copy_to_clipboard(text.clone());
+        self.copied = text;
+    }
+
+    fn copy_block(&mut self, block: usize) {
+        let n = self.blocks.get(block).map_or(0, Vec::len);
+        if n > 0 { self.copy_lines(block, 0, n - 1); }
+    }
+
+    fn click_code(&mut self, row: isize, col: usize) -> bool {
+        let Some(index) = self.doc_index(row, false) else { return false };
+        if !self.refs.contains_key(&index) {
+            return self.click_inline(index, col);
+        }
+        match self.refs.get(&index).copied() {
+            Some(markdown::CodeRef { block, line: None }) => {
+                self.copy_block(block);
+                let paste = self.chips.get(&index).is_some_and(|chips|
+                    chips.iter().any(|(a, b, label)| col >= *a && col < *b && label.contains('⏎')));
+                if paste && self.can_paste() { self.paste(); }
+                true
+            }
+            Some(markdown::CodeRef { block, line: Some(line) }) => {
+                self.drag = Some(Drag { block, anchor: line, anchor_index: index });
+                self.copy_lines(block, line, line);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A click on a `like this` span of the text copies exactly that span.
+    fn click_inline(&mut self, index: usize, col: usize) -> bool {
+        let Some((start, _, text)) = self.inlines.get(&index)
+            .and_then(|spans| spans.iter().find(|(a, b, _)| col >= *a && col < *b)).cloned() else { return false };
+        self.sel = None;
+        self.inline_sel = Some((index, start));
+        let fr = self.config.fr();
+        self.copy_note = if fr { "Copié : 1 extrait" } else { "Copied: 1 snippet" }.into();
+        #[cfg(target_arch = "wasm32")]
+        copy_to_clipboard(text.clone());
+        self.copied = text;
+        true
+    }
+
+    fn drag_to(&mut self, row: isize) {
+        let Some(drag) = self.drag else { return };
+        // Dragging past an edge scrolls, so a long block can be selected.
+        let r = usize::try_from(row).unwrap_or(0);
+        if r <= self.body_top { self.up(1); }
+        else if self.body_rows > 0 && r >= self.body_top + self.body_rows - 1 { self.down(1); }
+        let Some(index) = self.doc_index(row, true) else { return };
+        let head = match self.refs.get(&index).copied() {
+            Some(markdown::CodeRef { block, line: Some(line) }) if block == drag.block => line,
+            Some(markdown::CodeRef { block, line: None }) if block == drag.block =>
+                if index > drag.anchor_index { self.blocks[block].len() - 1 } else { 0 },
+            _ => return,
+        };
+        self.sel = Some((drag.block, drag.anchor.min(head), drag.anchor.max(head)));
+    }
+
+    fn end_drag(&mut self) {
+        if let (Some(drag), Some((_, from, to))) = (self.drag.take(), self.sel) {
+            if from != to || drag.anchor != from { self.copy_lines(drag.block, from, to); }
+        }
+    }
+
+    fn guide_enabled(&self) -> bool {
+        self.allowed && !self.restricted && self.config.valid()
     }
 
     fn content_width(&self) -> usize {
-        self.frame_width().saturating_sub(2).max(1)
+        let w = self.frame_width();
+        if w < 24 { 80 } else { w - 4 }
     }
 
     fn frame_width(&self) -> usize {
@@ -417,73 +1101,116 @@ impl Ui {
             frame.line("1 / 2 / 3 / 4", Style::Normal);
             return frame;
         }
-        frame.line(" DSOXLab  /  WORKSPACE ", Style::Header);
-        let target = if self.config.target.is_empty() { tr("Local", "Local") } else { &self.config.target };
-        frame.line(&format!("{} · {}", self.config.lab, target), Style::Muted);
+        let target = if self.config.target.is_empty() { tr("local", "local") } else { &self.config.target };
+        frame.line(&format!(" DSOXLab  ▸  {} · {} ", self.config.lab, target), Style::Header);
 
+        if self.toc_open && !self.help_open {
+            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+            frame.end_buttons();
+            let inner = frame.boxed(tr("Sommaire", "Contents"), "");
+            self.toc_top = frame.row();
+            self.toc_rows = inner;
+            let count = self.heads.len();
+            self.toc_cursor = self.toc_cursor.min(count.saturating_sub(1));
+            self.toc_start = if inner == 0 { 0 } else { self.toc_cursor.saturating_sub(inner - 1) };
+            for (i, (_, depth, title)) in self.heads.iter().enumerate().skip(self.toc_start).take(inner) {
+                let indent = "  ".repeat(usize::from(*depth - 1));
+                let mark = if i == self.toc_cursor { "▶" } else { " " };
+                let style = if i == self.toc_cursor { Style::Selected } else if *depth == 1 { Style::H1 } else { Style::Normal };
+                frame.inner_spans(&[(format!("{mark} {indent}{title}"), style)]);
+            }
+            frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("Entrée", tr("Aller", "Go"), 0), ("Esc", tr("Fermer", "Close"), 2)]);
+            return frame;
+        }
         if self.help_open {
             frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
             frame.end_buttons();
-            for text in [
-                tr("1 Mission · 2 Cours · 3 Résultats", "1 Mission · 2 Course · 3 Results"),
-                tr("4 Lance une validation", "4 Runs a check"),
-                tr("p/n Sections · a Tout", "p/n Sections · a All"),
-                tr("/ Rechercher · Entrée Suivant", "/ Search · Enter Next"),
-                tr("Flèches / Page / Home / End", "Arrows / Page / Home / End"),
-                tr("F6 Changer de panneau", "F6 Switch pane"),
-                tr("F10 Fermer la session", "F10 Close workspace"),
-                tr("Les raccourcis Vim restent dans le SSH.", "Vim shortcuts stay in SSH."),
+            let inner = frame.boxed(tr("Aide", "Help"), "");
+            let mut lines: Vec<(String, Style)> = Vec::new();
+            for (title, items) in [
+                (tr("Navigation", "Navigation"), vec![
+                    tr("1 Cours · 2 Challenge · 3 Résultats", "1 Course · 2 Challenge · 3 Results"),
+                    tr("Tab  vue suivante", "Tab  next view"),
+                ]),
+                (tr("Lecture", "Reading"), vec![
+                    tr("↑ ↓ PgUp PgDn Home End ou molette", "↑ ↓ PgUp PgDn Home End or wheel"),
+                    tr("clic sur la barre de droite : saut", "click the right bar to jump"),
+                ]),
+                (tr("Copier du code", "Copy code"), vec![
+                    tr("clic sur une ligne de code : la copier", "click a code line to copy it"),
+                    tr("glisser sur plusieurs lignes : les copier", "drag over several lines to copy them"),
+                    tr("boutons copier / coller sur chaque bloc", "copy / paste buttons on each block"),
+                    tr("clic sur le cadre d'un bloc : tout copier", "click a block's frame to copy it all"),
+                    tr("clic sur du code dans le texte : le copier", "click inline code in the text to copy it"),
+                    tr("le $ de début de ligne n'est pas copié", "a leading $ is not copied"),
+                    tr("v  coller dans le terminal (sans lancer)", "v  paste into the terminal (no run)"),
+                ]),
+                (tr("Chercher et naviguer", "Search and navigate"), vec![
+                    tr("s  sommaire des titres (clic ou Entrée pour y aller)", "s  table of contents (click or Enter to jump)"),
+                    tr("/  chercher : Entrée suivant, ↑ précédent, Esc fermer", "/  search: Enter next, ↑ previous, Esc close"),
+                    tr("f  filtrer les critères (onglet Résultats)", "f  filter the criteria (Results tab)"),
+                ]),
+                (tr("Cours en sections", "Course sections"), vec![
+                    tr("n  section suivante · p  précédente", "n  next section · p  previous"),
+                ]),
+                (tr("Validation", "Check"), vec![
+                    tr("4  lancer la validation", "4  run the check"),
+                    tr("g  ouvrir le guide web (sur l'hôte)", "g  open the web guide (on the host)"),
+                ]),
+                (tr("Session", "Session"), vec![
+                    tr("F6  colonne · F7 / F8  panneau haut / bas", "F6  column · F7 / F8  pane up / down"),
+                    tr("Alt+q ou F10  quitter", "Alt+q or F10  quit"),
+                    tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys."),
+                ]),
             ] {
-                for line in wrap(text, cols) {
-                    if frame.row() >= rows.saturating_sub(1) { break; }
-                    frame.line(&line, Style::Normal);
+                lines.push((title.to_owned(), Style::Active));
+                for item in items {
+                    for l in wrap(item, cols.saturating_sub(6)) { lines.push((format!("  {l}"), Style::Normal)); }
                 }
+                lines.push((String::new(), Style::Normal));
             }
-            frame.footer(tr(" Aide DSOXLab ", " DSOXLab help "));
+            for (line, style) in lines.iter().take(inner) { frame.inner_line(line, *style); }
+            frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0), ("Alt+q", tr("Quitter", "Quit"), 1)]);
             return frame;
         }
 
+        // Short labels on a narrow pane keep the tabs on one row.
+        let narrow = cols < 46;
         for (view, label, control) in [
-            (View::Challenge, tr("1 Mission", "1 Mission"), Control::Mission),
-            (View::Course, tr("2 Cours", "2 Course"), Control::Course),
-            (View::Results, tr("3 Résultats", "3 Results"), Control::Results),
+            (View::Course, if narrow { tr("1 Cours", "1 Learn") } else { tr("1 Cours", "1 Course") }, Control::Course),
+            (View::Challenge, if narrow { "2 Défi" } else { tr("2 Challenge", "2 Challenge") }, Control::Challenge),
+            (View::Results, if narrow { tr("3 Rés.", "3 Res.") } else { tr("3 Résultats", "3 Results") }, Control::Results),
         ] {
             frame.button(label, control,
                 if self.selected == view { Style::Active } else { Style::Button }, true);
         }
-        frame.end_buttons();
         let checking = self.busy(View::Results);
         frame.button(
-            if checking { tr("Validation…", "Checking…") } else { tr("▶ 4 Valider", "▶ 4 Check") },
+            if checking { tr("Validation…", "Checking…") } else if narrow { "▶ 4" } else { tr("▶ 4 Valider", "▶ 4 Check") },
             Control::Check, Style::Primary, self.allowed && !checking,
         );
-        frame.button("? ", Control::Help, Style::Button, true);
+        frame.button(if narrow { "g ↗" } else { "g Guide ↗" }, Control::Guide, Style::Button, self.guide_enabled());
+        if self.selected != View::Results && self.pages.get(&self.selected).is_some_and(|p| p.markdown) {
+            frame.button(if narrow { "s" } else { tr("s Sommaire", "s Contents") }, Control::Toc, Style::Button, !self.heads.is_empty());
+            frame.button(if narrow { "/" } else { tr("/ Chercher", "/ Search") }, Control::Search, Style::Button, true);
+        }
+        frame.button(if narrow { "v ⏎" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
+        frame.button("?", Control::Help, Style::Button, true);
         frame.end_buttons();
-
-        let course = self.selected == View::Course;
-        if course {
-            let ready = self.allowed && !self.busy(View::Course);
-            frame.button(tr("‹ Préc.", "‹ Prev"), Control::Previous, Style::Button, ready);
-            frame.button(tr("Suiv. ›", "Next ›"), Control::Next, Style::Button, ready);
-            frame.button(tr("Tout", "All"), Control::All, Style::Button, ready);
+        if self.selected == View::Course && self.nav().is_some_and(|n| n.total > 1) {
+            frame.button(if narrow { "◀ p" } else { tr("◀ p Préc.", "◀ p Prev") }, Control::Prev, Style::Button, self.can_go(-1));
+            frame.button(if narrow { "n ▶" } else { tr("n Suiv. ▶", "n Next ▶") }, Control::Next, Style::Button, self.can_go(1));
             frame.end_buttons();
         }
-        let readable = self.selected != View::Results;
-        if readable {
-            if let Some(query) = self.search.as_ref() {
-                frame.line(&format!("{} {}{}", tr("Recherche:", "Search:"), query,
-                    if self.editing_search { "▏" } else { "" }), Style::Active);
-                frame.button(tr("Modifier", "Edit"), Control::Search, Style::Button, true);
-                frame.button(tr("Suivant", "Next match"), Control::FindNext, Style::Button, !query.is_empty());
-                frame.button("×", Control::CloseSearch, Style::Button, true);
-            } else {
-                frame.button(tr("/ Rechercher", "/ Search"), Control::Search, Style::Button, true);
-            }
-            frame.end_buttons();
+        if !self.toast.is_empty() {
+            frame.line(&format!(" {}", self.toast), Style::Muted);
         }
         if let Some((score, max)) = self.score {
-            let label = format!("{score}/{max} pts");
-            frame.line(&format!("{} {label}", tr("Dernier score:", "Last score:")), Style::Good);
+            let mut label = format!("{score}/{max} pts");
+            if let Some(extra) = self.history.as_ref().and_then(|h| h.last.as_ref()).and_then(|l| criteria_summary(l, fr)) {
+                label.push_str(&format!(" · {extra}"));
+            }
+            frame.line(&format!(" {} {label}", tr("Dernier score:", "Last score:")), Style::Good);
             frame.gauge(score, max);
         }
 
@@ -491,46 +1218,171 @@ impl Ui {
         let busy = self.busy(self.selected);
         let notice = self.notice.clone();
         let selected = self.selected;
-        let query = self.search.as_ref().map(|q| q.to_lowercase()).unwrap_or_default();
+        let title = match selected {
+            View::Course => tr("Cours", "Course"),
+            View::Challenge => tr("Challenge", "Challenge"),
+            View::Results => tr("Résultats", "Results"),
+        };
+        let width = cols.saturating_sub(4).max(1);
+        let history = self.history.clone();
+        let history_failed = self.history_failed;
+        let sel = self.sel;
+        let copy_note = self.copy_note.clone();
+        let nav = self.nav().cloned();
+        let mut refs = BTreeMap::new();
+        let mut blocks: Vec<Vec<String>> = Vec::new();
+        let mut shown = (0usize, 0usize);
+        let inline_sel = self.inline_sel;
+        let query = self.query.clone().unwrap_or_default();
+        let searching = self.query.is_some();
+        let match_idx = self.match_idx;
+        let jump = std::mem::take(&mut self.search_jump);
+        let filter = self.filter;
+        let mut heads_out: Vec<(usize, u8, String)> = Vec::new();
+        let mut ranges: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+        let mut match_lines: Vec<usize> = Vec::new();
+        let mut inlines: BTreeMap<usize, Vec<(usize, usize, String)>> = BTreeMap::new();
+        let mut chips: BTreeMap<usize, Vec<(usize, usize, String)>> = BTreeMap::new();
         let page = self.page();
-        let content = if !notice.is_empty() { notice.as_str() }
-            else if busy && !page.loaded { tr("Chargement…", "Loading…") }
+        let plain = |text: &str| -> Vec<DocLine> {
+            wrap(text, width).into_iter().map(|l| {
+                let style = if !l.is_empty() && l.chars().all(|c| "─━│┃┌┐└┘├┤┬┴┼╭╮╰╯═ ".contains(c)) { Style::Muted } else { Style::Normal };
+                vec![(l, style)]
+            }).collect()
+        };
+        let body: Vec<DocLine> = if !notice.is_empty() { plain(&notice) }
+            else if busy && !page.loaded { plain(tr("Chargement…", "Loading…")) }
             else if !page.loaded && selected == View::Results {
-                tr("Aucune tentative. Cliquez sur Valider.", "No attempt yet. Click Check.")
-            } else { page.text.as_str() };
-        let body = wrap(content, cols.saturating_sub(2).max(1));
-        if !query.is_empty() && frame.row() < rows.saturating_sub(3) {
-            let count = body.iter().filter(|line| line.to_lowercase().contains(&query)).count();
-            frame.line(&format!("{}: {count}", tr("Lignes trouvées", "Matching lines")), Style::Muted);
+                match history {
+                    None if history_failed => plain(tr("Historique indisponible. Cliquez sur Valider.", "History unavailable. Click Check.")),
+                    None => plain(tr("Lecture de l'historique…", "Reading the history…")),
+                    Some(ref h) => match h.state {
+                        HistoryState::None => plain(tr("Aucune tentative. Cliquez sur Valider.", "No attempt yet. Click Check.")),
+                        HistoryState::Withheld => plain(&format!("{}\n\n{}",
+                            tr("Épreuve : seul le verdict est communiqué.", "Exam: only the verdict is shown."),
+                            match h.verdict {
+                                Some(true) => tr("Dernier verdict : réussi", "Last verdict: passed"),
+                                Some(false) => tr("Dernier verdict : non réussi", "Last verdict: not passed"),
+                                None => tr("Dernier verdict : aucun", "Last verdict: none"),
+                            })),
+                        HistoryState::Measured => {
+                            let mut lines = h.last.as_ref().map(|l| result_lines_filtered(l, width, fr, filter)).unwrap_or_default();
+                            lines.extend(history_lines(h, width, fr));
+                            if history_failed {
+                                lines.push(vec![(tr("(historique non actualisé)", "(history not refreshed)").to_owned(), Style::Muted)]);
+                            }
+                            lines
+                        }
+                    },
+                }
+            } else if let Some(result) = &page.result {
+                let mut lines = result_lines_filtered(result, width, fr, filter);
+                if let Some(h) = history.as_ref().filter(|h| h.state == HistoryState::Measured) {
+                    lines.extend(history_lines(h, width, fr));
+                }
+                lines
+            }
+            else if page.markdown {
+                let doc = markdown::render_doc(&page.text, width, fr);
+                refs = doc.refs;
+                blocks = doc.blocks;
+                heads_out = doc.heads;
+                doc.lines
+            }
+            else { plain(&page.text) };
+        if page.markdown {
+            for (i, line) in body.iter().enumerate() {
+                let mut col = 2usize;
+                for (text, style) in line {
+                    let w = unicode_width::UnicodeWidthStr::width(text.as_str());
+                    if *style == Style::CodeInline && !text.trim().is_empty() {
+                        inlines.entry(i).or_default().push((col, col + w, text.clone()));
+                    }
+                    if *style == Style::Hint { chips.entry(i).or_default().push((col, col + w, text.clone())); }
+                    col += w;
+                }
+            }
         }
-        let available = rows.saturating_sub(frame.row().saturating_add(2));
+        if searching && !query.is_empty() && page.markdown {
+            for (i, line) in body.iter().enumerate() {
+                let text: String = line.iter().map(|(t, _)| t.as_str()).collect();
+                let found = find_all(&text, &query);
+                if !found.is_empty() {
+                    match_lines.extend(std::iter::repeat_n(i, found.len()));
+                    ranges.insert(i, found);
+                }
+            }
+        }
+        let available = rows.saturating_sub(frame.row().saturating_add(3));
         page.max_scroll = body.len().saturating_sub(available.max(1));
+        if jump && !match_lines.is_empty() {
+            page.scroll = match_lines[match_idx.min(match_lines.len() - 1)].saturating_sub(3);
+        }
         page.scroll = page.scroll.min(page.max_scroll);
-        if available > 0 {
-            let total = body.len();
+        let right = if searching {
+            let n = match_lines.len();
+            format!("/{query}▏ {}", if n == 0 { tr("aucun résultat", "no match").to_owned() } else { format!("{}/{n}", match_idx.min(n - 1) + 1) })
+        } else if !copy_note.is_empty() { copy_note }
+            else if page.max_scroll > 0 {
+            format!("{}%", page.scroll * 100 / page.max_scroll)
+        } else { String::new() };
+        let title = match (&nav, selected) {
+            (Some(n), View::Course) if n.total > 1 => format!("{title} {}/{} · {}", n.position, n.total, n.title),
+            _ => title.to_owned(),
+        };
+        let inner = frame.boxed(&title, &right);
+        if inner > 0 {
+            let top = frame.row();
             let scroll = page.scroll;
-            let content_start = frame.row();
-            for line in body.iter().skip(scroll).take(available) {
-                frame.span(" ", Style::Normal);
-                let style = if !query.is_empty() && line.to_lowercase().contains(&query) { Style::Match }
-                    else if line.starts_with("[passed]") { Style::Good }
-                    else if line.starts_with("[failed]") { Style::Bad }
-                    else { Style::Normal };
-                frame.span(line, style);
-                frame.newline();
+            shown = (top, inner);
+            for (offset, line) in body.iter().skip(scroll).take(inner).enumerate() {
+                let marked;
+                let line = match ranges.get(&(scroll + offset)) {
+                    Some(r) => { marked = highlight(line, r); &marked }
+                    None => line,
+                };
+                let picked = matches!((sel, refs.get(&(scroll + offset))),
+                    (Some((b, from, to)), Some(markdown::CodeRef { block, line: Some(l) }))
+                        if b == *block && (from..=to).contains(l));
+                if picked {
+                    let text: String = line.iter().map(|(t, _)| t.as_str()).collect();
+                    frame.inner_spans(&[(text, Style::Selected)]);
+                } else if let Some((at, start)) = inline_sel.filter(|(at, _)| *at == scroll + offset) {
+                    let _ = at;
+                    let mut col = 2usize;
+                    let spans: Vec<(String, Style)> = line.iter().map(|(text, style)| {
+                        let here = col;
+                        col += unicode_width::UnicodeWidthStr::width(text.as_str());
+                        (text.clone(), if here == start && *style == Style::CodeInline { Style::Selected } else { *style })
+                    }).collect();
+                    frame.inner_spans(&spans);
+                } else { frame.inner_spans(line); }
             }
-            frame.scrollbar(content_start, available, total, scroll);
-            if frame.row() < rows - 1 {
-                frame.button("↑", Control::Up, Style::Button, page.scroll > 0);
-                frame.button("↓", Control::Down, Style::Button, page.scroll < page.max_scroll);
-                frame.span(&format!(" {}/{}", (page.scroll + 1).min(total), total), Style::Muted);
-            }
+            frame.scrollbar(top, inner, page.max_scroll, scroll);
         }
-        // Never overwrite an action with a footer on a short terminal.
-        if frame.row() < rows - 1 {
-            frame.footer(if checking { tr(" Validation en cours… ", " Checking… ") }
-                else { tr(" F6 Panneau · F10 Quitter ", " F6 Pane · F10 Quit ") });
+        // The footer owns the last row; the box above stops one row before it.
+        if checking {
+            frame.hint_bar(&[("…", tr("Validation en cours", "Check running"), 0)]);
+        } else {
+            let hints: Vec<(&str, &str, u8)> = vec![
+                ("?", tr("Aide", "Help"), 1),
+                ("Alt+q", tr("Quitter", "Quit"), 0),
+                ("v", tr("Coller", "Paste"), 7),
+                ("4", tr("Valider", "Check"), 2),
+                ("g", "Guide", 4),
+                ("Tab", tr("Vue suivante", "Next view"), 3),
+                ("↑↓", tr("Défiler", "Scroll"), 6),
+                ("F6", tr("Terminal", "Terminal"), 5),
+            ];
+            frame.hint_bar(&hints);
         }
+        self.refs = refs;
+        self.blocks = blocks;
+        self.inlines = inlines;
+        if !self.toc_open { self.heads = heads_out; }
+        self.match_lines = match_lines;
+        self.chips = chips;
+        (self.body_top, self.body_rows) = shown;
         frame
     }
 
@@ -541,10 +1393,14 @@ impl ZellijPlugin for Ui {
     fn load(&mut self, configuration: BTreeMap<String, String>) {
         self.config = Config::from_map(&configuration);
         subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
-                    EventType::Key, EventType::Mouse]);
+                    EventType::Key, EventType::Mouse, EventType::PaneUpdate]);
         if self.config.valid() {
             self.notice = "Autorisation / Permission: RunCommands".into();
-            request_permission(&[PermissionType::RunCommands]);
+            request_permission(&[
+                PermissionType::RunCommands, PermissionType::WriteToClipboard,
+                PermissionType::WriteToStdin, PermissionType::ReadApplicationState,
+                PermissionType::ChangeApplicationState,
+            ]);
         } else {
             self.notice = "Configuration DSOXLab invalide / Invalid configuration".into();
         }
@@ -555,44 +1411,55 @@ impl ZellijPlugin for Ui {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
                 self.notice.clear();
-                self.select(View::Challenge);
+                self.select(View::Course);
+                self.start(Action::History);
             }
             Event::PermissionRequestResult(PermissionStatus::Denied) => {
                 self.allowed = false;
                 self.notice = "Permission refusée / denied. CLI: dsoxlab run".into();
             }
+            Event::PaneUpdate(manifest) => {
+                let own = get_plugin_ids().plugin_id;
+                let found = manifest.panes.values()
+                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own))
+                    .and_then(|panes| choose_terminal(&panes.iter()
+                        .map(|p| (p.id, p.is_plugin, p.is_focused, p.is_selectable, p.is_suppressed))
+                        .collect::<Vec<_>>()));
+                if found == self.terminal { return false; }
+                self.terminal = found;
+            }
             Event::RunCommandResult(code, stdout, _, context) => {
                 self.finish(code, &stdout, &context);
+                if std::mem::take(&mut self.reload_history) { self.start(Action::History); }
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
+                if self.query.is_some() && !self.help_open { return self.search_key(key_of(key.bare_key)); }
+                if self.toc_open && !self.help_open { return self.toc_key(key_of(key.bare_key)); }
                 if self.help_open {
                     if matches!(key.bare_key, BareKey::Esc | BareKey::Char('?')) {
                         self.help_open = false;
                     } else { return false; }
-                } else if self.editing_search {
-                    match key.bare_key {
-                        BareKey::Esc => self.activate(Control::CloseSearch),
-                        BareKey::Enter => self.activate(Control::FindNext),
-                        BareKey::Backspace => { if let Some(q) = self.search.as_mut() { q.pop(); } },
-                        BareKey::Char(c) if !c.is_control() => {
-                            if let Some(q) = self.search.as_mut() {
-                                if q.chars().count() < 128 { q.push(c); }
-                            }
-                        }
-                        _ => return false,
-                    }
                 } else {
                     match key.bare_key {
-                        BareKey::Char('1') => self.activate(Control::Mission),
-                        BareKey::Char('2') => self.activate(Control::Course),
+                        BareKey::Char('1') => self.activate(Control::Course),
+                        BareKey::Char('2') => self.activate(Control::Challenge),
                         BareKey::Char('3') => self.activate(Control::Results),
                         BareKey::Char('4') => self.activate(Control::Check),
-                        BareKey::Char('n') if self.selected == View::Course => self.activate(Control::Next),
-                        BareKey::Char('p') if self.selected == View::Course => self.activate(Control::Previous),
-                        BareKey::Char('a') if self.selected == View::Course => self.activate(Control::All),
-                        BareKey::Char('/') if self.selected != View::Results => self.activate(Control::Search),
-                        BareKey::Enter if self.search.is_some() => self.activate(Control::FindNext),
-                        BareKey::Esc => self.activate(Control::CloseSearch),
+                        BareKey::Char('g') => self.activate(Control::Guide),
+                        BareKey::Char('v') => self.activate(Control::Paste),
+                        BareKey::Char('s') => self.activate(Control::Toc),
+                        BareKey::Char('/') => self.activate(Control::Search),
+                        BareKey::Char('f') => if self.selected == View::Results { self.activate(Control::Filter) },
+                        BareKey::Char('n') => self.activate(Control::Next),
+                        BareKey::Char('p') => self.activate(Control::Prev),
+                        BareKey::Tab => {
+                            let next = match self.selected {
+                                View::Course => Control::Challenge,
+                                View::Challenge => Control::Results,
+                                View::Results => Control::Course,
+                            };
+                            self.activate(next);
+                        }
                         BareKey::Char('?') => self.activate(Control::Help),
                         BareKey::Up => self.up(1),
                         BareKey::Down => self.down(1),
@@ -605,9 +1472,23 @@ impl ZellijPlugin for Ui {
                 }
             }
             Event::Mouse(Mouse::LeftClick(row, col)) => {
-                if let Some(control) = self.frame.click(row, col) { self.activate(control); }
-                else { return false; }
+                self.copy_note.clear();
+                self.inline_sel = None;
+                if let Some(control) = self.frame.click(row, col) { self.sel = None; self.activate(control); }
+                else if self.toc_open {
+                    let r = usize::try_from(row).unwrap_or(0);
+                    if r >= self.toc_top && r < self.toc_top + self.toc_rows {
+                        self.jump_to_heading(self.toc_start + r - self.toc_top);
+                    }
+                }
+                else if self.click_code(row, col) {}
+                else if let Some(fraction) = self.frame.bar_fraction(row, col) {
+                    let page = self.page();
+                    page.scroll = (fraction * page.max_scroll as f64).round() as usize;
+                } else { return false; }
             }
+            Event::Mouse(Mouse::Hold(row, _)) => if self.drag.is_some() { self.drag_to(row) } else { return false },
+            Event::Mouse(Mouse::Release(..)) => if self.drag.is_some() { self.end_drag() } else { return false },
             Event::Mouse(Mouse::ScrollUp(n)) => self.up(n),
             Event::Mouse(Mouse::ScrollDown(n)) => self.down(n),
             _ => return false,
@@ -617,6 +1498,7 @@ impl ZellijPlugin for Ui {
 
     fn render(&mut self, rows: usize, cols: usize) {
         self.frame = self.build_frame(rows, cols);
+        self.relayout();
         print!("{}", self.frame.ansi());
     }
 }
@@ -682,7 +1564,7 @@ mod tests {
         let check = ui.reserve(Action::Check).unwrap();
         assert!(ui.reserve(Action::Check).is_none());
         let course = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), b"chapter", &BTreeMap::from([("request_id".into(), course.to_string())]));
+        ui.finish(Some(0), br#"{"schema":1,"kind":"course","markdown":"chapter"}"#, &BTreeMap::from([("request_id".into(), course.to_string())]));
         ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":true}}"#,
             &BTreeMap::from([("request_id".into(), check.to_string())]));
         assert_eq!(ui.selected, View::Course);
@@ -700,8 +1582,6 @@ mod tests {
         ui.select(View::Course);
         assert_eq!(ui.page().scroll, 4);
         assert!(ui.pending.is_empty());
-        assert!(ui.config.argv(Action::CourseNext).contains(&"--next".into()));
-        assert!(ui.config.argv(Action::CoursePrev).contains(&"--prev".into()));
     }
 
     #[test]
@@ -734,21 +1614,6 @@ mod tests {
     }
 
     #[test]
-    fn search_is_local_and_does_not_run_commands() {
-        let mut ui = ready_ui();
-        ui.selected = View::Course;
-        ui.pages.insert(View::Course, Page {
-            text: "intro\nsecond\nneedle\nend".into(), loaded: true,
-            max_scroll: 3, ..Page::default()
-        });
-        ui.search = Some("needle".into());
-        ui.frame = Frame::new(20, 40);
-        ui.find_next();
-        assert_eq!(ui.page().scroll, 2);
-        assert!(ui.pending.is_empty());
-    }
-
-    #[test]
     fn small_frame_has_no_invisible_buttons() {
         let mut ui = ready_ui();
         let frame = ui.build_frame(8, 15);
@@ -760,6 +1625,7 @@ mod tests {
     fn result_frame_does_not_invent_a_score() {
         let mut ui = ready_ui();
         ui.selected = View::Results;
+        ui.history = parse_history(br#"{"schema":1,"lab":"l","policy":"full","state":"none","attempts":[],"best":null,"last":null}"#, false);
         let frame = ui.build_frame(24, 42);
         assert!(!frame.visible_rows().iter().any(|r| r.contains("pts")));
         assert!(frame.visible_rows().iter().any(|r| r.contains("No attempt")));
@@ -769,5 +1635,557 @@ mod tests {
     fn terminal_controls_and_wide_chars() {
         assert!(!clean("\x1b[31m\rhello").contains('\x1b'));
         assert_eq!(wrap("界abc", 3), vec!["界a", "bc"]);
+    }
+}
+
+#[cfg(test)]
+mod dashboard_tests {
+    use super::*;
+
+    pub const REPORT: &[u8] = br#"{"check":{"status":"failed","passed":3,"total":5,"score":60,"max_score":100,"output_withheld":false,"criteria":[
+        {"id":"hook_execution","state":"satisfied","mention":null,"observation":null},
+        {"id":"blocage-action","state":"satisfied","mention":"teardown_error"},
+        {"id":"error_handling","state":"unsatisfied","observation":"Exit code 2 expected\u001b]8;;http://x\u0007."},
+        {"id":"result_transfer","state":"not_evaluated"},
+        {"id":"journal","state":"skipped"}]}}"#;
+
+    fn rows(lines: &[DocLine]) -> Vec<String> {
+        lines.iter().map(|l| l.iter().map(|(t, _)| t.as_str()).collect()).collect()
+    }
+
+    #[test]
+    fn engine_states_are_mapped_not_guessed() {
+        assert_eq!(State::parse("satisfied"), State::Satisfied);
+        assert_eq!(State::parse("unsatisfied"), State::Unsatisfied);
+        assert_eq!(State::parse("not_evaluated"), State::NotEvaluated);
+        assert_eq!(State::parse("skipped"), State::Skipped);
+        // Anything unknown is "not evaluated", never a pass.
+        assert_eq!(State::parse("whatever"), State::NotEvaluated);
+    }
+
+    #[test]
+    fn dashboard_shows_each_state_with_a_symbol_and_a_colour() {
+        let view = result_view(REPORT, false).unwrap();
+        let lines = result_lines(&view, 60, false);
+        let text = rows(&lines);
+        assert!(text.contains(&"✓ Hook execution".to_owned()));
+        assert!(text.iter().any(|r| r.starts_with("✗ Error handling")));
+        assert!(text.iter().any(|r| r.starts_with("! Result transfer") && r.contains("not evaluated")));
+        assert!(text.iter().any(|r| r.starts_with("— Journal")));
+        let style_of = |prefix: &str| lines.iter().find(|l| l.first().is_some_and(|s| s.0.starts_with(prefix))).unwrap()[0].1;
+        assert_eq!(style_of("✓"), Style::Good);
+        assert_eq!(style_of("✗"), Style::Bad);
+        assert_eq!(style_of("!"), Style::Warn);
+        assert_eq!(style_of("—"), Style::Muted);
+    }
+
+    #[test]
+    fn teardown_error_is_a_side_note_not_a_label() {
+        let text = rows(&result_lines(&result_view(REPORT, true).unwrap(), 60, true));
+        let line = text.iter().find(|r| r.contains("Blocage action")).unwrap();
+        assert!(line.starts_with('✓'), "the check itself passed: {line}");
+        assert!(line.contains("nettoyage en échec"));
+        assert!(!text.iter().any(|r| r.contains("teardown_error")));
+    }
+
+    #[test]
+    fn observation_is_shown_under_failures_and_stripped_of_terminal_codes() {
+        let text = rows(&result_lines(&result_view(REPORT, false).unwrap(), 60, false));
+        let at = text.iter().position(|r| r.starts_with("✗")).unwrap();
+        assert!(text[at + 1].starts_with("  ↳ Exit code 2 expected"));
+        assert!(!text.join("\n").contains("http://x"));
+    }
+
+    #[test]
+    fn withheld_or_unmeasured_checks_have_no_dashboard() {
+        let exam = br#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":true,"criteria":[{"id":"secret","state":"unsatisfied"}]}}"#;
+        assert!(result_view(exam, false).is_none());
+        let none = br#"{"check":{"status":"not_measured","passed":0,"total":0,"score":0,"max_score":100,"output_withheld":false}}"#;
+        assert!(result_view(none, false).is_none());
+    }
+
+    #[test]
+    fn a_not_evaluated_criterion_is_explained_as_not_the_learner_s_fault() {
+        let text = rows(&result_lines(&result_view(REPORT, false).unwrap(), 60, false)).join(" ");
+        assert!(text.split_whitespace().collect::<Vec<_>>().join(" ").contains("not a mistake in your work"));
+    }
+
+    #[test]
+    fn course_and_challenge_ask_for_raw_markdown_and_check_does_not() {
+        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() };
+        assert!(config.argv(Action::Course).contains(&"--json".to_owned()));
+        assert!(config.argv(Action::Challenge).contains(&"--json".to_owned()));
+        assert!(!config.argv(Action::Check).contains(&"--raw".to_owned()) && config.argv(Action::Check).contains(&"--json".to_owned()));
+    }
+
+    #[test]
+    fn guide_runs_the_engine_helper_without_building_a_shell_command() {
+        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), target: "t".into(), ..Config::default() };
+        let argv = config.argv(Action::Guide);
+        assert_eq!(&argv[3..5], ["guide", "l"]);
+        assert!(argv.contains(&"--open".to_owned()));
+        assert!(!argv.iter().any(|a| a == "--target" || a == "--json"));
+    }
+
+    #[test]
+    fn guide_feedback_names_the_url_or_the_missing_browser() {
+        let ok = b"https://www.stephane-robert.info/docs/x/\nOuverture du guide\n";
+        assert_eq!(guide_toast(Some(0), ok, true), "Guide ouvert : https://www.stephane-robert.info/docs/x/");
+        let headless = b"https://www.stephane-robert.info/docs/x/\nOpening\nNo browser\n";
+        assert!(guide_toast(Some(0), headless, false).starts_with("No browser, copy the address: https://"));
+        // A refused URL (no scheme) is never echoed back.
+        assert!(!guide_toast(Some(1), b"javascript:alert(1)", false).contains("javascript"));
+        assert!(guide_toast(Some(0), b"ftp://x\n", true).starts_with("Guide indisponible"));
+    }
+
+    #[test]
+    fn guide_is_not_offered_once_the_engine_withheld_details() {
+        let mut ui = Ui { allowed: true, config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() }, ..Ui::default() };
+        assert!(ui.guide_enabled());
+        let id = ui.reserve(Action::Check).unwrap();
+        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":true}}"#,
+            &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(ui.restricted);
+        assert!(!ui.guide_enabled());
+        let frame = ui.build_frame(24, 80);
+        assert!((0..24).all(|r| (0..80).all(|c| frame.click(r, c) != Some(Control::Guide))));
+        ui.activate(Control::Guide);
+        assert!(ui.pending.is_empty());
+    }
+
+    #[test]
+    fn opening_the_guide_never_changes_the_visible_tab() {
+        let mut ui = Ui { allowed: true, selected: View::Results, config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() }, ..Ui::default() };
+        let id = ui.reserve(Action::Guide).unwrap();
+        assert_eq!(ui.selected, View::Results);
+        assert!(ui.reserve(Action::Guide).is_none());
+        ui.finish(Some(0), b"https://www.stephane-robert.info/x/\nOpening\n", &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(ui.toast.contains("https://www.stephane-robert.info/x/"));
+        assert_eq!(ui.selected, View::Results);
+    }
+
+    #[test]
+    fn course_markdown_is_laid_out_at_render_time_for_any_width() {
+        let mut ui = Ui::default();
+        ui.pages.insert(View::Course, Page {
+            text: "# Titre\n\nUn paragraphe assez long pour devoir passer à la ligne dans un petit panneau.\n".into(),
+            loaded: true, markdown: true, ..Page::default() });
+        for cols in [24usize, 40, 100] {
+            let rows = ui.build_frame(30, cols).visible_rows();
+            assert!(rows.iter().any(|r| r.contains("Titre")), "{cols}");
+            assert!(rows.iter().all(|r| unicode_width::UnicodeWidthStr::width(r.as_str()) <= cols));
+        }
+    }
+
+    #[test]
+    fn stray_osc_payload_from_the_cli_never_reaches_the_page() {
+        assert_eq!(clean("a\x1b]8;;https://evil.test\x1b\\b\x1b]8;;\x1b\\"), "ab");
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    const MEASURED: &str = r#"{"schema":1,"lab":"l","policy":"first-line","exam_passing_score":null,"state":"measured",
+      "attempts":[{"at":"2026-12-09T08:39:06+01:00","score":60,"max":100,"passed":3,"total":5,"hints_used":1},
+                  {"at":"2026-12-08T10:00:00+01:00","score":80,"max":100,"passed":4,"total":5,"hints_used":0}],
+      "best":{"score":80,"max":100},
+      "last":{"status":"failed","score":60,"max":100,"passed":3,"total":5,"verdict":null,
+        "criteria":[{"id":"a","label":"Service actif","state":"satisfied","mention":null,"observation":null},
+                    {"id":"b","label":"Persistance","state":"unsatisfied","mention":null,"observation":"Ne démarre pas au boot."}]}}"#;
+
+    fn ui() -> Ui {
+        Ui { allowed: true, selected: View::Results,
+             config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() },
+             ..Ui::default() }
+    }
+
+    fn history_response(ui: &mut Ui, code: i32, body: &[u8]) {
+        let id = ui.reserve(Action::History).unwrap();
+        ui.finish(Some(code), body, &BTreeMap::from([("request_id".into(), id.to_string())]));
+    }
+
+    #[test]
+    fn history_argv_reads_the_filtered_view_and_never_runs_a_check() {
+        let config = Config { python: "/p".into(), root: "/r".into(), lab: "demo".into(), ..Config::default() };
+        let argv = config.argv(Action::History);
+        assert_eq!(&argv[3..8], ["scores", "--lab", "demo", "--ui", "--lab-home"]);
+        assert!(!argv.contains(&"check".to_owned()));
+    }
+
+    #[test]
+    fn opening_results_shows_the_last_attempt_without_any_check() {
+        let mut ui = ui();
+        history_response(&mut ui, 0, MEASURED.as_bytes());
+        assert!(ui.pending.is_empty());
+        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
+        assert!(rows.contains("Validation failed"), "{rows}");
+        assert!(rows.contains("✓ Service actif") && rows.contains("✗ Persistance"));
+        assert!(rows.contains("↳ Ne démarre pas au boot."));
+        assert!(rows.contains("best 80/100") && rows.contains("2 attempt(s)"));
+        assert!(rows.contains("60/100 pts"), "the gauge shows the recorded score");
+    }
+
+    #[test]
+    fn history_shows_a_curve_and_the_dates() {
+        let mut ui = ui();
+        history_response(&mut ui, 0, MEASURED.as_bytes());
+        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
+        assert!(rows.contains("2026-12-09 08:39 60/100 3/5 tests"), "{rows}");
+        assert!(rows.contains("▇▅"), "{rows}");
+    }
+
+    #[test]
+    fn exam_history_shows_the_verdict_and_nothing_else() {
+        let mut ui = ui();
+        // A misbehaving engine that sends too much: the plugin drops it anyway.
+        history_response(&mut ui, 0, br#"{"schema":1,"lab":"l","policy":"verdict","state":"withheld",
+            "attempts":[{"at":"x","score":99,"max":100,"passed":5,"total":5}],"best":{"score":99,"max":100},
+            "last":{"verdict":true,"score":99,"criteria":[{"label":"Secret","state":"satisfied"}]}}"#);
+        assert!(ui.restricted, "no outside resource during an exam");
+        let rows = ui.build_frame(30, 70).visible_rows().join("\n");
+        assert!(rows.contains("only the verdict") && rows.contains("Last verdict: passed"));
+        for forbidden in ["99", "Secret", "attempt", "History"] {
+            assert!(!rows.contains(forbidden), "{forbidden}: {rows}");
+        }
+        assert!(ui.score.is_none());
+    }
+
+    #[test]
+    fn no_attempt_is_not_a_zero_score() {
+        let mut ui = ui();
+        history_response(&mut ui, 0, br#"{"schema":1,"lab":"l","policy":"full","state":"none","attempts":[],"best":null,"last":null}"#);
+        let rows = ui.build_frame(30, 60).visible_rows().join("\n");
+        assert!(rows.contains("No attempt yet") && !rows.contains("0/100"));
+        assert!(ui.score.is_none());
+    }
+
+    #[test]
+    fn a_failed_read_is_said_and_keeps_the_previous_view() {
+        let mut ui = ui();
+        history_response(&mut ui, 0, MEASURED.as_bytes());
+        history_response(&mut ui, 1, b"boom");
+        assert!(ui.history_failed && ui.history.is_some());
+        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
+        assert!(rows.contains("history not refreshed") && rows.contains("✗ Persistance"));
+        // Never read at all: unavailable, not "no attempt".
+        let mut fresh = self::ui();
+        history_response(&mut fresh, 1, b"boom");
+        let rows = fresh.build_frame(30, 60).visible_rows().join("\n");
+        assert!(rows.contains("History unavailable") && !rows.contains("No attempt"));
+    }
+
+    #[test]
+    fn unknown_schema_or_state_is_refused() {
+        assert!(parse_history(br#"{"schema":2,"state":"none"}"#, false).is_none());
+        assert!(parse_history(br#"{"schema":1,"state":"strange"}"#, false).is_none());
+        assert!(parse_history(b"not json", false).is_none());
+    }
+
+    #[test]
+    fn a_check_triggers_a_history_reload_but_a_transport_failure_does_not() {
+        let mut ui = ui();
+        let id = ui.reserve(Action::Check).unwrap();
+        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":false}}"#,
+            &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(ui.reload_history);
+        ui.reload_history = false;
+        let id = ui.reserve(Action::Check).unwrap();
+        ui.finish(Some(127), b"", &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(!ui.reload_history);
+    }
+
+    #[test]
+    fn a_fresh_check_wins_over_the_recorded_view() {
+        let mut ui = ui();
+        history_response(&mut ui, 0, MEASURED.as_bytes());
+        let id = ui.reserve(Action::Check).unwrap();
+        ui.finish(Some(0), br#"{"check":{"status":"passed","passed":5,"total":5,"score":100,"max_score":100,"output_withheld":false,
+            "criteria":[{"id":"only_one","state":"satisfied"}]}}"#, &BTreeMap::from([("request_id".into(), id.to_string())]));
+        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
+        assert!(rows.contains("Validation passed") && rows.contains("Only one"));
+        assert!(!rows.contains("Persistance"));
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn course_is_the_default_view_and_first_button() {
+        let mut ui = Ui::default();
+        assert_eq!(ui.selected, View::Course);
+        let frame = ui.build_frame(30, 70);
+        let rows = frame.visible_rows();
+        let tabs = rows.iter().find(|r| r.contains("1 Course")).unwrap();
+        assert!(tabs.find("1 Course").unwrap() < tabs.find("2 Challenge").unwrap());
+        assert!(tabs.find("2 Challenge").unwrap() < tabs.find("3 Results").unwrap());
+    }
+
+    #[test]
+    fn words_are_not_cut_and_indent_is_kept() {
+        let lines = wrap("un exemple de phrase assez longue\n    commande indentée qui dépasse", 16);
+        assert!(lines.iter().all(|l| l.chars().count() <= 16));
+        assert_eq!(lines[0], "un exemple de");
+        let at = lines.iter().position(|l| l.contains("commande")).unwrap();
+        assert!(lines[at..].iter().all(|l| l.starts_with("    ")));
+    }
+
+    #[test]
+    fn text_is_laid_out_inside_the_box() {
+        let mut ui = Ui::default();
+        ui.pages.insert(View::Course, Page { text: "ligne 1\nligne 2".into(), loaded: true, ..Page::default() });
+        let rows = ui.build_frame(24, 40).visible_rows();
+        assert!(rows.iter().any(|r| r.starts_with("╭")));
+        assert!(rows.iter().any(|r| r.starts_with("│ ligne 1")));
+        assert!(rows.last().unwrap().contains("Alt+q"));
+        assert!(rows.last().unwrap().contains("Help"));
+    }
+
+    #[test]
+    fn long_document_gets_a_scrollbar_and_percent() {
+        let mut ui = Ui::default();
+        let text = (1..=200).map(|i| format!("ligne {i}")).collect::<Vec<_>>().join("\n");
+        ui.pages.insert(View::Course, Page { text, loaded: true, ..Page::default() });
+        let frame = ui.build_frame(30, 60);
+        assert!(frame.visible_rows().iter().any(|r| r.contains("0%")));
+        assert!(frame.bar_fraction(10, 59).is_some());
+    }
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::*;
+
+    const COURSE: &str = "# T\n\nTexte.\n\n```bash\n$ docker run hello\n\tindent\nls -l\n```\n\nFin.\n";
+
+    fn reading(sections: &str) -> Ui {
+        let json = format!(r#"{{"schema":1,"kind":"course","markdown":{},"sections":[],"section":{sections}}}"#,
+            serde_json::to_string(COURSE).unwrap());
+        let mut ui = Ui { allowed: true, config: Config {
+            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
+        }, ..Ui::default() };
+        let id = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
+        ui.frame = ui.build_frame(30, 80);
+        ui
+    }
+
+    fn row_of(ui: &Ui, line: usize) -> isize { (ui.body_top + line) as isize }
+
+    fn code_lines(ui: &Ui) -> Vec<usize> {
+        ui.refs.iter().filter(|(_, r)| r.line.is_some()).map(|(i, _)| *i).collect()
+    }
+
+    #[test]
+    fn json_document_is_read_and_a_wrong_schema_is_refused() {
+        assert_eq!(parse_doc(br#"{"schema":1,"markdown":"x"}"#).unwrap().markdown, "x");
+        assert!(parse_doc(br#"{"schema":2,"markdown":"x"}"#).is_none());
+        assert!(parse_doc(b"# not json").is_none());
+    }
+
+    #[test]
+    fn a_click_copies_one_line_without_its_prompt() {
+        let mut ui = reading("null");
+        let first = code_lines(&ui)[0];
+        assert!(ui.click_code(row_of(&ui, first), 3));
+        assert_eq!(ui.copied, "docker run hello");
+        assert!(ui.copy_note.starts_with("Copied: 1 line"));
+    }
+
+    #[test]
+    fn a_drag_copies_several_lines_in_order_whatever_the_direction() {
+        let mut ui = reading("null");
+        let lines = code_lines(&ui);
+        assert_eq!(lines.len(), 3);
+        // Drag upwards: from the last line to the first.
+        assert!(ui.click_code(row_of(&ui, lines[2]), 3));
+        ui.drag_to(row_of(&ui, lines[0]));
+        ui.end_drag();
+        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
+        assert_eq!(ui.sel, Some((0, 0, 2)));
+    }
+
+    #[test]
+    fn clicking_the_frame_of_a_block_copies_it_all() {
+        let mut ui = reading("null");
+        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
+        assert!(ui.click_code(row_of(&ui, top), 3));
+        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
+    }
+
+    #[test]
+    fn a_click_on_prose_copies_nothing() {
+        let mut ui = reading("null");
+        assert!(!ui.click_code(row_of(&ui, 0), 3));
+        assert!(ui.copied.is_empty());
+    }
+
+    #[test]
+    fn a_drag_never_leaves_its_block() {
+        let mut ui = reading("null");
+        let lines = code_lines(&ui);
+        ui.click_code(row_of(&ui, lines[0]), 3);
+        ui.drag_to(row_of(&ui, 0));
+        assert_eq!(ui.sel, Some((0, 0, 0)));
+    }
+
+    #[test]
+    fn section_buttons_follow_the_position() {
+        let ui = reading(r#"{"id":"a","title":"Racines","position":2,"total":3}"#);
+        assert!(ui.can_go(-1) && ui.can_go(1));
+        let last = reading(r#"{"id":"a","title":"Fin","position":3,"total":3}"#);
+        assert!(last.can_go(-1) && !last.can_go(1));
+        let mut ui = ui;
+        let id = ui.reserve(Action::Next).unwrap();
+        assert!(ui.config.argv(Action::Next).contains(&"--next".to_owned()));
+        assert!(ui.config.argv(Action::Prev).contains(&"--prev".to_owned()));
+        assert_eq!(ui.pending[&id], Action::Next);
+    }
+
+    #[test]
+    fn a_click_on_inline_code_copies_that_span_only() {
+        let json = r#"{"schema":1,"kind":"course","markdown":"Lancez `kubectl get nodes` puis `ls -l` ici.","section":null}"#;
+        let mut ui = Ui { allowed: true, config: Config {
+            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
+        }, ..Ui::default() };
+        let id = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
+        ui.frame = ui.build_frame(30, 80);
+        let spans = ui.inlines.get(&0).unwrap().clone();
+        assert_eq!(spans.len(), 2);
+        let row = ui.body_top as isize;
+        // Plain text between the two spans copies nothing.
+        assert!(!ui.click_code(row, 3));
+        assert!(ui.click_code(row, spans[1].0));
+        assert_eq!(ui.copied, "ls -l");
+        assert!(ui.click_code(row, spans[0].0 + 2));
+        assert_eq!(ui.copied, "kubectl get nodes");
+        // Highlight lands on the clicked span after a rebuild.
+        ui.frame = ui.build_frame(30, 80);
+        assert_eq!(ui.inline_sel, Some((0, spans[0].0)));
+    }
+
+    #[test]
+    fn each_code_block_shows_copy_and_paste_buttons() {
+        let mut ui = reading("null");
+        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
+        let chips = ui.chips.get(&top).expect("buttons on the top border").clone();
+        assert_eq!(chips.len(), 2);
+        assert!(chips[0].2.contains("copy") && chips[1].2.contains('⏎'));
+        // Copy button: copies, never pastes.
+        ui.terminal = Some(7);
+        assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
+        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
+        assert!(ui.pasted.is_empty());
+        // Paste button: copies, then writes to the terminal without a newline of ours.
+        assert!(ui.click_code(row_of(&ui, top), chips[1].0 + 1));
+        assert!(ui.pasted.starts_with("\x1b[200~") && ui.pasted.ends_with("\x1b[201~"));
+        assert!(ui.copy_note.starts_with("Pasted"));
+    }
+
+    #[test]
+    fn paste_without_a_terminal_does_nothing_and_a_single_line_is_sent_bare() {
+        let mut ui = reading("null");
+        ui.copied = "ls".into();
+        ui.paste();
+        assert!(ui.pasted.is_empty());
+        assert_eq!(paste_payload("ls -l"), "ls -l");
+        assert_eq!(paste_payload("a\nb"), "\x1b[200~a\nb\x1b[201~");
+    }
+
+    #[test]
+    fn the_terminal_is_the_focused_selectable_one_of_the_tab() {
+        // (id, plugin, focused, selectable, suppressed)
+        assert_eq!(choose_terminal(&[(1, true, true, true, false), (4, false, false, true, false)]), Some(4));
+        assert_eq!(choose_terminal(&[(1, true, false, true, false), (4, false, false, true, false), (5, false, true, true, false)]), Some(5));
+        assert_eq!(choose_terminal(&[(4, false, true, true, true), (6, false, false, true, false)]), Some(6));
+        assert_eq!(choose_terminal(&[(1, true, true, true, false)]), None);
+    }
+
+    const LONG: &str = "# Titre\n\nIntro sur Kubernetes.\n\n## Les nœuds\n\nUn nœud est une machine. kubernetes encore.\n\n### Détail\n\nFin.\n";
+
+    fn reading_text(markdown: &str) -> Ui {
+        let json = format!(r#"{{"schema":1,"kind":"course","markdown":{},"section":null}}"#,
+            serde_json::to_string(markdown).unwrap());
+        let mut ui = Ui { allowed: true, config: Config {
+            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
+        }, ..Ui::default() };
+        let id = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
+        ui.frame = ui.build_frame(30, 80);
+        ui
+    }
+
+    #[test]
+    fn headings_are_listed_with_their_level_and_the_toc_jumps() {
+        let mut ui = reading_text(&LONG.repeat(1).replace("Fin.", &"ligne\n\n".repeat(60)));
+        assert_eq!(ui.heads.iter().map(|h| (h.1, h.2.as_str())).collect::<Vec<_>>(),
+            vec![(1, "Titre"), (2, "Les nœuds"), (3, "Détail")]);
+        ui.activate(Control::Toc);
+        assert!(ui.toc_open);
+        assert!(ui.toc_key(Key::Down) && ui.toc_cursor == 1);
+        ui.frame = ui.build_frame(30, 80);
+        assert!(ui.toc_rows > 0);
+        let target = ui.heads[1].0;
+        assert!(ui.toc_key(Key::Enter));
+        assert!(!ui.toc_open);
+        assert_eq!(ui.pages[&View::Course].scroll, target.min(ui.pages[&View::Course].max_scroll));
+    }
+
+    #[test]
+    fn search_counts_matches_ignoring_case_and_jumps() {
+        let mut ui = reading_text(LONG);
+        ui.activate(Control::Search);
+        for c in "kubernetes".chars() { assert!(ui.search_key(Key::Char(c))); }
+        ui.frame = ui.build_frame(30, 80);
+        assert_eq!(ui.match_lines.len(), 2);
+        assert!(ui.search_key(Key::Enter));
+        assert_eq!(ui.match_idx, 1);
+        assert!(ui.search_key(Key::Enter));
+        assert_eq!(ui.match_idx, 0);
+        assert!(ui.search_key(Key::Esc));
+        assert!(ui.query.is_none() && ui.match_lines.is_empty());
+    }
+
+    #[test]
+    fn highlight_splits_spans_without_losing_text() {
+        let line: DocLine = vec![("un nœud ".into(), Style::Normal), ("Kubernetes".into(), Style::Strong)];
+        let text: String = line.iter().map(|(t, _)| t.as_str()).collect();
+        let r = find_all(&text, "nœud");
+        assert_eq!(r.len(), 1);
+        let out = highlight(&line, &r);
+        assert_eq!(out.iter().map(|(t, _)| t.as_str()).collect::<String>(), text);
+        assert!(out.iter().any(|(t, s)| t == "nœud" && *s == Style::Match));
+        assert!(find_all("abc", "").is_empty());
+    }
+
+    #[test]
+    fn results_filter_keeps_only_what_to_redo_or_not_evaluated() {
+        let view = result_view(br#"{"check":{"status":"failed","passed":1,"total":4,"score":25,"max_score":100,"output_withheld":false,"criteria":[
+            {"id":"ok","state":"satisfied"},{"id":"ko","state":"unsatisfied","observation":"x"},
+            {"id":"ne","state":"not_evaluated"},{"id":"sk","state":"skipped"}]}}"#, false).unwrap();
+        let text = |f| dashboard_text(&result_lines_filtered(&view, 60, false, f));
+        let all = text(0);
+        assert!(all.contains("Ok") && all.contains("Ko") && all.contains("Sk"));
+        let redo = text(1);
+        assert!(!redo.contains("✓ Ok") && redo.contains("Ko") && redo.contains("Ne") && !redo.contains("Sk"));
+        let ne = text(2);
+        assert!(ne.contains("Ne") && !ne.contains("Ko"));
+    }
+
+    fn dashboard_text(lines: &[DocLine]) -> String {
+        lines.iter().map(|l| l.iter().map(|(t, _)| t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn the_score_line_counts_met_criteria_from_engine_states() {
+        let view = result_view(dashboard_tests::REPORT, false).unwrap();
+        assert_eq!(criteria_summary(&view, false).unwrap(), "2/5 criteria met");
+        assert_eq!(criteria_summary(&view, true).unwrap(), "2/5 critères satisfaits");
+        let empty = result_view(br#"{"check":{"status":"passed","passed":1,"total":1,"score":100,"max_score":100,"output_withheld":false,"criteria":[]}}"#, false).unwrap();
+        assert!(criteria_summary(&empty, false).is_none());
     }
 }

@@ -105,7 +105,7 @@ def test_launch_uses_selected_target_and_removes_private_files(
     assert not any(path.exists() for path in created)
 
 
-def test_failed_zellij_exit_is_not_a_success(
+def test_a_failed_zellij_exit_is_not_a_success(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -130,7 +130,7 @@ def test_shell_session_uses_workdir_and_isolated_env(tmp_path: Path) -> None:
     assert layout.count("DSOXLAB_LAB_SESSION=demo-vm") == 1
 
 
-def test_multi_host_uses_only_selected_roles(
+def test_multi_host_session_uses_only_selected_roles(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     lab = _lab(tmp_path)

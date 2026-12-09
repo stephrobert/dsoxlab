@@ -8,8 +8,7 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from dsoxlab.cli import app
-from dsoxlab.cli import parcours
+from dsoxlab.cli import app, parcours
 from dsoxlab.config import set_active_lab
 from dsoxlab.models.lab import LabDefinition, ValidationConfig
 from dsoxlab.models.runtime import RuntimeConfig, RuntimeType, Target

@@ -11,9 +11,13 @@ Use Rust stable and Zellij 0.44.3 for the first compatibility test:
 rustup target add wasm32-wasip1
 cargo test --manifest-path plugins/zellij-dsoxlab/Cargo.toml
 cargo build --manifest-path plugins/zellij-dsoxlab/Cargo.toml --release --target wasm32-wasip1
-export DSOXLAB_ZELLIJ_PLUGIN="$(pwd)/plugins/zellij-dsoxlab/target/wasm32-wasip1/release/dsoxlab-ui.wasm"
+python3 scripts/embarquer-plugin.py   # compile and place the plugin in the package
 uv tool install --editable .
 ```
+
+An installed wheel already contains the plugin: no environment variable is
+needed. `DSOXLAB_ZELLIJ_PLUGIN=/path/to/dsoxlab-ui.wasm` overrides it to try a
+local build.
 
 From an installed lab catalog:
 
@@ -23,28 +27,23 @@ dsoxlab start --immersive
 dsoxlab start <id> --immersive
 ```
 
-Grant RunCommands to the locally built plugin only. Click Mission, Course or Results, or focus the left pane with F6 and press
-1, 2 or 3. Press 4 (or click Run check) to start a new graded attempt.
+Grant RunCommands to the locally built plugin only. Click Course, Challenge or Results, or focus the left pane with F6 and press
+1, 2 or 3 (Tab cycles the views). Press 4 (or click Run check) to start a new graded attempt.
 Opening Results only displays the most recent result from this workspace;
 it never starts another check. Each view retains its content and scroll
 position while the workspace is open. Checks can finish while you read the
 course, without forcing a view change.
 
-In Course, use p/n for the previous/next section (the normal DSOXLab course
-position is reused) or a to read the entire course. Use arrows, Home/End,
-Page Up/Down or the mouse wheel to scroll. F10 closes the workspace.
+Use arrows, Home/End, Page Up/Down, the mouse wheel or a click on the right
+border to scroll. Alt+q (or F10) closes the workspace. To change course
+section, use `dsoxlab course <lab> --next` in the terminal.
 The first screen loads the challenge, never the checks. Checks are explicit,
 one at a time. A nonzero check exit status with a valid measured JSON result
 is displayed as a failed validation, not a transport failure. A verdict-only
 lab never displays criteria or numeric scores; unknown feedback policy or
 malformed JSON fails closed. No check output or stderr is dumped into the UI.
 
-To revert:
-
-```sh
-unset DSOXLAB_ZELLIJ_PLUGIN
-dsoxlab start --immersive
-```
+To go back to the ordinary layout, do not pass `--immersive`.
 
 ## Security and scope
 

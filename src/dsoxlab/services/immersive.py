@@ -23,10 +23,14 @@ pane_frames true
 default_mode "normal"
 on_force_close "quit"
 session_serialization false
+show_startup_tips false
+show_release_notes false
 keybinds clear-defaults=true {
     normal {
         bind "F6" { SwitchFocus; }
-        bind "F10" { Quit; }
+        bind "F7" { MoveFocus "Up"; }
+        bind "F8" { MoveFocus "Down"; }
+        bind "F10" "Alt q" { Quit; }
     }
 }
 """
@@ -53,12 +57,24 @@ def verifier_lab(lab: LabDefinition) -> str:
     return executable
 
 
+def plugin_embarque() -> Path | None:
+    """Le plugin livré dans le paquet, ou None s'il n'y est pas (source sans build)."""
+    chemin = Path(__file__).resolve().parent.parent / "plugins" / "dsoxlab-ui.wasm"
+    return chemin if chemin.is_file() else None
+
+
 def plugin_experimental() -> Path | None:
-    """Explicit local opt-in; never download or auto-enable a plugin."""
+    """Le plugin WASM à charger : celui de l'environnement, sinon celui du paquet.
+
+    `DSOXLAB_ZELLIJ_PLUGIN` reste prioritaire (tester un plugin local). Rien
+    n'est téléchargé : le fichier du paquet est celui de la roue installée, et
+    il ne sert que si l'utilisateur a demandé `--immersive`.
+    """
     value = os.environ.get("DSOXLAB_ZELLIJ_PLUGIN")
-    if not value:
+    chemin = Path(value).expanduser().resolve() if value else plugin_embarque()
+    if chemin is None:
         return None
-    path = Path(value).expanduser().resolve()
+    path = chemin
     if path.suffix != ".wasm" or not path.is_file():
         raise RuntimeError(_("immersive_plugin_missing"))
     try:
@@ -102,7 +118,9 @@ def _plugin_pane(
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
-        'pane size="45%" {\n'
+        # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
+        # plugin dessine déjà son propre en-tête.
+        'pane size="45%" borderless=true {\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )

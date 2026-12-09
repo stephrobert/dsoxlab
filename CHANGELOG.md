@@ -7,6 +7,70 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.12.0] - 2026-12-09
+
+### Added
+
+- **`run --immersive` and `start --immersive`.** Opens the lab in a Zellij
+  workspace: the course and challenge in a side panel, the lab's terminal next
+  to it (SSH on the target, or the local workdir for a shell lab). Needs
+  `zellij` on the PATH; without it the ordinary session is used.
+- **`dsoxlab resume`.** Reconnects to the last prepared lab without running
+  its setup again, so the work in progress and the lab's services stay as they
+  are. It refuses (code 2) when nothing can be resumed, for example after
+  `clean`, `reset` or `destroy`, which invalidate the marker first.
+- **Results tab reads the recorded history.** `scores --lab ID --ui` prints a view
+  filtered by the lab's policy: last attempt with its criteria, best score, score
+  curve. For an exam it carries the verdict and nothing else. The plugin shows it
+  when the tab opens, with no new check, and reads it again after each check.
+- **Markdown reader in the Zellij panel.** `course` and `challenge` gain `--json`,
+  a versioned document (`schema` 1: Markdown source, table of contents, current
+  section and position, validated guide URL). `course --json` serves the whole course,
+  or the section where you stopped when the author split it in a `course.yaml`
+  (titles alone never split it; `--all` forces the whole course); `--next` stops at the last
+  section. The plugin lays the document out itself: headings, nested lists, inline styles, fenced code in a titled panel
+  with light highlighting, tables that wrap their cells, quotes and GFM
+  admonitions (Note, Tip, Important, Warning, Caution), at any pane width.
+- **Copy code from the Zellij panel.** Click a code line to copy it, drag over
+  several lines to copy them (the selection scrolls at the edges and never leaves
+  its block), click a block's frame to copy it all, click inline code in the text to copy that snippet. Each block shows a copy and a paste button on its top border; `v` or the Paste button writes the copied text into the session's terminal pane without running it (several lines go as one bracketed paste), and gives it the focus so Enter runs it. A leading `$ ` prompt is not
+  copied. The selection is highlighted and the box border confirms the count.
+  Courses split in sections get previous/next buttons and the `p` / `n` keys.
+- **Contents, search and criteria filter in the Zellij panel.** `s` opens a table
+  of contents built from the document's headings (click or Enter to jump);
+  `/` searches the document, ignoring case, with every match highlighted, a
+  `k/n` counter on the border, Enter for the next match, ↑ for the previous one
+  and Esc to close. On the Results tab `f` cycles the criteria: all, to redo,
+  not evaluated.
+- **Results dashboard.** A check shows each criterion with a symbol and a
+  colour (satisfied, unsatisfied, not evaluated, skipped), the engine's
+  observation under failures, and a `teardown_error` as a side note instead of
+  a label. Nothing is shown when the engine withholds details (exam).
+- **Guide button** (`g`): runs `dsoxlab guide --open` on the host, so the URL is
+  validated by the engine. The URL is shown when no browser is available. The
+  button disappears once the engine withheld details.
+
+### Fixed
+
+- A hyperlink or title sequence from a command's output left its payload
+  visible (a stray line under the header). Sequences are now removed with
+  their payload.
+
+### Changed
+
+- **`--immersive` no longer needs `DSOXLAB_ZELLIJ_PLUGIN`.** The Zellij plugin
+  is compiled from source and `Cargo.lock` (`scripts/embarquer-plugin.py`)
+  while the wheel is built, and shipped inside the package. It is never
+  committed and never downloaded at run time. `DSOXLAB_ZELLIJ_PLUGIN` still
+  wins when set, to try a local build. From a source checkout without that
+  build step, the plugin is absent and the ordinary immersive layout is used.
+- **The workspace opens on the course.** Buttons are Course, Challenge and
+  Results, then Check. Text is laid out at the pane width instead of being
+  wrapped twice, and a status bar at the bottom lists the keys (`Alt+q` quits,
+  `F7`/`F8` move between panes).
+
 ## [0.11.7] - 2026-12-02
 
 ### Fixed

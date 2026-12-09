@@ -73,11 +73,15 @@ def enregistrer(root: Path, lab: LabDefinition, target: str | None) -> None:
     )
 
 
+class _MarqueurInvalide(ValueError):
+    """Marqueur illisible : jamais montré tel quel, `lire` le traduit."""
+
+
 def lire(root: Path) -> Preparation:
     try:
         data = json.loads(_path(root).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError("not a mapping")
+            raise _MarqueurInvalide
         lab, target, provider, fingerprint = (
             data["lab"], data["target"], data["provider"], data["fingerprint"],
         )
@@ -87,7 +91,7 @@ def lire(root: Path) -> Preparation:
             or (target is not None and not isinstance(target, str))
             or (provider is not None and not isinstance(provider, str))
         ):
-            raise ValueError("invalid marker")
+            raise _MarqueurInvalide
     except (OSError, ValueError, KeyError) as exc:
         raise RuntimeError(_("resume_no_preparation")) from exc
     return Preparation(lab, target, provider, fingerprint)

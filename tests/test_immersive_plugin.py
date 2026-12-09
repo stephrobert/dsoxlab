@@ -10,7 +10,41 @@ from dsoxlab.services import immersive
 
 def test_plugin_not_selected_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DSOXLAB_ZELLIJ_PLUGIN", raising=False)
+    monkeypatch.setattr(immersive, "plugin_embarque", lambda: None)
     assert immersive.plugin_experimental() is None
+
+
+def test_packaged_plugin_is_used_without_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "dsoxlab-ui.wasm"
+    path.write_bytes(b"\x00asm\x01\x00\x00\x00")
+    monkeypatch.delenv("DSOXLAB_ZELLIJ_PLUGIN", raising=False)
+    monkeypatch.setattr(immersive, "plugin_embarque", lambda: path)
+    assert immersive.plugin_experimental() == path
+
+
+def test_environment_overrides_packaged_plugin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    packaged = tmp_path / "packaged.wasm"
+    local = tmp_path / "local.wasm"
+    for chemin in (packaged, local):
+        chemin.write_bytes(b"\x00asm\x01\x00\x00\x00")
+    monkeypatch.setenv("DSOXLAB_ZELLIJ_PLUGIN", str(local))
+    monkeypatch.setattr(immersive, "plugin_embarque", lambda: packaged)
+    assert immersive.plugin_experimental() == local
+
+
+def test_invalid_packaged_plugin_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "dsoxlab-ui.wasm"
+    path.write_text("not wasm", encoding="utf-8")
+    monkeypatch.delenv("DSOXLAB_ZELLIJ_PLUGIN", raising=False)
+    monkeypatch.setattr(immersive, "plugin_embarque", lambda: path)
+    with pytest.raises(RuntimeError):
+        immersive.plugin_experimental()
 
 
 def test_local_plugin_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
