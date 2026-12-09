@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::PathBuf};
 use unicode_width::UnicodeWidthChar;
+#[cfg(target_arch = "wasm32")]
 use zellij_tile::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +201,11 @@ struct Ui {
     notice: String,
 }
 
+#[cfg(target_arch = "wasm32")]
 register_plugin!(Ui);
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {}
 
 impl Ui {
     fn page(&mut self) -> &mut Page {
@@ -233,6 +238,7 @@ impl Ui {
         Some(self.request_id)
     }
 
+    #[cfg(target_arch = "wasm32")]
     fn start(&mut self, action: Action) {
         let Some(id) = self.reserve(action) else { return };
         let argv = self.config.argv(action);
@@ -248,6 +254,13 @@ impl Ui {
             &args, env, PathBuf::from(&self.config.root),
             BTreeMap::from([("request_id".into(), id.to_string())]),
         );
+    }
+
+    // The Zellij host import is only available to a loaded WASM module.
+    // Native tests exercise reservation, routing and response handling directly.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start(&mut self, _action: Action) {
+        panic!("host commands require a running Zellij WASM plugin");
     }
 
     fn finish(&mut self, code: Option<i32>, stdout: &[u8], context: &BTreeMap<String, String>) {
@@ -283,6 +296,7 @@ impl Ui {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 impl ZellijPlugin for Ui {
     fn load(&mut self, configuration: BTreeMap<String, String>) {
         self.config = Config::from_map(&configuration);
