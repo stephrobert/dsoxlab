@@ -204,3 +204,47 @@ def test_external_install_requires_confirmation(monkeypatch: pytest.MonkeyPatch)
     assert workspace._ask_external() is None
     answers = iter([reference, "yes"])
     assert workspace._ask_external() == reference
+
+
+def test_catalog_refresh_discovers_new_labs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace.catalog_status, "status", lambda root: {"state": "unknown"})
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "get_best_scores", lambda *args: {})
+    labs = [_lab()]
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: list(labs))
+    before = workspace.snapshot("demo")
+    new = _lab()
+    new.id = "new-lab"
+    labs.append(new)
+    after = workspace.snapshot("demo")
+    assert before["catalogs"][0]["progress"]["total"] == 1
+    assert after["catalogs"][0]["progress"]["total"] == 2
+    assert {item["id"] for item in after["labs"]} == {"lab", "new-lab"}
+    assert {item["id"] for item in after["search_index"]} == {"lab", "new-lab"}
+
+
+def test_local_refresh_never_fetches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    calls: list[Path] = []
+    monkeypatch.setattr(workspace.catalog_status, "fetch", lambda root: calls.append(root) or True)
+    monkeypatch.setattr(workspace.catalog_status, "status", lambda root: {"state": "current"})
+    monkeypatch.setattr(workspace, "_catalog_items", lambda root: [])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
+    workspace.snapshot("demo")
+    assert calls == []
+    assert workspace._check_updates("demo")["remote_checked"] is True
+    assert calls == [tmp_path]
+
+
+def test_catalog_update_reports_real_inventory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "command_for", lambda *args: ["catalog", "update", "demo"])
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    inventories = iter([{"old", "kept"}, {"kept", "new"}])
+    monkeypatch.setattr(workspace, "_lab_ids", lambda root: next(inventories))
+    monkeypatch.setattr(workspace.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    monkeypatch.setattr(workspace, "_", lambda key, **params: f"{key}:{params}")
+    notice = workspace._update_catalogue(["catalog", "update", "demo"], {})
+    assert notice == "workspace_update_counts:{'added': 1, 'removed': 1, 'total': 2}"
