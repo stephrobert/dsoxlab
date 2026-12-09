@@ -312,7 +312,7 @@ def test_admin_uses_canonical_preference_service(monkeypatch: pytest.MonkeyPatch
         workspace.command_for("config_edit", "demo", "ansible.verbosity")
 
 
-def test_admin_refuses_raw_trace_during_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_admin_refuses_raw_ansible_trace_during_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
     monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
     monkeypatch.setattr(workspace, "_offered", lambda root: [_lab()])
