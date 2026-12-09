@@ -286,7 +286,7 @@ impl Dashboard {
     }
 
     fn should_refresh(&self) -> bool {
-        self.allowed && !self.pending && !self.search && self.confirmation.is_none()
+        self.allowed && !self.pending && !self.search && self.confirmation.is_none() && self.admin_view.is_none()
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -396,7 +396,7 @@ impl Dashboard {
             Key::Char('x') => self.admin_request("config_reset"),
             Key::Char('d') => self.admin_request("doctor"),
             Key::Char('b') => self.admin_request("support"),
-            Key::Char('R') => self.refresh(),
+            Key::Char('R') => { self.admin_cursor = 0; self.refresh(); }
             _ => return false,
         }
         true
