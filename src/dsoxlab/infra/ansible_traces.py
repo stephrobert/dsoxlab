@@ -11,6 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 from ..config import xdg_state_home
+from ..i18n import _
 from ..preferences import get
 from ..security.terminal import neutraliser
 from ..utils.fichiers import ecrire_atomiquement
@@ -27,7 +28,7 @@ def _private_directory() -> Path:
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     metadata = base.lstat()
     if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid():
-        raise OSError("Untrusted trace directory")
+        raise OSError(_("logs_unavailable"))
     # Older releases created this directory with the default umask.
     base.chmod(0o700)
     return base
@@ -48,7 +49,8 @@ def _rotate(base: Path, keep: Path, count: int) -> None:
     candidates = []
     for path in base.glob("run-*.log"):
         metadata = path.lstat()
-        if path != keep and stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.getuid():
+        if (path != keep and _TRACE_ID.fullmatch(path.name)
+                and stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.getuid()):
             candidates.append((metadata.st_mtime_ns, path))
     for _, old in sorted(candidates, reverse=True)[count - 1:]:
         old.unlink(missing_ok=True)
@@ -86,10 +88,10 @@ _READ_LIMIT = 4 * 1024 * 1024
 
 def _safe_info(path: Path) -> os.stat_result:
     if _TRACE_ID.fullmatch(path.name) is None:
-        raise ValueError("Invalid trace ID")
+        raise ValueError(_("logs_unavailable"))
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise OSError("Untrusted trace file")
+        raise OSError(_("logs_unavailable"))
     return info
 
 
@@ -110,7 +112,7 @@ def list_traces() -> list[dict[str, Any]]:
 def read_trace(trace_id: str, *, lines: int = 100) -> str:
     """Explicit local read, terminal controls neutralized; not anonymized."""
     if _TRACE_ID.fullmatch(trace_id) is None or not 1 <= lines <= 2000:
-        raise ValueError("Invalid trace ID or line limit")
+        raise ValueError(_("logs_unavailable"))
     path = _private_directory() / trace_id
     _safe_info(path)
     # O_NONBLOCK prevents a swapped FIFO from blocking before fstat.
@@ -118,7 +120,7 @@ def read_trace(trace_id: str, *, lines: int = 100) -> str:
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise OSError("Untrusted trace file")
+            raise OSError(_("logs_unavailable"))
         stream.seek(max(0, info.st_size - _READ_LIMIT))
         raw = stream.read(_READ_LIMIT)
     return "\n".join(neutraliser(line) for line in raw.decode("utf-8", errors="replace").splitlines()[-lines:])
