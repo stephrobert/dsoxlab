@@ -24,7 +24,7 @@ from ..i18n import _, langue_a_transmettre
 from ..models.lab import LabDefinition
 from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
-from ..sessions.store import get_best_scores
+from ..sessions.store import get_recent_results_by_lab
 from ..sync import SyncIndisponible, jetons
 from . import (
     catalog,
@@ -135,10 +135,8 @@ def _targets(lab: LabDefinition) -> list[dict[str, Any]]:
              "hosts": t.hosts()} for t in lab.runtime.targets]
 
 
-def _lab_item(root: Path, lab: LabDefinition, attempted: bool) -> dict[str, Any]:
-    state, best = "new", None
-    if attempted:
-        state, best = _result_state(vue_resultats.projection(root, lab))
+def _lab_item(lab: LabDefinition, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    state, best = _result_state(vue_resultats.projection_from_rows(lab, rows))
     return {
         "id": lab.id, "title": lab.title, "section": lab.section or "",
         "level": lab.level, "kind": lab.lab_type, "bloc": lab.bloc or None,
@@ -158,8 +156,8 @@ def _offered(root: Path) -> list[LabDefinition]:
 
 def _catalog_items(root: Path) -> list[dict[str, Any]]:
     labs = _offered(root)
-    scores = get_best_scores(root, [lab.id for lab in labs]) if labs else {}
-    return [_lab_item(root, lab, lab.id in scores) for lab in labs]
+    rows = get_recent_results_by_lab(root, [lab.id for lab in labs], limit=vue_resultats.HISTORIQUE_MAX)
+    return [_lab_item(lab, rows.get(lab.id, [])) for lab in labs]
 
 
 def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
