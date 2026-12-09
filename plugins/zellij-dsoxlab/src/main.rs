@@ -1619,7 +1619,7 @@ impl ZellijPlugin for Ui {
             let valid = dashboard.valid();
             self.dashboard = Some(dashboard);
             subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
-                        EventType::Key, EventType::Mouse]);
+                        EventType::Key, EventType::Mouse, EventType::Timer]);
             if valid {
                 request_permission(&[PermissionType::RunCommands, PermissionType::ChangeApplicationState]);
             }
