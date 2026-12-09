@@ -293,7 +293,7 @@ KNOWN_LAB_KEYS: frozenset[str] = frozenset({
 
 KNOWN_META_KEYS: frozenset[str] = frozenset({
     "schema_version",
-    "repo", "infra", "learning", "sections",
+    "repo", "infra", "learning", "sections", "teardown",
     "learning.portal_url",
     "learning.sync",
     "learning.sync.protocol", "learning.sync.api", "learning.sync.issuer",
@@ -462,6 +462,7 @@ def validate_repo_fields(root: Path) -> ContractReport:
 
     report.issues += _anomalies_du_portail(data, meta)
     report.issues += _anomalies_du_socle(root, data, meta)
+    report.issues += _anomalies_du_demontage(root, data, meta)
     report.issues += _anomalies_des_hotes(data, meta)
 
     repo = data.get("repo")
@@ -532,6 +533,29 @@ def _anomalies_du_socle(
     if not (root / candidat).is_file():
         return [ContractIssue(
             path=meta, key="bootstrap_absent", params={"path": declare},
+        )]
+    return []
+
+
+def _anomalies_du_demontage(
+    root: Path, data: dict[str, Any], meta: Path
+) -> list[ContractIssue]:
+    """``teardown`` désigne-t-il un fichier de ce catalogue ?
+
+    Même règle que ``infra.bootstrap`` : un démontage déclaré et absent ne se
+    voit qu'au premier ``destroy``, quand les clusters sont déjà debout.
+    """
+    declare = str(data.get("teardown") or "").strip()
+    if not declare:
+        return []
+    candidat = Path(declare)
+    if candidat.is_absolute() or ".." in candidat.parts:
+        return [ContractIssue(
+            path=meta, key="teardown_hors_depot", params={"path": declare},
+        )]
+    if not (root / candidat).is_file():
+        return [ContractIssue(
+            path=meta, key="teardown_absent", params={"path": declare},
         )]
     return []
 

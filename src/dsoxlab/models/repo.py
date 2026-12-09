@@ -590,6 +590,11 @@ def _coercer_solutions(valeur: object) -> str:
     return "plaintext" if str(valeur or "").strip() == "plaintext" else "encrypted"
 
 
+def _texte_declare(valeur: object) -> str:
+    """Un champ texte facultatif : absent ou vide vaut chaîne vide."""
+    return str(valeur) if valeur else ""
+
+
 @dataclass
 class RepoMetadata:
     """Contrat déclaratif du dépôt fournisseur (`meta.yml` racine).
@@ -636,6 +641,11 @@ class RepoMetadata:
 
     infra: InfraDefinition = field(default_factory=InfraDefinition)
     learning: LearningDefinition = field(default_factory=LearningDefinition)
+    teardown: str = ""
+    """Playbook du catalogue que ``dsoxlab destroy`` joue quand le catalogue n'a
+    pas d'``infra:`` : il retire ce que les labs laissent sur le poste
+    (conteneurs, clusters, volumes). Chemin relatif au catalogue, jamais lu
+    par le moteur."""
     """Où remettre une preuve d'apprentissage, si ce catalogue le déclare."""
 
     sections: list[SectionDefinition] = field(default_factory=list)
@@ -779,7 +789,7 @@ class RepoMetadata:
             issues_url=str(repo.get("issues_url") or ""),
             solutions=_coercer_solutions(repo.get("solutions")),
             infra=infra,
-            learning=learning,
+            learning=learning, teardown=_texte_declare(data.get("teardown")),
             sections=sections,
             path=meta_path.parent.resolve(),
         )

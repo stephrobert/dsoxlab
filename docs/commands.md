@@ -29,7 +29,7 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab completion show` | Print the completion script on stdout, writing nothing. |
 | `dsoxlab course` | Display the whole course; --section, --next or --prev show one section at a time. |
 | `dsoxlab demo` | Install a demonstration catalog and play a first lab, with nothing to clone and nothing to provision. |
-| `dsoxlab destroy` | Destroy the lab infrastructure (terraform destroy), including machines left outside the state. |
+| `dsoxlab destroy` | Destroy the lab infrastructure (terraform destroy), including machines left outside the state. Without infra, plays the catalog's teardown (meta.yml: teardown). |
 | `dsoxlab doctor` | Diagnose the environment (runtimes, tools, detected labs). |
 | `dsoxlab export` | Export every result as a JSON document, for reading elsewhere |
 | `dsoxlab fullhelp` | Show the complete platform guide (concepts, workflow, commands). |

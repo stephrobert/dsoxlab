@@ -9,6 +9,20 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Ajouté
+
+- **`dsoxlab destroy` retire ce que laisse un catalogue sans machines.** Un
+  catalogue sans `infra.hosts` (un catalogue de salle de formation sur kind, par
+  exemple) n'avait rien que `terraform destroy` puisse retirer, alors que ses
+  labs laissent des clusters et des conteneurs sur le poste. `meta.yml :
+  teardown` désigne désormais un playbook du catalogue, et `destroy` le joue sur
+  `localhost` après confirmation (`--yes` la saute). Le moteur ne lit jamais le
+  playbook : il reste indépendant du domaine. Un démontage déclaré mais absent,
+  ou qui sort du catalogue, sort en 2 (et `validate-structure` le signale avant) ;
+  un démontage qui échoue sort en 4. Sans `infra.hosts` ni `teardown`, `destroy`
+  dit qu'il n'a rien à retirer et sort en 1. Un catalogue avec des machines ne
+  change pas.
+
 ## [0.12.1] - 2026-12-09
 
 ### Ajouté

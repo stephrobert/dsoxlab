@@ -30,7 +30,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab completion show` | Imprime le script de complétion sur la sortie standard, sans rien écrire. |
 | `dsoxlab course` | Affiche tout le cours ; --section, --next ou --prev en servent une section à la fois. |
 | `dsoxlab demo` | Installe un catalogue de démonstration et joue un premier lab, sans rien cloner ni provisionner. |
-| `dsoxlab destroy` | Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. |
+| `dsoxlab destroy` | Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. Sans infra, joue le démontage du catalogue (meta.yml : teardown). |
 | `dsoxlab doctor` | Diagnostique l'environnement (runtimes, outils, labs détectés). |
 | `dsoxlab export` | Exporter tous les résultats en un document JSON, pour les relire ailleurs |
 | `dsoxlab fullhelp` | Affiche le guide complet de la plateforme (concepts, workflow, commandes). |

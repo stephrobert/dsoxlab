@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`dsoxlab destroy` removes what a catalogue without machines leaves behind.**
+  A catalogue with no `infra.hosts` (a kind-based classroom catalogue, for
+  instance) had nothing for `terraform destroy` to remove, while its labs leave
+  clusters and containers on the workstation. `meta.yml: teardown` now names a
+  playbook of the catalogue, and `destroy` plays it on `localhost` after a
+  confirmation (`--yes` skips it). The engine never reads the playbook, so it
+  stays domain-agnostic. A teardown that is declared but missing, or that points
+  outside the catalogue, exits 2 (and `validate-structure` reports it
+  beforehand); a teardown that fails exits 4. With neither `infra.hosts` nor
+  `teardown`, `destroy` says there is nothing to remove and exits 1. A catalogue
+  with machines is unchanged.
+
 ## [0.12.1] - 2026-12-09
 
 ### Added

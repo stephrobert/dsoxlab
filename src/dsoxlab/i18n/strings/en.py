@@ -97,6 +97,21 @@ STRINGS: dict[str, str] = {
     "hote_en_double":
         "meta.yml declares the host {name} twice (infra.hosts and "
         "infra.optional_hosts share one namespace): provision would fail.",
+    "teardown_absent":
+        "meta.yml declares teardown and the file is not there: {path}",
+    "teardown_hors_depot":
+        "teardown must stay inside the catalog: {path} does not",
+    "teardown_echoue":
+        "The catalog's teardown {playbook} failed (rc={rc}, status={status}).{cause}",
+    "confirm_destroy_teardown":
+        "Play the catalog's teardown ({playbook})? What the labs left on this "
+        "machine (containers, clusters, volumes) will be removed, and the work "
+        "in progress on it will be lost",
+    "destroy_teardown_starting": "Removing what the labs left behind (teardown: {playbook})…",
+    "destroy_teardown_done": "Teardown done.",
+    "destroy_nothing_declared":
+        "This catalog declares neither infra.hosts nor teardown: there is "
+        "nothing for destroy to remove.",
     "bootstrap_absent":
         "meta.yml declares infra.bootstrap and the file is not there: {path}",
     "bootstrap_oublie":
@@ -627,7 +642,7 @@ STRINGS: dict[str, str] = {
         "No browser could be opened: copy the URL above.",
     "cmd_fullhelp_help":  "Show the complete platform guide (concepts, workflow, commands).",
     "cmd_provision_help": "Provision the lab infrastructure (terraform apply on the current provider).",
-    "cmd_destroy_help":   "Destroy the lab infrastructure (terraform destroy), including machines left outside the state.",
+    "cmd_destroy_help":   "Destroy the lab infrastructure (terraform destroy), including machines left outside the state. Without infra, plays the catalog's teardown (meta.yml: teardown).",
     # ── infra stop / pause / start : sans détruire (issue #405) ──────────────
     "cmd_infra_stop_help":
         "Shut the catalogue's machines down cleanly, without destroying them: disks kept, memory freed.",

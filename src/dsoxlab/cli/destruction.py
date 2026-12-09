@@ -93,6 +93,12 @@ def destroy(
         error(_("provision_no_meta", root=root))
         raise typer.Exit(1)
 
+    # Un catalogue sans machines (aucun `infra.hosts`) n'a rien pour terraform :
+    # s'il déclare un démontage, c'est lui qui retire ce que ses labs ont laissé.
+    if not repo_meta.infra.hosts and not host and not optional_hosts:
+        _detruire_par_le_demontage(ctx, root, repo_meta, assume_yes=yes)
+        return
+
     provider = _require_provider(repo_meta)
 
     if optional_hosts:
@@ -107,11 +113,7 @@ def destroy(
     # destroy est irréversible et ne prévenait pas : un « dsoxlab destroy »
     # tapé dans le mauvais dépôt effaçait le parc sans un mot. --yes garde
     # l'usage scripté. La question passe par le `_confirmer` de `clean` (#354).
-    if not yes:
-        _confirmer("confirm_destroy", provider=provider)
-
-    # Après la confirmation : un verrou tenu pendant la réponse bloquerait l'autre terminal.
-    ctx.call_on_close(_verrou(root, "destroy").release)
+    _confirmer_et_verrouiller(ctx, root, provider, assume_yes=yes)
     _invalider_la_reprise(root)
     info(_("destroy_starting", provider=provider))
     _purge_snapshots_before_destroy(repo_meta)
@@ -149,6 +151,15 @@ def destroy(
     if not _handle_orphans_after_destroy(repo_meta, assume_yes=yes):
         raise typer.Exit(ExitCode.ORPHELINS_NON_RETIRES)
 
+    _oublier_ce_que_gardait_le_poste(repo_meta, provider, host)
+
+    success(_("destroy_done"))
+
+
+def _oublier_ce_que_gardait_le_poste(
+    repo_meta: RepoMetadata, provider: str, host: list[str] | None
+) -> None:
+    """Fragment SSH, marqueur du socle, provenance : tout ce qui pointait sur des machines mortes."""
     # Le fragment SSH pointe désormais des machines mortes : le laisser
     # enverrait l'apprenant vers des adresses recyclées, ce qui est pire que
     # pas de configuration du tout.
@@ -168,7 +179,49 @@ def destroy(
 
     _oublier_la_provenance(repo_meta, provider, host)
 
-    success(_("destroy_done"))
+
+def _confirmer_et_verrouiller(
+    ctx: typer.Context, root: Path, provider: str, *, assume_yes: bool
+) -> None:
+    """La question d'abord, puis le verrou : tenu pendant la réponse, il
+    bloquerait l'autre terminal."""
+    if not assume_yes:
+        _confirmer("confirm_destroy", provider=provider)
+    ctx.call_on_close(_verrou(root, "destroy").release)
+
+
+def _detruire_par_le_demontage(
+    ctx: typer.Context,
+    root: Path,
+    repo_meta: RepoMetadata,
+    *,
+    assume_yes: bool,
+) -> None:
+    """``destroy`` d'un catalogue sans machines : joue son ``teardown``."""
+    from ..services import teardown
+
+    if not repo_meta.teardown:
+        error(_("destroy_nothing_declared"))
+        raise typer.Exit(1)
+    try:
+        teardown.playbook_du_catalogue(repo_meta)
+    except teardown.TeardownError as exc:
+        error(_(exc.cle, **exc.params))
+        raise typer.Exit(2) from None
+
+    if not assume_yes:
+        _confirmer("confirm_destroy_teardown", playbook=repo_meta.teardown)
+
+    # Après la confirmation, comme pour terraform : un verrou tenu pendant la
+    # réponse bloquerait l'autre terminal.
+    ctx.call_on_close(_verrou(root, "destroy").release)
+    info(_("destroy_teardown_starting", playbook=repo_meta.teardown))
+    try:
+        teardown.jouer(repo_meta)
+    except teardown.TeardownError as exc:
+        error(_(exc.cle, **exc.params))
+        raise typer.Exit(4) from None
+    success(_("destroy_teardown_done"))
 
 
 def _prevenir_avant_destruction(

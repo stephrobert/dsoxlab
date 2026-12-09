@@ -99,6 +99,21 @@ STRINGS: dict[str, str] = {
     "hote_en_double":
         "le meta.yml déclare deux fois l'hôte {name} (infra.hosts et "
         "infra.optional_hosts partagent les mêmes noms) : provision échouerait.",
+    "teardown_absent":
+        "le meta.yml déclare teardown et le fichier n'est pas là : {path}",
+    "teardown_hors_depot":
+        "teardown doit rester dans le catalogue : {path} en sort",
+    "teardown_echoue":
+        "Le démontage du catalogue {playbook} a échoué (rc={rc}, status={status}).{cause}",
+    "confirm_destroy_teardown":
+        "Jouer le démontage du catalogue ({playbook}) ? Ce que les labs ont "
+        "laissé sur cette machine (conteneurs, clusters, volumes) sera retiré, "
+        "et le travail en cours dessus sera perdu",
+    "destroy_teardown_starting": "Retrait de ce que les labs ont laissé (teardown : {playbook})…",
+    "destroy_teardown_done": "Démontage terminé.",
+    "destroy_nothing_declared":
+        "Ce catalogue ne déclare ni infra.hosts ni teardown : destroy n'a rien "
+        "à retirer.",
     "bootstrap_absent":
         "le meta.yml déclare infra.bootstrap et le fichier n'est pas là : {path}",
     "bootstrap_oublie":
@@ -638,7 +653,7 @@ STRINGS: dict[str, str] = {
         "Aucun navigateur n'a pu être ouvert : copiez l'URL ci-dessus.",
     "cmd_fullhelp_help":  "Affiche le guide complet de la plateforme (concepts, workflow, commandes).",
     "cmd_provision_help": "Provisionne l'infrastructure du lab (terraform apply sur le provider courant).",
-    "cmd_destroy_help":   "Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises.",
+    "cmd_destroy_help":   "Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. Sans infra, joue le démontage du catalogue (meta.yml : teardown).",
     # ── infra stop / pause / start : sans détruire (issue #405) ──────────────
     "cmd_infra_stop_help":
         "Arrête proprement les machines du catalogue, sans les détruire : disques gardés, mémoire rendue.",

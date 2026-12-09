@@ -61,6 +61,11 @@
         }
       }
     },
+    "teardown": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Playbook of the CATALOGUE that `dsoxlab destroy` plays when the catalogue has no `infra.hosts`: it removes what the labs leave on the workstation (kind clusters, containers, volumes). Path relative to the repository root, inside the repository. The engine never reads it. Played on localhost with the variables `repo_id` and `repo_root`; it must be safe to replay."
+    },
     "learning": {
       "type": "object",
       "additionalProperties": false,

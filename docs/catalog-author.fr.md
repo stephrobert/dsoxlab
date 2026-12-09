@@ -286,6 +286,8 @@ la suite.
 | `category_absente_avec_labs` | le dépôt porte des labs mais ne déclare pas `repo.category` |
 | `portail_refuse` | `learning.portal_url` ne passe pas [la politique du portail](./security.fr.md) — `https`, un hôte, pas d'identifiants, pas de caractère de contrôle |
 | `bootstrap_absent` | `infra.bootstrap` nomme un playbook qui n'est pas sur le disque |
+| `teardown_absent` | `teardown` nomme un playbook qui n'est pas sur le disque |
+| `teardown_hors_depot` | `teardown` sort du catalogue (chemin absolu, ou `..`) |
 | `bootstrap_hors_depot` | `infra.bootstrap` sort du catalogue (chemin absolu, ou `..`) |
 | `hote_en_double` | un nom d'hôte apparaît deux fois entre `infra.hosts` et `infra.optional_hosts`, qui partagent les mêmes noms |
 | `doc_perimee_list_labs_avant` | un Markdown hors `labs/` dit encore de lancer `list-labs` avant `validate-structure`, ou que le validateur ne voit pas un lab illisible ou absent : faux depuis la 0.1.97 |

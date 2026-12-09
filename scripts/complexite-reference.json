@@ -17,9 +17,9 @@
       "lignes": 75
     },
     "src/dsoxlab/cli/destruction.py::destroy": {
-      "cognitive": 13,
+      "cognitive": 12,
       "profondeur": 2,
-      "lignes": 103
+      "lignes": 88
     },
     "src/dsoxlab/cli/infrastructure.py::provisionner": {
       "cognitive": 15,
