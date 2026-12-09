@@ -482,7 +482,7 @@ dsoxlab run <id> --target <target> --immersive
 
 Click the titles of the stacked Challenge, Course and Check panes on the left.
 The work terminal on the right stays available when you switch documents.
-F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
+F6 changes focus; Alt+q (or F10) closes the workspace. Usual Ctrl shortcuts in Vim are
 passed to the terminal; F6 and F10 are reserved. Results are not automatically
 sent to a portal.
 
@@ -527,7 +527,7 @@ It neither installs Zellij nor changes your personal configuration. Omit
 2. Read the brief and course, then edit a file with Vim in SSH.
 3. Check Ctrl-W, Ctrl-C and Escape in Vim; switch panes without losing SSH.
 4. Run checks twice and verify results and history on the workstation.
-5. Close with F10 and verify that the VMs and results remain available.
+5. Close with Alt+q and verify that the VMs and results remain available.
 6. Repeat with another --target and verify SSH and check address the same VM.
 7. Test a shell lab, local VM session and multi-host lab; verify cwd, opened hosts and validation.
 

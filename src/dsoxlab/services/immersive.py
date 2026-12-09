@@ -37,6 +37,10 @@ VARIABLE_LAYOUT = "DSOXLAB_IMMERSIVE_LAYOUT"
 VARIABLE_LOGO = "DSOXLAB_IMMERSIVE_LOGO"
 VARIABLE_CLIPBOARD = "DSOXLAB_IMMERSIVE_CLIPBOARD"
 VARIABLE_MULTILINE = "DSOXLAB_IMMERSIVE_MULTILINE_PASTE"
+#: Chemin d'un fichier où écrire la disposition au lieu de lancer Zellij. Posée
+#: par le tableau de bord, qui ouvre alors la disposition dans un onglet de SA
+#: session : aucune session imbriquée, et les labs partagent la même fenêtre.
+VARIABLE_FICHIER_DISPOSITION = "DSOXLAB_IMMERSIVE_LAYOUT_FILE"
 
 
 def disposition_active() -> str:
@@ -147,7 +151,9 @@ def verifier() -> str:
     executable = shutil.which("zellij")
     if executable is None:
         raise RuntimeError(_("immersive_missing"))
-    if os.environ.get("ZELLIJ"):
+    # Nested sessions stay refused, except for the dashboard: it asked for the
+    # layout in a file, and opens it as a tab of its own session.
+    if os.environ.get("ZELLIJ") and not os.environ.get(VARIABLE_FICHIER_DISPOSITION):
         raise RuntimeError(_("immersive_nested"))
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise RuntimeError(_("immersive_tty"))
@@ -239,6 +245,7 @@ def _plugin_pane(
 def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None) -> str:
     """A passive full-width pane; no interpreter or repository access supplied."""
     fields = {
+        "tabs": "true" if os.environ.get(VARIABLE_FICHIER_DISPOSITION) else "false",
         "role": role,
         "lab": lab_id,
         "target": target or "",
@@ -288,6 +295,12 @@ def construire_layout(
     if plugin is not None:
         chrome = chrome_actif()
         reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome)
+        if chrome:
+            # A one-row bar above the terminal: the paste button lives next to where the text lands.
+            terminal = (
+                'pane split_direction="horizontal" {\n'
+                + _chrome_pane(plugin, "pastebar", lab_id, target) + terminal + "}\n"
+            )
         body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
         if chrome:
             return (
@@ -351,6 +364,13 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 
+    cible = os.environ.get(VARIABLE_FICHIER_DISPOSITION)
+    if cible:
+        # Tableau de bord : on écrit la disposition, il l'ouvre dans un onglet.
+        fichier = Path(cible)
+        fichier.write_text(layout, encoding="utf-8")
+        fichier.chmod(0o600)
+        return
     with tempfile.TemporaryDirectory(prefix="dsoxlab-zellij-") as directory:
         config = Path(directory) / "config.kdl"
         disposition = Path(directory) / "layout.kdl"

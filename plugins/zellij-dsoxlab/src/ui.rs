@@ -15,8 +15,8 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize), Targets, Terminal(u32), NativeSelection, Dashboard(usize),
+    Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Search, Filter,
+    Hint, HintYes, HintNo, Targets, Terminal(u32), NativeSelection, Dashboard(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +89,9 @@ pub struct Frame {
     hits: Vec<Hit>,
     row: usize,
     col: usize,
+    // Region bounds: a new line returns to `margin`, content stops at `limit`.
+    margin: usize,
+    limit: usize,
     // Scrollbar column, first row and height, for click-to-jump.
     bar: Option<(usize, usize, usize)>,
 }
@@ -188,37 +191,8 @@ impl Frame {
         buffer.set_style(area, Style::Normal.rat(theme));
         Self {
             rows, cols, buffer, theme, hover,
-            hits: Vec::new(), row: 0, col: 0, bar: None,
+            hits: Vec::new(), row: 0, col: 0, margin: 0, limit: cols, bar: None,
         }
-    }
-
-    /// Compose two independently rendered regions, translating click geometry.
-    /// The reader scrollbar remains in its original physical right-hand column.
-    pub fn join(side: Frame, reader: Frame) -> Self {
-        let offset = side.cols;
-        let mut out = Self::themed(reader.rows, offset + reader.cols, reader.theme, None);
-        for row in 0..out.rows {
-            for col in 0..out.cols {
-                let (src, x) = if col < offset { (&side, col) } else { (&reader, col - offset) };
-                out.buffer[(col as u16, row as u16)] = src.buffer[(x as u16, row as u16)].clone();
-            }
-        }
-        out.hits = side.hits;
-        out.hits.extend(reader.hits.into_iter().map(|mut hit| {
-            hit.start += offset; hit.end += offset; hit
-        }));
-        out.bar = reader.bar.map(|(col, top, height)| (col + offset, top, height));
-        out
-    }
-
-    /// Keep a visual boundary between the sidebar and the document.
-    pub fn sidebar_rule(&mut self) {
-        if self.cols == 0 { return; }
-        let area = Rect::new((self.cols - 1) as u16, 0, 1, self.rows as u16);
-        Block::default().borders(ratatui::widgets::Borders::RIGHT)
-            .border_style(Style::CodeBar.rat(self.theme))
-            .render(area, &mut self.buffer);
-        self.hits.retain(|h| h.end <= self.cols - 1);
     }
 
     /// Dialog limited to the reader pane. No underlying hit region survives.
@@ -271,9 +245,50 @@ impl Frame {
         true
     }
 
+    /// Rounded panel at an absolute position. Content goes through `region`.
+    pub fn panel(&mut self, x: usize, y: usize, w: usize, h: usize,
+                 title: &str, right: &str, focused: bool) {
+        if w < 6 || h < 3 || x + w > self.cols || y + h > self.rows { return; }
+        let area = Rect::new(x as u16, y as u16, w as u16, h as u16);
+        let border = if focused { Style::H2 } else { Style::CodeBar };
+        let mut block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(border.rat(self.theme).bg(self.theme.background()))
+            .title(Line::styled(format!(" {} ", clip(title, w.saturating_sub(8))), Style::H2.rat(self.theme)));
+        if !right.is_empty() {
+            block = block.title(Line::styled(format!(" {} ", clip(&safe_line(right), w.saturating_sub(8))),
+                Style::Muted.rat(self.theme)).right_aligned());
+        }
+        block.render(area, &mut self.buffer);
+    }
+
+    /// Horizontal rule inside a panel.
+    pub fn hline(&mut self, x: usize, y: usize, w: usize) {
+        if w == 0 || y >= self.rows || x + w > self.cols { return; }
+        let area = Rect::new(x as u16, y as u16, w as u16, 1);
+        Paragraph::new("─".repeat(w)).style(Style::CodeBar.rat(self.theme)).render(area, &mut self.buffer);
+    }
+
+    /// Write inside the rectangle `[col, right)` starting at `row`: new lines and
+    /// wrapped buttons return to `col`, nothing is painted beyond `right`.
+    pub fn region(&mut self, row: usize, col: usize, right: usize) {
+        self.row = row;
+        self.col = col;
+        self.margin = col;
+        self.limit = right.min(self.cols);
+    }
+
+    /// Leave a region: the whole frame width is writable again.
+    pub fn full_width(&mut self) {
+        self.margin = 0;
+        self.limit = self.cols;
+    }
+
     pub fn row(&self) -> usize { self.row }
 
     pub fn width(&self) -> usize { self.cols }
+
+    pub fn height(&self) -> usize { self.rows }
 
     /// Rounded frame from the current row down to the footer row. Returns the
     /// number of inner rows. Content goes through `inner_line`.
@@ -363,8 +378,8 @@ impl Frame {
     }
 
     pub fn span(&mut self, text: &str, style: Style) {
-        if self.row >= self.rows || self.col >= self.cols { return; }
-        let text = clip(text, self.cols - self.col);
+        if self.row >= self.rows || self.col >= self.limit { return; }
+        let text = clip(text, self.limit - self.col);
         let width = UnicodeWidthStr::width(text.as_str());
         if width == 0 { return; }
         let area = Rect::new(self.col as u16, self.row as u16, width as u16, 1);
@@ -374,16 +389,21 @@ impl Frame {
 
     pub fn newline(&mut self) {
         self.row += 1;
-        self.col = 0;
+        self.col = self.margin;
     }
 
     /// The painted region (including padding) is exactly the clickable region.
     /// A disabled button has geometry but never produces an action.
     pub fn button(&mut self, label: &str, control: Control, style: Style, enabled: bool) {
         if self.cols == 0 { return; }
+        if matches!(style, Style::Button | Style::Active | Style::Primary) {
+            // Same segmented look as the wide layout's tabs.
+            self.tab(label, control, style != Style::Button, enabled);
+            return;
+        }
         let label = format!(" {} ", safe_line(label));
-        let width = UnicodeWidthStr::width(label.as_str()).min(self.cols);
-        if self.col > 0 && self.col + width > self.cols {
+        let width = UnicodeWidthStr::width(label.as_str()).min(self.limit.saturating_sub(self.margin));
+        if self.col > self.margin && self.col + width > self.limit {
             self.newline();
         }
         if self.row >= self.rows { return; }
@@ -395,13 +415,77 @@ impl Frame {
         }
         self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
         // A one-cell shadow preserves the compact one-line geometry.
-        if self.col < self.cols && self.theme != Theme::Classic {
+        if self.col < self.limit && self.theme != Theme::Classic {
             self.span("▏", Style::Muted);
         } else { self.span(" ", Style::Normal); }
     }
 
+    /// Segment of a tab bar: the active one carries the accent colour, the others
+    /// are dimmed text with no relief. Painted region = clickable region.
+    pub fn tab(&mut self, label: &str, control: Control, active: bool, enabled: bool) {
+        let label = format!(" {} ", safe_line(label));
+        let width = UnicodeWidthStr::width(label.as_str());
+        if self.col > self.margin && self.col + width > self.limit { self.newline(); }
+        if self.row >= self.rows { return; }
+        let start = self.col;
+        let style = if !enabled { Style::Disabled } else if active { Style::Active } else { Style::Normal };
+        self.span(&label, style);
+        if enabled && !active && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1),
+                style.rat(self.theme).bg(self.theme.hover()));
+        }
+        self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
+        self.span(" ", Style::Normal);
+    }
+
+    /// A selectable row made of styled spans. The whole row is clickable and a
+    /// selected row is painted as one bar, so only glyphs carry a state colour.
+    pub fn item(&mut self, spans: &[(String, Style)], control: Control, selected: bool, enabled: bool) {
+        if self.row >= self.rows || self.col >= self.limit { return; }
+        let (start, width, row) = (self.col, self.limit - self.col, self.row);
+        let area = Rect::new(start as u16, row as u16, width as u16, 1);
+        let base = if selected { Style::Active } else { Style::Normal };
+        Paragraph::new("").style(base.rat(self.theme)).render(area, &mut self.buffer);
+        let mut col = start;
+        for (text, style) in spans {
+            if col >= start + width { break; }
+            let text = clip(&safe_line(text), start + width - col);
+            let w = UnicodeWidthStr::width(text.as_str());
+            if w == 0 { continue; }
+            let style = if selected { Style::Active } else if enabled { *style } else { Style::Muted };
+            Paragraph::new(text).style(style.rat(self.theme))
+                .render(Rect::new(col as u16, row as u16, w as u16, 1), &mut self.buffer);
+            col += w;
+        }
+        if !selected && enabled && self.hover.is_some_and(|(r, c)| r == row as isize && c >= start && c < start + width) {
+            self.buffer.set_style(area, Style::Normal.rat(self.theme).bg(self.theme.hover()));
+        }
+        self.hits.push(Hit { row, start, end: start + width, control, enabled });
+        self.newline();
+    }
+
+    /// Menu entry: a key cap (the same one the status bar uses) and its label.
+    pub fn key_item(&mut self, key: &str, label: &str, control: Control, enabled: bool, primary: bool) {
+        let cap = if enabled { Style::Key } else { Style::Disabled };
+        let text = if !enabled { Style::Muted } else if primary { Style::Strong } else { Style::Normal };
+        self.item(&[(format!(" {key} "), cap), (format!(" {label}"), text)], control, false, enabled);
+    }
+
+    /// Gauge with a centred label such as `2/7 · 29 %`.
+    pub fn gauge_labeled(&mut self, score: u64, max: u64, label: &str) {
+        if max == 0 || self.row >= self.rows || self.limit <= self.margin { return; }
+        let area = Rect::new(self.margin as u16, self.row as u16, (self.limit - self.margin) as u16, 1);
+        Gauge::default()
+            .ratio(score.min(max) as f64 / max as f64)
+            .label(label.to_owned())
+            .gauge_style(RatStyle::default().fg(self.theme.color(40, true)).bg(self.theme.color(236, false)))
+            .use_unicode(true)
+            .render(area, &mut self.buffer);
+        self.newline();
+    }
+
     pub fn end_buttons(&mut self) {
-        if self.col > 0 { self.newline(); }
+        if self.col > self.margin { self.newline(); }
     }
 
     pub fn click(&self, row: isize, col: usize) -> Option<Control> {
@@ -587,18 +671,6 @@ mod tests {
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
-    }
-
-    #[test]
-    fn composed_regions_keep_distinct_click_coordinates() {
-        let mut side = Frame::new(12, 16);
-        side.button("Heading", Control::Heading(1), Style::Button, true);
-        let mut reader = Frame::new(12, 30);
-        reader.button("Course", Control::Course, Style::Active, true);
-        let joined = Frame::join(side, reader);
-        assert_eq!(joined.width(), 46);
-        assert_eq!(joined.click(0, 2), Some(Control::Heading(1)));
-        assert_eq!(joined.click(0, 18), Some(Control::Course));
     }
 
     #[test]

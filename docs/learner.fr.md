@@ -493,7 +493,7 @@ dsoxlab run <id> --target <cible> --immersive
 
 La colonne de gauche présente trois panneaux : Mission, Cours et Validation.
 Cliquez sur leur titre pour les afficher. La colonne de droite conserve le terminal de travail, même quand vous changez de panneau à gauche. F6 change le focus,
-F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
+Alt+q (ou F10) ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
 transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
 envoyés au portail automatiquement.
 
@@ -538,7 +538,7 @@ personnelle. Pour revenir au comportement habituel, omettez --immersive.
 2. Lire l'énoncé et le cours, puis éditer un fichier avec Vim dans le SSH.
 3. Vérifier Ctrl-W, Ctrl-C et Échap dans Vim ; changer de panneau sans perdre le SSH.
 4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
-5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
+5. Fermer avec Alt+q, vérifier que les machines et les résultats restent disponibles.
 6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
 7. Tester un lab shell, une session VM locale et un lab multimachine ; vérifier le répertoire de travail, les hôtes ouverts et la validation.
 

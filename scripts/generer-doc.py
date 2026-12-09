@@ -150,6 +150,7 @@ from dsoxlab.services import (
     bootstrap,
     catalog,
     demo,
+    historique_envois,
     lab_state,
     provenance,
     update_check,
@@ -197,6 +198,7 @@ with tempfile.TemporaryDirectory() as tmp:
             inventory.ssh_config_path(meta),
             inventory.user_ssh_config_path(meta),
             provenance.chemin_de_l_index(meta.id),
+            historique_envois.chemin(meta.id),
         ))
 
     avant = {p.name for p in racine.iterdir()}

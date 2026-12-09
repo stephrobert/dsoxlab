@@ -82,6 +82,10 @@ En cas de succès, le schéma 1 porte `dry_run: false`, `added` (ajouts),
 fusionnées. `total` est le total du magasin distant, pas le nombre de labs
 validés localement. `push --dry-run --json` rend plutôt `dry_run: true`,
 `eligible` et `excluded`, sans requête au portail ni connexion nécessaire.
+`push --history --json` rend `schema: 1` et `syncs`, les derniers envois gardés
+dans `~/.local/state/dsoxlab/<repo-id>/envois.jsonl` (compteurs, date, hôte du
+portail et code d'erreur seulement), le plus récent en premier. Il lit ce
+fichier et ne contacte aucun portail.
 Aucun jeton, contenu de preuve ou identité n'est émis. En cas d'erreur,
 lire le code de sortie et stderr, sans annoncer un envoi confirmé.
 

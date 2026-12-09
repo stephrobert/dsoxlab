@@ -177,7 +177,7 @@ STRINGS: dict[str, str] = {
     "workspace_unmanaged": "Catalogue non géré",
     "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
     "workspace_lab_missing": "Lab indisponible",
-    "workspace_resume_first": "Reprenez ou nettoyez explicitement le lab actif",
+    "workspace_resume_first": "Ce lab est déjà actif : reprenez-le",
     "workspace_no_preparation": "Aucun environnement correspondant",
     "workspace_cli_recover": "Utilisez la CLI pour récupérer l’environnement actif",
     "workspace_guide_restricted": "L’accès aux ressources externes est restreint",
@@ -1129,6 +1129,7 @@ Chaque lab déclare :
     [dim]--dry-run[/dim]            Dire ce qui partirait, et s'arrêter là.
                        Les tentatives d'un lab brouillon ne partent jamais, ni
                        à l'export.
+    [dim]--history[/dim]            Montrer les derniers envois, gardés sur cette machine.
 
   [cyan]logout[/cyan]               Oublier la session locale de ce portail.
   [cyan]reset <id>[/cyan]           Nettoie et redémarre le lab depuis zéro
@@ -2544,6 +2545,20 @@ hors ligne, elle se tait.
         "Envoyer ses tentatives enregistrées vers son compte, fusionnées avec ce qu'il porte déjà",
     'opt_login_no_browser':
         "Pas de navigateur ici : afficher l'URL à ouvrir ailleurs, puis recopier l'URL d'arrivée",
+    'opt_push_history':
+        "Montrer les derniers envois vers le portail, gardés sur cette machine, et s'arrêter là",
+    'push_historique_vide':
+        'Aucun envoi enregistré sur cette machine.',
+    'push_historique_ligne':
+        '{at}  {outcome}  +{added} / {duplicates} déjà là / {excluded} écartée(s) · total {total}, révision {revision} · {portal} · erreur : {error}',
+    'push_historique_written':
+        'écrit   ',
+    'push_historique_current':
+        'à jour  ',
+    'push_historique_failed':
+        'refusé  ',
+    'workspace_last_sync':
+        'Dernier envoi',
     'opt_push_dry_run':
         "Dire ce qui partirait et s'arrêter là : rien ne quitte cette machine, et aucune session n'est demandée",
     'login_ouvrir_cette_url':

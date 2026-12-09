@@ -19,7 +19,7 @@ def _lab() -> SimpleNamespace:
     return SimpleNamespace(id="lab", title="Example", section="linux", level="l1",
                            lab_type="lab", bloc=1, bloc_order=1, skills=["shell"],
                            difficulty="beginner", estimated_time="30m", is_offered=True,
-                           feedback_policy="verdict", exam_passing_score=0,
+                           feedback_policy="verdict", exam_passing_score=0, doc_url="https://exemple.fr/guide/",
                            runtime=RuntimeConfig(type=RuntimeType.SHELL))
 
 
@@ -46,8 +46,14 @@ def test_start_resume_and_cleanup_are_separate(tmp_path: Path, monkeypatch: pyte
         "start", "lab", "--immersive", "--lab-home", str(tmp_path),
     ]
     monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
-    with pytest.raises(ValueError, match=r"clean|nettoy"):
+    with pytest.raises(ValueError, match=r"resume|reprenez"):
         workspace.command_for("start", "demo", "lab")
+    # Another lab can be started while this one stays open in its own tab.
+    other = _lab()
+    other.id = "other"
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab(), other])
+    assert workspace.command_for("start", "demo", "other")[:2] == ["start", "other"]
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
     with pytest.raises(ValueError, match=r"Clean|Nettoy"):
         workspace.command_for("remove", "demo")
     assert workspace.command_for("resume", "demo", "lab")[0:3] == ["resume", "lab", "--immersive"]
@@ -360,3 +366,86 @@ def test_catalogue_result_batch_matches_single_lab_reads(
     opened.clear()
     assert store.get_recent_results_by_lab(tmp_path, [], limit=2) == {}
     assert opened == []
+
+
+def test_pane_command_hands_the_layout_back_instead_of_nesting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    answer = workspace.pane_command("start", "demo", "lab")
+    argv = answer["argv"]
+    # The CLI keeps --immersive but writes the layout to a file: the dashboard opens it as a tab.
+    assert "--immersive" in argv
+    layout = Path(answer["layout_file"])
+    assert layout.name == "layout.kdl" and layout.parent.name.startswith("dsoxlab-tab-")
+    assert layout.parent.is_dir() and answer["layout_file"] in argv[2]
+    # Prompts that need typed text keep the host terminal.
+    with pytest.raises(ValueError):
+        workspace.pane_command("config_edit", "demo", "x")
+
+
+def test_pane_bridge_reports_a_refusal_instead_of_failing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(workspace.sys, "argv", ["workspace", "pane", "guide", "demo", "lab", ""])
+    workspace.main()
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["accepted"] is False and answer["reason"]
+
+
+def _a_lab_is_active(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
+    monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
+    monkeypatch.setattr(workspace.reprise, "lire", lambda root: SimpleNamespace(lab="lab", target=""))
+    monkeypatch.setattr(workspace.reprise, "verifier", lambda *args: None)
+
+
+def test_pane_clean_does_not_ask_a_second_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _a_lab_is_active(tmp_path, monkeypatch)
+    answer = workspace.pane_command("clean", "demo", "lab")
+    assert answer["argv"][3:] == ["clean", "demo", "lab", ""]  # pane_run re-validates from IDs
+    seen: list[list[str]] = []
+    monkeypatch.setattr(workspace, "_execute", lambda action, argv, env: seen.append(argv) or "")
+    with pytest.raises(SystemExit) as stop:
+        workspace.pane_run("clean", "demo", "lab")
+    assert seen and seen[0][-1] == "--yes" and stop.value.code == 0
+
+
+def test_every_action_can_run_in_a_pane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert workspace.PANE_ACTIONS == workspace.ACTIONS
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    for action, selected, item in (("install_external", "@external", ""), ("update_all", "@all", ""),
+                                   ("config_edit", "@admin", "logging.level")):
+        answer = workspace.pane_command(action, selected, item)
+        assert answer["accepted"] is True and answer["layout_file"] == ""
+        assert "pane_run" in answer["argv"][2]
+
+
+def test_a_quiet_success_closes_the_pane_but_results_wait_for_enter(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr("builtins.input", lambda prompt="": asked.append(prompt) or "")
+    monkeypatch.setattr(workspace._Panneau, "actif", True)
+    workspace._pause("use", failed=False)
+    assert asked == []
+    workspace._pause("push", failed=False)
+    workspace._pause("use", failed=True)
+    assert len(asked) == 2 and workspace._Panneau.code == 1
+
+
+def test_pane_run_reports_a_refusal_and_exits_non_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    with pytest.raises(SystemExit) as stop:
+        workspace.pane_run("guide", "inconnu", "lab")
+    assert stop.value.code == 1
+
+
+def test_the_guide_link_is_shown_except_where_the_guide_is_restricted() -> None:
+    lab = _lab()
+    lab.doc_url = "https://exemple.fr/guide/"
+    lab.feedback_policy = "full"
+    assert workspace._lab_item(lab, [])["guide_url"] == "https://exemple.fr/guide/"
+    lab.feedback_policy = "verdict"
+    assert workspace._lab_item(lab, [])["guide_url"] == ""

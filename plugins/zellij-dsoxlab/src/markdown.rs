@@ -49,12 +49,9 @@ pub struct Doc {
     /// Source lines of each code block, as written (tabs kept).
     pub blocks: Vec<Vec<String>>,
     pub languages: Vec<String>,
-    /// Headings: (document line, level 1..=3, text).
-    pub heads: Vec<(usize, u8, String)>,
 }
 
 struct Reader {
-    heads: Vec<(usize, u8, String)>,
     refs: std::collections::BTreeMap<usize, CodeRef>,
     blocks: Vec<Vec<String>>,
     languages: Vec<String>,
@@ -85,7 +82,7 @@ pub fn render_doc(src: &str, width: usize, fr: bool) -> Doc {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS | Options::ENABLE_GFM;
     let mut reader = Reader {
-        refs: Default::default(), blocks: Vec::new(), languages: Vec::new(), heads: Vec::new(),
+        refs: Default::default(), blocks: Vec::new(), languages: Vec::new(),
         width: width.max(12), fr, out: Vec::new(), levels: Vec::new(), toks: Vec::new(),
         styles: Vec::new(), lists: Vec::new(), heading: None, code: None, table: None,
     };
@@ -94,7 +91,7 @@ pub fn render_doc(src: &str, width: usize, fr: bool) -> Doc {
     }
     reader.flush();
     while reader.out.last().is_some_and(|l| l.is_empty()) { reader.out.pop(); }
-    Doc { lines: reader.out, refs: reader.refs, blocks: reader.blocks, languages: reader.languages, heads: reader.heads }
+    Doc { lines: reader.out, refs: reader.refs, blocks: reader.blocks, languages: reader.languages }
 }
 
 impl Reader {
@@ -280,12 +277,6 @@ impl Reader {
                 };
                 let before = self.out.len();
                 self.flush();
-                let title: String = self.out[before..].iter()
-                    .map(|l| l.iter().map(|(t, _)| t.as_str()).collect::<String>().trim().to_owned())
-                    .collect::<Vec<_>>().join(" ");
-                let title = title.trim_start_matches('▸').trim().to_owned();
-                let depth = match level { HeadingLevel::H1 => 1, HeadingLevel::H2 => 2, _ => 3 };
-                if !title.is_empty() { self.heads.push((before, depth, title)); }
                 if let Some(ch) = rule {
                     let (_, p) = self.prefix(false);
                     let widest = self.out[before..].iter()

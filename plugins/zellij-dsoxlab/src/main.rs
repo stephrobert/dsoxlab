@@ -104,6 +104,11 @@ fn parse_doc(stdout: &[u8]) -> Option<DocJson> {
 
 /// What to put on the clipboard for lines `from..=to` of a code block: the
 /// source as written, minus a leading shell prompt (`$ `) that would not run.
+/// What the paste bar needs: the panes of its tab, and to message the reader.
+#[cfg(target_arch = "wasm32")]
+const PASTEBAR_PERMISSIONS: [PermissionType; 2] =
+    [PermissionType::ReadApplicationState, PermissionType::MessageAndLaunchOtherPlugins];
+
 /// Choose the terminal pane that receives a paste, among the panes of the
 /// plugin's own tab: `(id, is_plugin, is_focused, is_selectable, is_suppressed)`.
 fn choose_terminal(panes: &[(u32, bool, bool, bool, bool)], previous: Option<u32>) -> Option<u32> {
@@ -415,6 +420,7 @@ struct Config {
     // Passive chrome panes use the same binary but never request permissions.
     role: String,
     global_chrome: bool,
+    tabs: bool,
     multiline_paste: bool,
     python: String,
     root: String,
@@ -431,6 +437,7 @@ impl Config {
         Self {
             role: get("role"),
             global_chrome: get("global_chrome") == "true",
+            tabs: get("tabs") == "true",
             multiline_paste: get("multiline_paste") == "true",
             python: get("python"),
             root: get("root"),
@@ -738,8 +745,6 @@ struct Ui {
     notice: String,
     frame: Frame,
     hover: Option<(isize, usize)>,
-    sidebar_hidden: bool,
-    reader_offset: usize,
     help_open: bool,
     // The hint window: asks before a hint is charged.
     hint: Option<HintPopup>,
@@ -753,6 +758,9 @@ struct Ui {
     history_failed: bool,
     // A check just finished: the recorded history must be read again.
     reload_history: bool,
+    // Paste bar only: the reader pane of this tab (it holds the copied text), and a click waiting for the permission.
+    reader_id: Option<u32>,
+    click_pending: bool,
     // Code the reader can copy: line index -> source, and the blocks.
     refs: BTreeMap<usize, markdown::CodeRef>,
     blocks: Vec<Vec<String>>,
@@ -776,12 +784,6 @@ struct Ui {
     native_selection: bool,
     pasted: String,
     // Table of contents (headings of the visible document) and search.
-    heads: Vec<(usize, u8, String)>,
-    toc_open: bool,
-    toc_cursor: usize,
-    toc_top: usize,
-    toc_start: usize,
-    toc_rows: usize,
     query: Option<String>,
     match_idx: usize,
     match_lines: Vec<usize>,
@@ -830,8 +832,8 @@ fn main() {
     }
     let rows = args.get(2).and_then(|v| v.parse::<usize>().ok()).unwrap_or(30).clamp(1, 120);
     let cols = args.get(3).and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 240);
-    if args.get(4).map(String::as_str) == Some("dashboard") {
-        print!("{}", dashboard::Dashboard::preview(rows, cols));
+    if let Some(screen @ ("dashboard" | "catalogs" | "settings" | "logs" | "search" | "confirm" | "confirm-clean")) = args.get(4).map(String::as_str) {
+        print!("{}", dashboard::Dashboard::preview(rows, cols, screen));
         return;
     }
     let view = match args.get(4).map(String::as_str) {
@@ -1056,10 +1058,8 @@ impl Ui {
             Control::Hint => self.ask_hint(),
             Control::HintYes => self.confirm_hint(),
             Control::HintNo => self.hint = None,
-            Control::CloseHelp => { self.help_open = false; self.toc_open = false; self.hint = None; }
+            Control::CloseHelp => { self.help_open = false; self.hint = None; }
             Control::Paste => self.paste(),
-            Control::ToggleSidebar => self.sidebar_hidden = !self.sidebar_hidden,
-            Control::Heading(index) => self.jump_to_heading(index),
             Control::Targets => {
                 self.targets_open = !self.targets_open;
                 self.target_cursor = self.terminals.iter().position(|(id, _)| Some(*id) == self.terminal).unwrap_or(0);
@@ -1076,7 +1076,6 @@ impl Ui {
                 #[cfg(target_arch = "wasm32")]
                 set_self_mouse_selection_support(self.native_selection);
             }
-            Control::Toc => if !self.heads.is_empty() { self.toc_open = true; self.toc_cursor = 0; },
             Control::Search => if self.selected != View::Results { self.query = Some(String::new()); self.match_idx = 0; },
             Control::Filter => self.filter = (self.filter + 1) % 3,
             Control::Prev => if self.can_go(-1) { self.start(Action::Prev) },
@@ -1108,26 +1107,6 @@ impl Ui {
         true
     }
 
-    fn toc_key(&mut self, key: Key) -> bool {
-        match key {
-            Key::Esc | Key::Char('s') => self.toc_open = false,
-            Key::Up => self.toc_cursor = self.toc_cursor.saturating_sub(1),
-            Key::Down => self.toc_cursor = (self.toc_cursor + 1).min(self.heads.len().saturating_sub(1)),
-            Key::Home => self.toc_cursor = 0,
-            Key::End => self.toc_cursor = self.heads.len().saturating_sub(1),
-            Key::Enter => self.jump_to_heading(self.toc_cursor),
-            _ => return false,
-        }
-        true
-    }
-
-    fn jump_to_heading(&mut self, index: usize) {
-        let Some(line) = self.heads.get(index).map(|h| h.0) else { return };
-        self.toc_open = false;
-        let page = self.page();
-        page.scroll = line.min(page.max_scroll);
-    }
-
     fn target_key(&mut self, key: Key) -> bool {
         match key {
             Key::Esc | Key::Char('t') => self.targets_open = false,
@@ -1143,6 +1122,58 @@ impl Ui {
             _ => return false,
         }
         true
+    }
+
+    /// A click on the paste bar: paste the last copied snippet, or say there is none.
+    fn paste_requested(&mut self) {
+        if self.copied.is_empty() {
+            self.copy_note = if self.config.fr() {
+                "Rien à coller : cliquez d'abord sur « copier » sous un bloc de code"
+            } else {
+                "Nothing to paste: click « copy » under a code block first"
+            }.into();
+        } else if self.terminal.is_none() {
+            self.copy_note = if self.config.fr() {
+                "Aucun terminal ciblé : choisissez-le avec t"
+            } else {
+                "No target terminal: pick one with t"
+            }.into();
+        } else {
+            self.paste();
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn pastebar_update(&mut self, event: Event) -> bool {
+        match event {
+            Event::PermissionRequestResult(PermissionStatus::Granted) => {
+                self.allowed = true;
+                if std::mem::take(&mut self.click_pending) { self.send_paste(); }
+            }
+            Event::PaneUpdate(manifest) => {
+                let own = get_plugin_ids().plugin_id;
+                self.reader_id = manifest.panes.values()
+                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own))
+                    .and_then(|panes| panes.iter().find(|p| p.is_plugin && p.is_selectable && p.id != own))
+                    .map(|p| p.id);
+            }
+            Event::Mouse(Mouse::LeftClick(..)) => {
+                if self.allowed { self.send_paste(); }
+                else {
+                    self.click_pending = true;
+                    request_permission(&PASTEBAR_PERMISSIONS);
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn send_paste(&self) {
+        if let Some(id) = self.reader_id {
+            pipe_message_to_plugin(MessageToPlugin::new("paste").with_destination_plugin_id(id));
+        }
     }
 
     fn can_paste(&self) -> bool {
@@ -1206,8 +1237,11 @@ impl Ui {
         let count = from.max(to) - from.min(to) + 1;
         self.sel = Some((block, from.min(to), from.max(to)));
         let fr = self.config.fr();
-        self.copy_note = if fr { format!("Copié : {count} ligne{}", if count > 1 { "s" } else { "" }) }
-            else { format!("Copied: {count} line{}", if count > 1 { "s" } else { "" }) };
+        let to_terminal = self.terminal.is_some();
+        self.copy_note = if fr { format!("Copié : {count} ligne{}{}", if count > 1 { "s" } else { "" },
+                if to_terminal { " · v pour le coller dans le terminal" } else { "" }) }
+            else { format!("Copied: {count} line{}{}", if count > 1 { "s" } else { "" },
+                if to_terminal { " · v to paste it in the terminal" } else { "" }) };
         #[cfg(target_arch = "wasm32")]
         copy_to_clipboard(text.clone());
         self.copied = text;
@@ -1393,56 +1427,26 @@ impl Ui {
     }
 
     fn frame_width(&self) -> usize {
-        self.frame.width().saturating_sub(self.reader_offset)
+        self.frame.width()
     }
 
     fn build_frame(&mut self, rows: usize, cols: usize) -> Frame {
-        let cols = cols.min(512);
-        let rows = rows.min(512);
-        let wide = self.config.role.is_empty() && cols >= 92 && rows >= 20
-            && !self.sidebar_hidden && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open;
-        let offset = if wide { (cols / 4).clamp(22, 32) } else { 0 };
-        self.reader_offset = offset;
-        let reader = self.build_reader(rows, cols - offset);
-        if offset == 0 { return reader; }
-        let fr = self.config.fr();
-        let hover = self.hover.filter(|(_, col)| *col < offset);
-        let mut side = Frame::themed(rows, offset, self.config.theme, hover);
-        side.line(if fr { " NAVIGATION" } else { " NAVIGATION" }, Style::Header);
-        side.button(if fr { " [z] Réduire" } else { " [z] Collapse" }, Control::ToggleSidebar, Style::Button, true);
-        side.end_buttons();
-        side.line(if fr { " SOMMAIRE" } else { " CONTENTS" }, Style::H2);
-        let scroll = self.pages.get(&self.selected).map_or(0, |p| p.scroll);
-        let active = self.heads.iter().rposition(|h| h.0 <= scroll).unwrap_or(0);
-        let count = rows.saturating_sub(9);
-        let start = active.saturating_sub(count / 2);
-        for (i, (_, depth, title)) in self.heads.iter().enumerate().skip(start).take(count) {
-            let mark = if i == active { "›" } else { " " };
-            let label = ui::clip(&format!("{mark} {}{title}", " ".repeat(usize::from(*depth - 1))), offset.saturating_sub(4));
-            side.button(&label, Control::Heading(i), if i == active { Style::Active } else { Style::Button }, true);
-            side.end_buttons();
-        }
-        side.newline();
-        side.line(if fr { " CIBLE" } else { " TARGET" }, Style::H2);
-        side.line(&format!(" {}", if self.config.target.is_empty() { "local" } else { &self.config.target }), Style::Normal);
-        if let Some(id) = self.terminal {
-            let name = self.terminals.iter().find(|(i, _)| *i == id).map(|(_, n)| n.as_str()).unwrap_or("Terminal");
-            side.line(&format!(" {name} #{id}"), Style::Muted);
-        }
-        side.button(if fr { "t Choisir" } else { "t Select" }, Control::Targets, Style::Button, !self.terminals.is_empty());
-        side.end_buttons();
-        side.sidebar_rule();
-        Frame::join(side, reader)
+        self.build_reader(rows.min(512), cols.min(512))
     }
 
     fn build_reader(&mut self, rows: usize, cols: usize) -> Frame {
-        let hover = self.hover.and_then(|(row, col)| col.checked_sub(self.reader_offset).map(|c| (row, c)));
+        let hover = self.hover;
         let mut frame = Frame::themed(rows, cols, self.config.theme, hover);
         if rows == 0 || cols == 0 { return frame; }
         let fr = self.config.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
         // Full-width passive bars are separate real Zellij panes.
         // They do not execute actions, grade or show cached results.
+        if self.config.role == "pastebar" {
+            frame.button(tr("v Coller le code copié dans ce terminal", "v Paste the copied code into this terminal"),
+                Control::Paste, Style::Primary, true);
+            return frame;
+        }
         if self.config.role == "header" {
             let target = if self.config.target.is_empty() { "local" } else { &self.config.target };
             if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
@@ -1466,8 +1470,11 @@ impl Ui {
                 ("F6", tr("Changer de panneau", "Switch pane"), 0),
                 ("F7/F8", tr("Haut/bas", "Up/down"), 3),
                 ("F9", tr("Terminal +", "Terminal +"), 2),
-                ("F10", tr("Quitter", "Quit"), 0),
-            ]);
+            ].into_iter().chain(if self.config.tabs {
+                [("Alt+q", tr("Tableau de bord", "Dashboard"), 0), ("F10", tr("Quitter", "Quit"), 0)]
+            } else {
+                [("Alt+q", tr("Quitter", "Quit"), 0), ("", "", 0)]
+            }).filter(|h| !h.0.is_empty()).collect::<Vec<_>>().as_slice());
             return frame;
         }
         if rows < 16 || cols < 24 {
@@ -1501,24 +1508,6 @@ impl Ui {
             frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("Entrée", tr("Sélectionner", "Select"), 0), ("Esc", tr("Fermer", "Close"), 0)]);
             return frame;
         }
-        if self.toc_open && !self.help_open {
-            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
-            frame.end_buttons();
-            let inner = frame.boxed(tr("Sommaire", "Contents"), "");
-            self.toc_top = frame.row();
-            self.toc_rows = inner;
-            let count = self.heads.len();
-            self.toc_cursor = self.toc_cursor.min(count.saturating_sub(1));
-            self.toc_start = if inner == 0 { 0 } else { self.toc_cursor.saturating_sub(inner - 1) };
-            for (i, (_, depth, title)) in self.heads.iter().enumerate().skip(self.toc_start).take(inner) {
-                let indent = "  ".repeat(usize::from(*depth - 1));
-                let mark = if i == self.toc_cursor { "▶" } else { " " };
-                let style = if i == self.toc_cursor { Style::Selected } else if *depth == 1 { Style::H1 } else { Style::Normal };
-                frame.inner_spans(&[(format!("{mark} {indent}{title}"), style)]);
-            }
-            frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("Entrée", tr("Aller", "Go"), 0), ("Esc", tr("Fermer", "Close"), 2)]);
-            return frame;
-        }
         if self.help_open {
             frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
             frame.end_buttons();
@@ -1544,10 +1533,8 @@ impl Ui {
                     tr("Multiligne : presse-papiers puis raccourci du terminal", "Multiline: clipboard then terminal paste shortcut"),
                     tr("t  choisir le terminal de destination", "t  select the destination terminal"),
                     tr("c  basculer la sélection native du texte", "c  toggle native text selection"),
-                    tr("z  replier le sommaire sur écran large", "z  collapse the outline on wide screens"),
                 ]),
                 (tr("Chercher et naviguer", "Search and navigate"), vec![
-                    tr("s  sommaire des titres (clic ou Entrée pour y aller)", "s  table of contents (click or Enter to jump)"),
                     tr("/  chercher : Entrée suivant, ↑ précédent, Esc fermer", "/  search: Enter next, ↑ previous, Esc close"),
                     tr("f  filtrer les critères (onglet Résultats)", "f  filter the criteria (Results tab)"),
                 ]),
@@ -1585,27 +1572,30 @@ impl Ui {
             (View::Challenge, if narrow { "2 Défi" } else { tr("2 Challenge", "2 Challenge") }, Control::Challenge),
             (View::Results, if narrow { tr("3 Rés.", "3 Res.") } else { tr("3 Résultats", "3 Results") }, Control::Results),
         ] {
-            frame.button(label, control,
-                if self.selected == view { Style::Active } else { Style::Button }, true);
+            frame.tab(label, control, self.selected == view, true);
         }
-        frame.end_buttons();
+        // Views and actions share one row; the buttons wrap on their own when the pane is narrow.
+        frame.span("  ", Style::Normal);
         let checking = self.busy(View::Results);
         frame.button(
             if checking { tr("Validation…", "Checking…") } else if narrow { "▶ 4" } else { tr("▶ 4 Valider", "▶ 4 Check") },
             Control::Check, Style::Primary, self.allowed && !checking,
         );
         frame.button(if narrow { "g ↗" } else { "g Guide ↗" }, Control::Guide, Style::Button, self.guide_enabled());
-        if self.selected != View::Results && self.pages.get(&self.selected).is_some_and(|p| p.markdown) {
-            frame.button(if narrow { "s" } else { tr("s Sommaire", "s Contents") }, Control::Toc, Style::Button, !self.heads.is_empty());
-            frame.button(if narrow { "/" } else { tr("/ Chercher", "/ Search") }, Control::Search, Style::Button, true);
-        }
-        frame.button(if narrow { "v" } else { tr("v Coller", "v Paste") }, Control::Paste, Style::Button, self.can_paste());
         frame.button(if narrow { "h" } else { tr("h Indice", "h Hint") }, Control::Hint, Style::Button, self.hint_enabled());
-        frame.button("?", Control::Help, Style::Button, true);
-        frame.button(if narrow { "t" } else { tr("t Cible", "t Target") }, Control::Targets, Style::Button, !self.terminals.is_empty());
-        frame.button("c", Control::NativeSelection, if self.native_selection { Style::Active } else { Style::Button }, self.allowed);
-        if self.reader_offset > 0 || (self.sidebar_hidden && cols >= 92) {
-            frame.button("z ≡", Control::ToggleSidebar, Style::Button, true);
+        // Say what will be pasted: the last copied snippet, shortened to its first line.
+        let paste_label = if narrow { "v".to_owned() } else if self.can_paste() {
+            let first = self.copied.lines().next().unwrap_or("");
+            format!("{} « {} »", tr("v Coller", "v Paste"), ui::clip(first.trim(), 24))
+        } else { tr("v Coller", "v Paste").to_owned() };
+        if !self.config.global_chrome {
+            frame.button(&paste_label, Control::Paste, Style::Button, self.can_paste());
+        }
+        frame.button(if narrow { "?" } else { tr("? Aide", "? Help") }, Control::Help, Style::Button, true);
+        // Search (/), target (t) and native selection (c) stay on their keys, listed in the help.
+        // Native selection turns the mouse off: while it is on, a button says so and turns it off.
+        if self.native_selection {
+            frame.button(if narrow { "c" } else { tr("c Sélection", "c Select") }, Control::NativeSelection, Style::Active, true);
         }
         frame.end_buttons();
         if self.selected == View::Course && self.nav().is_some_and(|n| n.total > 1) {
@@ -1663,7 +1653,6 @@ impl Ui {
         let match_idx = self.match_idx;
         let jump = std::mem::take(&mut self.search_jump);
         let filter = self.filter;
-        let mut heads_out: Vec<(usize, u8, String)> = Vec::new();
         let mut ranges: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
         let mut match_lines: Vec<usize> = Vec::new();
         let mut inlines: BTreeMap<usize, Vec<(usize, usize, String)>> = BTreeMap::new();
@@ -1712,7 +1701,6 @@ impl Ui {
                 refs = doc.refs;
                 blocks = doc.blocks;
                 block_languages = doc.languages;
-                heads_out = doc.heads;
                 doc.lines
             }
             else { plain(&page.text) };
@@ -1790,23 +1778,22 @@ impl Ui {
         if checking {
             frame.hint_bar(&[("…", tr("Validation en cours", "Check running"), 0)]);
         } else {
-            let hints: Vec<(&str, &str, u8)> = vec![
-                ("?", tr("Aide", "Help"), 1),
-                ("Alt+q", tr("Quitter", "Quit"), 0),
-                ("v", tr("Coller", "Paste"), 7),
-                ("4", tr("Valider", "Check"), 2),
-                ("g", "Guide", 4),
-                ("Tab", tr("Vue suivante", "Next view"), 3),
-                ("↑↓", tr("Défiler", "Scroll"), 6),
-                ("F6", tr("Terminal", "Terminal"), 5),
+            // The buttons above already carry help, paste, check and guide: only list the other keys.
+            let mut hints: Vec<(&str, &str, u8)> = vec![
+                ("Tab", tr("Vue suivante", "Next view"), 1),
+                ("↑↓", tr("Défiler", "Scroll"), 2),
             ];
+            // Without the bottom bar nothing else says how to leave or switch panes.
+            if !self.config.global_chrome {
+                hints.push(("F6", tr("Terminal", "Terminal"), 0));
+                hints.push(("Alt+q", tr("Quitter", "Quit"), 0));
+            }
             frame.hint_bar(&hints);
         }
         self.refs = refs;
         self.blocks = blocks;
         self.block_languages = block_languages;
         self.inlines = inlines;
-        if !self.toc_open { self.heads = heads_out; }
         self.match_lines = match_lines;
         self.chips = chips;
         (self.body_top, self.body_rows) = shown;
@@ -1823,13 +1810,26 @@ impl ZellijPlugin for Ui {
             let valid = dashboard.valid();
             self.dashboard = Some(dashboard);
             subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
+                        EventType::CommandPaneExited,
                         EventType::Key, EventType::Mouse, EventType::Timer]);
             if valid {
-                request_permission(&[PermissionType::RunCommands, PermissionType::ChangeApplicationState]);
+                request_permission(&[PermissionType::RunCommands, PermissionType::ChangeApplicationState,
+                                     PermissionType::OpenTerminalsOrPlugins, PermissionType::ReadApplicationState,
+                                     // The lab reader of the same file asks for these two: grant once, for both roles.
+                                     PermissionType::WriteToClipboard, PermissionType::WriteToStdin,
+                                     PermissionType::MessageAndLaunchOtherPlugins]);
             }
             return;
         }
         self.config = Config::from_map(&configuration);
+        if self.config.role == "pastebar" {
+            set_selectable(false);
+            // Inside the dashboard session the permissions are already granted (same file): ask now.
+            // Elsewhere ask at the first click, since a prompt cannot be read in a one-row pane.
+            subscribe(&[EventType::PermissionRequestResult, EventType::Mouse, EventType::PaneUpdate]);
+            if self.config.tabs { request_permission(&PASTEBAR_PERMISSIONS); }
+            return;
+        }
         if matches!(self.config.role.as_str(), "header" | "footer") {
             set_selectable(false);
             return;
@@ -1841,7 +1841,7 @@ impl ZellijPlugin for Ui {
             request_permission(&[
                 PermissionType::RunCommands, PermissionType::WriteToClipboard,
                 PermissionType::WriteToStdin, PermissionType::ReadApplicationState,
-                PermissionType::ChangeApplicationState,
+                PermissionType::ChangeApplicationState, PermissionType::MessageAndLaunchOtherPlugins,
             ]);
         } else {
             self.notice = "Configuration DSOXLab invalide / Invalid configuration".into();
@@ -1849,6 +1849,7 @@ impl ZellijPlugin for Ui {
     }
 
     fn update(&mut self, event: Event) -> bool {
+        if self.config.role == "pastebar" { return self.pastebar_update(event); }
         if matches!(self.config.role.as_str(), "header" | "footer") { return false; }
         if let Some(dashboard) = &mut self.dashboard { return dashboard.update(event); }
         match event {
@@ -1886,7 +1887,6 @@ impl ZellijPlugin for Ui {
                 if self.hint.is_some() { return self.hint_key(key_of(key.bare_key)); }
                 if self.targets_open { return self.target_key(key_of(key.bare_key)); }
                 if self.query.is_some() && !self.help_open { return self.search_key(key_of(key.bare_key)); }
-                if self.toc_open && !self.help_open { return self.toc_key(key_of(key.bare_key)); }
                 if self.help_open {
                     if matches!(key.bare_key, BareKey::Esc | BareKey::Char('?')) {
                         self.help_open = false;
@@ -1899,10 +1899,8 @@ impl ZellijPlugin for Ui {
                         BareKey::Char('4') => self.activate(Control::Check),
                         BareKey::Char('g') => self.activate(Control::Guide),
                         BareKey::Char('v') => self.activate(Control::Paste),
-                        BareKey::Char('z') => self.activate(Control::ToggleSidebar),
                         BareKey::Char('t') => self.activate(Control::Targets),
                         BareKey::Char('c') => self.activate(Control::NativeSelection),
-                        BareKey::Char('s') => self.activate(Control::Toc),
                         BareKey::Char('/') => self.activate(Control::Search),
                         BareKey::Char('f') => if self.selected == View::Results { self.activate(Control::Filter) },
                         BareKey::Char('n') => self.activate(Control::Next),
@@ -1941,26 +1939,28 @@ impl ZellijPlugin for Ui {
                 self.inline_sel = None;
                 if let Some(control) = self.frame.click(row, col) { self.sel = None; self.activate(control); }
                 else if self.hint.is_some() || self.help_open || self.targets_open || self.native_selection { return false; }
-                else if self.toc_open {
-                    let r = usize::try_from(row).unwrap_or(0);
-                    if r >= self.toc_top && r < self.toc_top + self.toc_rows {
-                        self.jump_to_heading(self.toc_start + r - self.toc_top);
-                    }
-                }
-                else if col < self.reader_offset { return false; }
-                else if self.click_code(row, col - self.reader_offset) {}
+                else if self.click_code(row, col) {}
                 else if let Some(fraction) = self.frame.bar_fraction(row, col) {
                     let page = self.page();
                     page.scroll = (fraction * page.max_scroll as f64).round() as usize;
                 } else { return false; }
             }
-            Event::Mouse(Mouse::Hold(row, _)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open && self.drag.is_some() { self.drag_to(row) } else { return false },
-            Event::Mouse(Mouse::Release(..)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.toc_open && !self.targets_open && self.drag.is_some() { self.end_drag() } else { return false },
+            Event::Mouse(Mouse::Hold(row, _)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.targets_open && self.drag.is_some() { self.drag_to(row) } else { return false },
+            Event::Mouse(Mouse::Release(..)) => if !self.native_selection && self.hint.is_none() && !self.help_open && !self.targets_open && self.drag.is_some() { self.end_drag() } else { return false },
             Event::Mouse(Mouse::ScrollUp(n)) => self.wheel(n, false),
             Event::Mouse(Mouse::ScrollDown(n)) => self.wheel(n, true),
             _ => return false,
         }
         true
+    }
+
+    fn pipe(&mut self, message: PipeMessage) -> bool {
+        // The paste bar above the terminal asks the reader, which holds the copied text, to paste it.
+        if self.config.role.is_empty() && self.dashboard.is_none() && message.name == "paste" {
+            self.paste_requested();
+            return true;
+        }
+        false
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
@@ -2382,19 +2382,6 @@ mod layout_tests {
     use super::*;
 
     #[test]
-    fn wide_reader_has_a_collapsible_navigation_column() {
-        let mut ui = Ui::default();
-        ui.pages.insert(View::Course, Page { text: "# Heading\n\nText".into(), loaded: true, markdown: true, ..Page::default() });
-        let frame = ui.build_frame(30, 120);
-        assert!(ui.reader_offset >= 22);
-        assert!(frame.visible_rows().iter().any(|r| r.contains("CONTENTS")));
-        assert!((0..30).any(|r| (0..ui.reader_offset).any(|c| frame.click(r, c) == Some(Control::Heading(0)))));
-        ui.activate(Control::ToggleSidebar);
-        ui.build_frame(30, 120);
-        assert_eq!(ui.reader_offset, 0);
-    }
-
-    #[test]
     fn passive_chrome_fits_a_single_terminal_row() {
         let mut ui = Ui::default();
         ui.config.role = "header".into();
@@ -2439,7 +2426,6 @@ mod layout_tests {
         assert!(rows.iter().any(|r| r.starts_with("╭")));
         assert!(rows.iter().any(|r| r.starts_with("│ ligne 1")));
         assert!(rows.last().unwrap().contains("Alt+q"));
-        assert!(rows.last().unwrap().contains("Help"));
     }
 
     #[test]
@@ -2657,22 +2643,6 @@ mod copy_tests {
         ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
         ui.frame = ui.build_frame(30, 80);
         ui
-    }
-
-    #[test]
-    fn headings_are_listed_with_their_level_and_the_toc_jumps() {
-        let mut ui = reading_text(&LONG.repeat(1).replace("Fin.", &"ligne\n\n".repeat(60)));
-        assert_eq!(ui.heads.iter().map(|h| (h.1, h.2.as_str())).collect::<Vec<_>>(),
-            vec![(1, "Titre"), (2, "Les nœuds"), (3, "Détail")]);
-        ui.activate(Control::Toc);
-        assert!(ui.toc_open);
-        assert!(ui.toc_key(Key::Down) && ui.toc_cursor == 1);
-        ui.frame = ui.build_frame(30, 80);
-        assert!(ui.toc_rows > 0);
-        let target = ui.heads[1].0;
-        assert!(ui.toc_key(Key::Enter));
-        assert!(!ui.toc_open);
-        assert_eq!(ui.pages[&View::Course].scroll, target.min(ui.pages[&View::Course].max_scroll));
     }
 
     #[test]

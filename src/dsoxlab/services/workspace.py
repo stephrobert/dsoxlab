@@ -42,8 +42,32 @@ logger = logging.getLogger(__name__)
 
 SCHEMA = 1
 ADMIN_ACTIONS = frozenset({"config_edit", "config_reset", "show_log", "doctor", "support"})
+# Actions that can run in a Zellij pane next to the dashboard: no prompt of
+# their own that needs the host terminal. The others keep the handoff.
+# Every action runs in a Zellij pane when the dashboard lives in Zellij. The legacy
+# handoff stays for DSOXLAB_WORKSPACE_PANES=0. `start` and `resume` write their
+# layout to a file instead of launching Zellij: the dashboard opens it as a tab.
+TAB_ACTIONS = frozenset({"start", "resume"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
                      "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) | ADMIN_ACTIONS
+PANE_ACTIONS = ACTIONS
+# In a pane, a quiet success closes the pane by itself. These ones always wait for
+# Enter: the output is what the learner came for (receipt, diagnosis, trace, results).
+_LIRE_AVANT_FERMER = frozenset({"push", "doctor", "support", "show_log", "update", "update_all", "guide"})
+
+
+class _Panneau:
+    """State set by `pane_run` only: the pause and the exit code differ from the handoff."""
+
+    actif = False
+    code = 0
+
+
+def _pause(action: str, failed: bool) -> None:
+    _Panneau.code = 1 if failed else 0
+    if _Panneau.actif and not failed and action not in _LIRE_AVANT_FERMER:
+        return
+    input(_("workspace_return"))
 
 
 def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
@@ -93,7 +117,24 @@ def _account(root: Path) -> dict[str, str]:
     state = "disconnected"
     if session is not None and session.liee_a(cfg.api, cfg.domaine, cfg.client_id):
         state = "expired" if session.expire else "local_session"
-    return {"state": state, "portal": cfg.emetteur}
+    return {"state": state, "portal": cfg.emetteur, "last_sync": _last_sync(root)}
+
+
+def _last_sync(root: Path) -> str:
+    """One line about the latest send recorded on this machine, or an empty string."""
+    from ..services import historique_envois
+    from ..services.evidence import identifiant_de_catalogue
+
+    try:
+        meta = read_repo_metadata(root)
+        last = historique_envois.lire(identifiant_de_catalogue(root, meta.id if meta else None), 1)
+    except Exception:  # noqa: BLE001 - a cosmetic line never breaks the snapshot
+        return ""
+    if not last:
+        return ""
+    item = last[0]
+    mark = {"written": "✓", "current": "=", "failed": "✗"}[item["outcome"]]
+    return f"{item['at'][:16]} {mark} +{item['added']}"
 
 
 def _active(root: Path) -> tuple[str | None, str | None]:
@@ -143,6 +184,8 @@ def _lab_item(lab: LabDefinition, rows: list[dict[str, Any]]) -> dict[str, Any]:
         "skills": list(lab.skills), "difficulty": lab.difficulty or "",
         "duration": lab.estimated_time or "", "state": state, "best": best,
         "guide_allowed": lab.feedback_policy != "verdict",
+        # Shown in the details; empty where the guide is restricted (exams).
+        "guide_url": lab.doc_url if lab.feedback_policy != "verdict" else "",
         "runtime": lab.runtime.type.value, "targets": _targets(lab),
     }
 
@@ -244,7 +287,7 @@ def _lab_command(action: str, root: Path, lab_id: str,
         raise ValueError(_("workspace_lab_missing"))
     options = ["--lab-home", str(root)]
     if action == "start":
-        if active:
+        if active == lab_id:
             raise ValueError(_("workspace_resume_first"))
         return ["start", lab_id, "--immersive", *_target_options(labs[lab_id], target), *options]
     if action == "resume":
@@ -339,6 +382,53 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     return _lab_command(action, root, lab_id, active, resumable, target)
 
 
+def pane_command(action: str, selected: str, lab_id: str = "", target: str = "") -> dict[str, Any]:
+    """Re-validate an action, then return the argv a Zellij pane will run.
+
+    `start` and `resume` run the CLI itself and hand the layout back in a file.
+    Every other action runs `pane_run`, which reuses the same executors as the
+    handoff (prompts, safety checks, receipts) inside the pane's own terminal.
+    """
+    if action not in PANE_ACTIONS:
+        raise ValueError(_("workspace_bad_action"))
+    argv = command_for(action, selected, lab_id, target)  # refuse early, before any pane
+    env = f"os.environ['DSOXLAB_LANG']={langue_a_transmettre()!r}; "
+    if action not in TAB_ACTIONS:
+        code = f"import os, sys; {env}from dsoxlab.services.workspace import pane_run; pane_run(*sys.argv[1:])"
+        return {"schema": 1, "accepted": True, "title": f"{action} {lab_id or selected}".strip(),
+                "layout_file": "", "argv": [sys.executable, "-c", code, action, selected, lab_id, target]}
+    layout_file = str(Path(tempfile.mkdtemp(prefix="dsoxlab-tab-")) / "layout.kdl")
+    env += f"os.environ['DSOXLAB_IMMERSIVE_LAYOUT_FILE']={layout_file!r}; "
+    code = f"import os; {env}from dsoxlab.cli import main; main()"
+    return {"schema": 1, "accepted": True, "title": " ".join(argv[:2]),
+            "layout_file": layout_file, "argv": [sys.executable, "-c", code, *argv]}
+
+
+def pane_run(action: str, selected: str, lab_id: str = "", target: str = "") -> None:
+    """Run one dashboard action inside a pane, then exit with its real code."""
+    _Panneau.actif = True
+    env = {**os.environ}
+    try:
+        argv = command_for(action, selected, lab_id, target)
+        if action == "clean":
+            # The dashboard already asked, with the warning: a second prompt whose
+            # default is "no" made a plain Enter abort the clean without a word.
+            argv.append("--yes")
+        _execute(action, argv, env)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(_("workspace_refused", detail=str(exc)))
+        input(_("workspace_return"))
+        raise SystemExit(1) from None
+    raise SystemExit(_Panneau.code)
+
+
+def _pane_answer(action: str, selected: str, lab_id: str, target: str) -> dict[str, Any]:
+    try:
+        return pane_command(action, selected, lab_id, target)
+    except ValueError as exc:
+        return {"schema": 1, "accepted": False, "reason": str(exc)}
+
+
 def refresh_interval() -> int:
     if workspace_admin.preference_module() is not None:
         return int(workspace_admin.setting("interface.refresh_interval_seconds", 60))
@@ -359,6 +449,8 @@ def _layout(
               "mailbox": str(mailbox), "selected": selected, "notice": notice,
               "view": view, "focus_lab": focus_lab,
               "refresh_interval": str(refresh_interval()),
+              "panes": "false" if os.environ.get("DSOXLAB_WORKSPACE_PANES") == "0" else "true",
+              "pane_mode": "tiled" if os.environ.get("DSOXLAB_PANE_MODE") == "tiled" else "floating",
               "lang": langue_a_transmettre()}
     config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
     return ("layout {\n    pane borderless=true focus=true {\n"
@@ -395,6 +487,10 @@ def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
         layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
         cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd())
         cfg = "\n".join(line for line in cfg.splitlines() if 'bind "F9"' not in line) + "\n"
+        # Labs open as tabs of this session: Alt+q and F2 go back to the dashboard, Alt+w closes
+        # a lab tab, F10 quits Zellij (the dashboard quits on `q`).
+        cfg = cfg.replace('        bind "F10" "Alt q" { Quit; }\n',
+                          '        bind "F10" { Quit; }\n        bind "Alt q" "F2" { GoToTab 1; }\n        bind "Alt w" { CloseTab; }\n', 1)
         config.write_text(cfg, encoding="utf-8")
         result = subprocess.run([executable, "--config", str(config), "--layout", str(layout)],
                                 env=env, check=False)
@@ -486,7 +582,7 @@ def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
         argv = [*argv[:2], "--", argv[-1], raw]
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
-    input(_("workspace_return"))
+    _pause(action, bool(result.returncode))
     return _("workspace_exit", action=action, code=result.returncode)
 
 
@@ -494,9 +590,9 @@ def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
     if action in ADMIN_ACTIONS:
         return _execute_admin(action, argv, env)
     if action in {"update", "update_all"}:
-        notice = _update_all(env) if action == "update_all" else _update_catalogue(argv, env)[1]
+        ok, notice = (True, _update_all(env)) if action == "update_all" else _update_catalogue(argv, env)
         print(notice)
-        input(_("workspace_return"))
+        _pause(action, not ok)
         return notice
     if action == "install_external":
         reference = _ask_external()
@@ -517,7 +613,7 @@ def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
         result = subprocess.run([*cli, *argv], env=env, check=False, text=True)
         notice = _("workspace_exit", action=action, code=result.returncode)
     if result.returncode or action not in {"start", "resume"}:
-        input(_("workspace_return"))
+        _pause(action, bool(result.returncode))
     return notice
 
 
@@ -646,21 +742,31 @@ def _periodic_snapshot(selected: str) -> dict[str, Any]:
     return snapshot(selected)
 
 
+def _bridge_answers(args: list[str]) -> dict[str, Any] | None:
+    """The JSON a bridge call prints, or None when the arguments match nothing."""
+    name, rest = (args[0], args[1:]) if args else ("", [])
+    sizes = {"snapshot": 1, "periodic": 1, "check-updates": 1, "pane": 4, "request": 5}
+    if sizes.get(name) != len(rest):
+        return None
+    if name == "snapshot":
+        return snapshot(rest[0])
+    if name == "periodic":
+        return _periodic_snapshot(rest[0])
+    if name == "check-updates":
+        return _check_updates(rest[0])
+    if name == "pane":
+        return _pane_answer(*rest)
+    _request(Path(rest[0]), *rest[1:])
+    return {"schema": 1, "accepted": True}
+
+
 def main() -> None:
     # Private host bridge called by WASM using separated arguments. No secrets
     # or untrusted stdout/stderr are sent to the renderer.
-    args = sys.argv[1:]
-    if len(args) == 2 and args[0] == "snapshot":
-        print(json.dumps(snapshot(args[1]), ensure_ascii=False))
-    elif len(args) == 2 and args[0] == "periodic":
-        print(json.dumps(_periodic_snapshot(args[1]), ensure_ascii=False))
-    elif len(args) == 2 and args[0] == "check-updates":
-        print(json.dumps(_check_updates(args[1]), ensure_ascii=False))
-    elif len(args) == 6 and args[0] == "request":
-        _request(Path(args[1]), args[2], args[3], args[4], args[5])
-        print('{"schema":1,"accepted":true}')
-    else:
+    answer = _bridge_answers(sys.argv[1:])
+    if answer is None:
         raise SystemExit(2)
+    print(json.dumps(answer, ensure_ascii=False))
 
 
 if __name__ == "__main__":

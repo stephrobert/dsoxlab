@@ -176,7 +176,7 @@ STRINGS: dict[str, str] = {
     "workspace_unmanaged": "Unmanaged catalog",
     "workspace_finish_first": "Clean or finish the active lab first",
     "workspace_lab_missing": "Lab no longer available",
-    "workspace_resume_first": "Resume or explicitly clean the active lab first",
+    "workspace_resume_first": "This lab is already active: resume it",
     "workspace_no_preparation": "No matching preparation",
     "workspace_cli_recover": "Use the CLI to recover the active environment",
     "workspace_guide_restricted": "External resources are restricted",
@@ -1111,6 +1111,7 @@ Each lab declares:
                        another machine, and they are kept.
     [dim]--dry-run[/dim]            Say what would be sent and stop there.
                        Attempts on a draft lab are never sent, nor exported.
+    [dim]--history[/dim]            Show the last sends, kept on this machine.
 
   [cyan]logout[/cyan]               Forget the local session for this portal.
   [cyan]reset <id>[/cyan]           Clean + restart the lab from scratch
@@ -2488,6 +2489,20 @@ silent.
         'Send your recorded attempts to your account, merged with what it holds',
     'opt_login_no_browser':
         'No browser here: print the URL to open elsewhere, then paste back the URL you land on',
+    'opt_push_history':
+        'Show the last sends to the portal, kept on this machine, and stop there',
+    'push_historique_vide':
+        'No send recorded yet on this machine.',
+    'push_historique_ligne':
+        '{at}  {outcome}  +{added} / {duplicates} already there / {excluded} left out · total {total}, revision {revision} · {portal} · error: {error}',
+    'push_historique_written':
+        'written ',
+    'push_historique_current':
+        'current ',
+    'push_historique_failed':
+        'failed  ',
+    'workspace_last_sync':
+        'Last send',
     'opt_push_dry_run':
         'Say what would be sent and stop there: nothing leaves this machine, and no session is needed',
     'login_ouvrir_cette_url':

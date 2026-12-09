@@ -78,6 +78,9 @@ count), `revision`, `replayed`, `total`, `degraded`, and `written`.
 `total` is the remote store total, not the number of local labs passed.
 `push --dry-run --json` instead returns `dry_run: true`, `eligible` and
 `excluded`. It performs no portal request and requires no session.
+`push --history --json` returns `schema: 1` and `syncs`, the latest sends kept
+in `~/.local/state/dsoxlab/<repo-id>/envois.jsonl` (counters, date, portal host and
+error code only), newest first. It reads that file and contacts no portal.
 Neither format contains a token, evidence payload or identity. On error read
 the exit code and stderr; never assume delivery was confirmed.
 

@@ -92,7 +92,7 @@ def test_modern_chrome_is_passive_and_classic_is_available(
     spec = SessionSpec(command=["bash"])
     plugin = tmp_path / "plugin.wasm"
     layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
-    assert layout.count('pane size=1 borderless=true') == 1
+    assert layout.count('pane size=1 borderless=true') == 2  # footer + paste bar
     assert 'pane size=5 borderless=true' in layout
     assert 'role "header"' in layout
     assert 'role "footer"' in layout
@@ -113,7 +113,7 @@ def test_logo_can_be_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     layout = immersive.construire_layout(
         tmp_path, "demo", None, SessionSpec(command=["bash"]), plugin=tmp_path / "plugin.wasm",
     )
-    assert layout.count("pane size=1 borderless=true") == 2
+    assert layout.count("pane size=1 borderless=true") == 3  # footer, header and paste bar
     assert "pane size=5 borderless=true" not in layout
 
 
@@ -141,3 +141,12 @@ def test_workspace_layout_presets(mode: str, width: str, tmp_path: Path, monkeyp
     config = immersive.construire_config(spec, tmp_path)
     assert 'bind "F3" { Resize "Decrease"; }' in config
     assert 'bind "F4" { Resize "Increase"; }' in config
+
+
+def test_paste_bar_sits_above_the_terminal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    layout = immersive.construire_layout(
+        tmp_path, "demo", None, SessionSpec(command=["bash"]), plugin=tmp_path / "plugin.wasm",
+    )
+    assert 'role "pastebar"' in layout
+    assert layout.index('role "pastebar"') < layout.index("pane name=")
