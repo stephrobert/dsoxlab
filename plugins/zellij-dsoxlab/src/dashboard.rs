@@ -17,6 +17,24 @@ struct Catalog {
     repository: String,
     #[serde(default)]
     progress: Option<Progress>,
+    #[serde(default)]
+    git: Option<GitStatus>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct GitStatus { revision: Option<String>, state: String, ahead: Option<u64>, behind: Option<u64>, dirty: Option<bool> }
+
+impl GitStatus {
+    fn label(&self, fr: bool) -> String {
+        let state = match self.state.as_str() {
+            "behind" => format!("↓{}", self.behind.unwrap_or(0)),
+            "ahead" => format!("↑{}", self.ahead.unwrap_or(0)),
+            "diverged" => format!("↑{} ↓{}", self.ahead.unwrap_or(0), self.behind.unwrap_or(0)),
+            "current" => if fr { "aligné" } else { "aligned" }.into(),
+            _ => "?".into(),
+        };
+        format!("{}{} {}", state, if self.dirty == Some(true) { " *" } else { "" }, self.revision.as_deref().unwrap_or("—"))
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -77,13 +95,15 @@ struct Snapshot {
     resume_lab: Option<String>,
     account: Account,
     error: Option<String>,
+    #[serde(default)]
+    remote_checked: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
-    Global, GlobalHit(usize),
+    Global, GlobalHit(usize), CheckUpdates,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +132,8 @@ pub struct Dashboard {
     global_view: bool,
     global_query: String,
     global_cursor: usize,
+    global_focus: Option<(String, String)>,
+    timer_armed: bool,
     cursor: usize,
     confirmation: Option<Request>,
     notice: String,
@@ -206,11 +228,31 @@ impl Dashboard {
     fn refresh(&mut self) {
         // Never allow actions using an old catalogue projection while a new one loads.
         if self.pending || !self.allowed || !self.valid() { return; }
-        if !self.catalog_view {
+        if self.global_view {
+            self.global_focus = self.data.as_ref().and_then(|d| self.global_matches().get(self.global_cursor).and_then(|i| d.search_index.get(*i))).map(|hit| (hit.catalog.clone(), hit.id.clone()));
+        } else if !self.catalog_view {
             if let Some(lab) = self.selected_lab() { self.focus_lab = lab.id.clone(); }
         }
         self.data = None;
         self.command("snapshot", &["snapshot".into(), self.selected.clone()]);
+    }
+
+    fn check_updates(&mut self) {
+        if self.catalog_view && self.catalog().is_some_and(|c| c.installed && c.managed) {
+            self.command("check-updates", &["check-updates".into(), self.selected.clone()]);
+        }
+    }
+
+    fn should_refresh(&self) -> bool {
+        self.allowed && !self.pending && !self.search && self.confirmation.is_none()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn arm_timer(&mut self) {
+        if self.allowed && !self.timer_armed {
+            self.timer_armed = true;
+            set_timeout(60.0);
+        }
     }
 
     fn request(&mut self, action: &'static str) {
@@ -295,6 +337,7 @@ impl Dashboard {
             Intent::Search => if !self.catalog_view || self.global_view { self.search = true; },
             Intent::Filter => { self.filter = (self.filter + 1) % 5; self.cursor = 0; }
             Intent::Refresh => self.refresh(),
+            Intent::CheckUpdates => self.check_updates(),
             Intent::Request(action) => self.request(action),
             Intent::Confirm => self.confirm(),
             Intent::Cancel => self.confirmation = None,
@@ -345,6 +388,7 @@ impl Dashboard {
             Key::Char('/') => self.activate(Intent::Search),
             Key::Char('f') => self.activate(Intent::Filter),
             Key::Char('R') => self.activate(Intent::Refresh),
+            Key::Char('U') => self.activate(Intent::CheckUpdates),
             Key::Char('i') => self.request("install"),
             Key::Char('e') => self.request("install_external"),
             Key::Char('u') => self.request("update"),
@@ -396,17 +440,23 @@ impl Dashboard {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
                 self.refresh();
+                self.arm_timer();
             }
             Event::PermissionRequestResult(PermissionStatus::Denied) => {
                 self.allowed = false;
                 self.notice = "Permission refusée / denied".into();
+            }
+            Event::Timer(_) => {
+                self.timer_armed = false;
+                if self.should_refresh() { self.refresh(); }
+                self.arm_timer();
             }
             Event::RunCommandResult(code, stdout, _, context) => {
                 let Some(kind) = context.get("dashboard") else { return false };
                 self.pending = false;
                 if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
                     self.notice = "Action failed / Action en échec".into();
-                } else if kind == "snapshot" {
+                } else if kind == "snapshot" || kind == "check-updates" {
                     self.receive(&stdout);
                 } else if kind == "request" {
                     let valid = serde_json::from_slice::<serde_json::Value>(&stdout).ok()
@@ -439,6 +489,9 @@ impl Dashboard {
         match serde_json::from_slice::<Snapshot>(bytes) {
             Ok(data) if data.schema == 1 => {
                 self.selected = data.selected.clone();
+                if let Some(checked) = data.remote_checked {
+                    self.notice = if checked { "Références Git récupérées / Upstream fetched" } else { "Vérification distante échouée / Remote check failed" }.into();
+                }
                 self.data = Some(data);
                 if !self.catalog().is_some_and(|c| c.installed) { self.catalog_view = true; }
                 self.cursor = if self.catalog_view {
@@ -449,7 +502,9 @@ impl Dashboard {
                     index.unwrap_or_else(|| self.cursor.min(matches.len().saturating_sub(1)))
                 };
                 self.focus_lab.clear();
-                self.global_cursor = self.global_cursor.min(self.global_matches().len().saturating_sub(1));
+                let matches = self.global_matches();
+                let index = self.global_focus.take().and_then(|(catalog, id)| self.data.as_ref().and_then(|d| matches.iter().position(|i| { let hit = &d.search_index[*i]; hit.catalog == catalog && hit.id == id })));
+                self.global_cursor = index.unwrap_or_else(|| self.global_cursor.min(matches.len().saturating_sub(1)));
             }
             _ => { self.notice = "Invalid dashboard schema / Schéma invalide".into(); self.data = None; }
         }
@@ -555,7 +610,7 @@ impl Dashboard {
                     frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
                 }
                 // Fixed room for actions, account and footer.
-                let count = rows.saturating_sub(frame.row() + 11).max(1);
+                let count = rows.saturating_sub(frame.row() + 13).max(1);
                 let start = self.cursor.saturating_sub(count - 1);
                 for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
                     let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
@@ -568,6 +623,10 @@ impl Dashboard {
                 if let Some(c) = catalog {
                     frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
                     if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
+                    if let Some(git) = &c.git {
+                        frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
+                    }
+                    Self::button(&mut actions, &mut frame, tr("U Vérifier", "U Check"), Intent::CheckUpdates, Style::Button, ready && c.installed && c.managed);
                     Self::button(&mut actions, &mut frame, tr("i Installer", "i Install"), Intent::Request("install"), Style::Primary, ready && !c.installed);
                     Self::button(&mut actions, &mut frame, tr("u Mettre à jour", "u Update"), Intent::Request("update"), Style::Button, ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none());
                     Self::button(&mut actions, &mut frame, tr("a Activer", "a Activate"), Intent::Request("use"), Style::Button, ready && c.installed && c.managed);
@@ -753,6 +812,20 @@ mod tests {
         assert_eq!(d.request_target(req).as_deref(), Some(""));
         d.activate(Intent::Cancel);
         assert!(d.confirmation.is_none());
+    }
+
+    #[test]
+    fn refresh_is_deferred_during_search_or_confirmation() {
+        let mut d = Dashboard { allowed: true, ..Dashboard::default() };
+        assert!(d.should_refresh());
+        d.search = true;
+        assert!(!d.should_refresh());
+        d.search = false;
+        d.pending = true;
+        assert!(!d.should_refresh());
+        d.pending = false;
+        d.confirmation = Some(Request { action: "install", catalog: "demo".into(), lab: String::new(), target: None });
+        assert!(!d.should_refresh());
     }
 
     #[test]
