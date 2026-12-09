@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dsoxlab.models.runtime import RuntimeConfig, RuntimeType, Target
 from dsoxlab.services import workspace
 
 
@@ -18,7 +19,8 @@ def _lab() -> SimpleNamespace:
     return SimpleNamespace(id="lab", title="Example", section="linux", level="l1",
                            lab_type="lab", bloc=1, bloc_order=1, skills=["shell"],
                            difficulty="beginner", estimated_time="30m", is_offered=True,
-                           feedback_policy="verdict")
+                           feedback_policy="verdict",
+                           runtime=RuntimeConfig(type=RuntimeType.SHELL))
 
 
 def test_empty_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -82,7 +84,7 @@ def test_mailbox_is_exclusive_and_never_accepts_arbitrary_command(tmp_path: Path
         workspace._request(path, "sh", "demo", "")
     assert not path.exists()
     workspace._request(path, "push", "demo", "")
-    assert json.loads(path.read_text()) == {"action": "push", "selected": "demo", "lab": ""}
+    assert json.loads(path.read_text()) == {"action": "push", "selected": "demo", "lab": "", "target": ""}
     assert path.stat().st_mode & 0o777 == 0o600
     with pytest.raises(FileExistsError):
         workspace._request(path, "remove", "demo", "")
@@ -120,3 +122,47 @@ def test_layout_restores_lab_selection(tmp_path: Path) -> None:
     )
     assert 'view "labs"' in text
     assert 'focus_lab "lab"' in text
+
+
+def test_target_is_validated_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lab = _lab()
+    lab.runtime = RuntimeConfig(type=RuntimeType.VM, targets=[
+        Target(name="ubuntu", host="ubuntu.lab"), Target(name="rhel", host="rhel.lab"),
+    ])
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "_offered", lambda root: [lab])
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab")
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab", "--other")
+    with pytest.raises(ValueError):
+        workspace.command_for("start", "demo", "lab", "deleted")
+    assert workspace.command_for("start", "demo", "lab", "rhel") == [
+        "start", "lab", "--immersive", "--target", "rhel", "--lab-home", str(tmp_path),
+    ]
+    assert workspace._targets(lab)[0]["hosts"] == ["ubuntu.lab"]
+
+
+def test_catalog_totals_distinguish_unknown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [_entry(), {**_entry(), "id": "broken"}, {**_entry(installed=False), "id": "remote"}]
+
+    def items(root: Path) -> list[dict[str, str]]:
+        if root.name == "broken":
+            raise OSError
+        return [{"state": "new"}, {"state": "passed"}, {"state": "failed"}, {"state": "unknown"}]
+
+    monkeypatch.setattr(workspace, "_catalog_items", items)
+    current = workspace._overview(entries, {"demo": tmp_path, "broken": tmp_path / "broken"}, "demo")
+    assert current is not None
+    assert entries[0]["progress"] == {
+        "total": 4, "attempted": 3, "passed": 1, "failed": 1, "unknown": 1,
+    }
+    assert entries[1]["progress"] is None
+    assert entries[2]["progress"] is None
+
+
+def test_target_mailbox_roundtrip(tmp_path: Path) -> None:
+    path = tmp_path / "request.json"
+    workspace._request(path, "start", "demo", "lab", "rhel")
+    assert workspace._read_request(path) == ("start", "demo", "lab", "rhel")
