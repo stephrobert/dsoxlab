@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,9 @@ from ..utils.shell import CommandResult, run_command
 def _git(root: Path, *args: str, timeout: int = 15) -> CommandResult:
     return run_command(
         ["git", "-C", str(root), *args], check=False, timeout=timeout,
-        env={"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+        # run_command passes env as a replacement, not an overlay.
+        # Preserve PATH, HOME, SSH agent and proxy configuration for Git.
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
     )
 
 
