@@ -46,12 +46,12 @@ def test_start_resume_and_cleanup_are_separate(tmp_path: Path, monkeypatch: pyte
         "start", "lab", "--immersive", "--lab-home", str(tmp_path),
     ]
     monkeypatch.setattr(workspace, "_active", lambda root: ("lab", "lab"))
-    with pytest.raises(ValueError, match="clean|nettoy"):
+    with pytest.raises(ValueError, match=r"clean|nettoy"):
         workspace.command_for("start", "demo", "lab")
-    with pytest.raises(ValueError, match="Clean|Nettoy"):
+    with pytest.raises(ValueError, match=r"Clean|Nettoy"):
         workspace.command_for("remove", "demo")
     assert workspace.command_for("resume", "demo", "lab")[0:3] == ["resume", "lab", "--immersive"]
-    with pytest.raises(ValueError, match="restricted|restreint"):
+    with pytest.raises(ValueError, match=r"restricted|restreint"):
         workspace.command_for("guide", "demo", "lab")
 
 
