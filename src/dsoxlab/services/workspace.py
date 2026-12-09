@@ -26,7 +26,7 @@ from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
 from ..sessions.store import get_best_scores
 from ..sync import SyncIndisponible, jetons
-from . import catalog, immersive, reprise, sync_service, vue_resultats
+from . import catalog, catalog_status, immersive, reprise, sync_service, vue_resultats
 from .lab_state import est_nettoye
 from .progress_service import pedagogical_sort_key
 
@@ -174,9 +174,12 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
     current = None
     for entry in entries:
         entry["progress"] = None
+        entry["git"] = None
         root = roots.get(entry["id"])
         if root is None:
             continue
+        if entry["managed"]:
+            entry["git"] = catalog_status.status(root)
         try:
             items = _catalog_items(root)
         except Exception:  # noqa: BLE001 — isolate one unavailable catalogue
@@ -459,12 +462,25 @@ def push_notice(code: int, stdout: str) -> str:
              added=added, duplicates=duplicates, excluded=excluded, total=total)
 
 
+def _check_updates(selected: str) -> dict[str, Any]:
+    """Explicit fetch, then rebuild the entire local projection."""
+    entries, roots = _catalogs()
+    entry = next((e for e in entries if e["id"] == selected), None)
+    root = roots.get(selected)
+    checked = bool(entry and entry["managed"] and root is not None and catalog_status.fetch(root))
+    data = snapshot(selected)
+    data["remote_checked"] = checked
+    return data
+
+
 def main() -> None:
     # Private host bridge called by WASM using separated arguments. No secrets
     # or untrusted stdout/stderr are sent to the renderer.
     args = sys.argv[1:]
     if len(args) == 2 and args[0] == "snapshot":
         print(json.dumps(snapshot(args[1]), ensure_ascii=False))
+    elif len(args) == 2 and args[0] == "check-updates":
+        print(json.dumps(_check_updates(args[1]), ensure_ascii=False))
     elif len(args) == 6 and args[0] == "request":
         _request(Path(args[1]), args[2], args[3], args[4], args[5])
         print('{"schema":1,"accepted":true}')
