@@ -245,7 +245,9 @@ impl Dashboard {
         let _ = (kind, args);
     }
 
-    fn refresh(&mut self) {
+    fn refresh(&mut self) { self.refresh_with("snapshot"); }
+
+    fn refresh_with(&mut self, kind: &str) {
         // Never allow actions using an old catalogue projection while a new one loads.
         if self.pending || !self.allowed || !self.valid() { return; }
         if self.global_view {
@@ -254,7 +256,7 @@ impl Dashboard {
             if let Some(lab) = self.selected_lab() { self.focus_lab = lab.id.clone(); }
         }
         self.data = None;
-        self.command("snapshot", &["snapshot".into(), self.selected.clone()]);
+        self.command(kind, &[kind.into(), self.selected.clone()]);
     }
 
     fn check_updates(&mut self) {
@@ -471,7 +473,7 @@ impl Dashboard {
             }
             Event::Timer(_) => {
                 self.timer_armed = false;
-                if self.should_refresh() { self.refresh(); }
+                if self.should_refresh() { self.refresh_with("periodic"); }
                 self.arm_timer();
             }
             Event::RunCommandResult(code, stdout, _, context) => {
@@ -479,7 +481,7 @@ impl Dashboard {
                 self.pending = false;
                 if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
                     self.notice = "Action failed / Action en échec".into();
-                } else if kind == "snapshot" || kind == "check-updates" {
+                } else if kind == "snapshot" || kind == "check-updates" || kind == "periodic" {
                     self.receive(&stdout);
                 } else if kind == "request" {
                     let valid = serde_json::from_slice::<serde_json::Value>(&stdout).ok()
