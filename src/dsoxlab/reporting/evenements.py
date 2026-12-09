@@ -153,7 +153,10 @@ class SuiviAnsible:
     def _message(donnees: dict[str, object]) -> str:
         resultat = donnees.get("res")
         if isinstance(resultat, dict):
-            return str(resultat.get("msg") or "")
+            from ..infra.ansible import message_echec
+            from ..security.terminal import texte_affichable
+
+            return texte_affichable(message_echec(resultat))
         return ""
 
     def fin(self) -> Avancement:
