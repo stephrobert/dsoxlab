@@ -94,3 +94,27 @@ def test_layout_contains_only_dashboard_role(tmp_path: Path) -> None:
     assert 'selected "demo"' in text
     assert text.count("plugin location=") == 1
     assert "command=" not in text
+
+
+def test_push_receipt_reports_only_confirmed_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace, "langue_a_transmettre", lambda: "fr")
+    receipt = {"schema": 1, "dry_run": False, "added": 3, "duplicates": 2,
+               "total": 9, "excluded": {"old": 1}, "written": True}
+    assert workspace.push_notice(0, json.dumps(receipt)) == (
+        "Envoi confirmé : 3 ajoutées, 2 doublons, 1 écartées, 9 sur le site"
+    )
+    receipt["written"] = False
+    assert workspace.push_notice(0, json.dumps(receipt)).startswith("Déjà à jour")
+    assert workspace.push_notice(1, json.dumps(receipt)) == "Envoi échoué (1)"
+    receipt["dry_run"] = True
+    assert workspace.push_notice(0, json.dumps(receipt)) == "Accusé de réception indisponible"
+    assert workspace.push_notice(0, "{}") == "Accusé de réception indisponible"
+
+
+def test_layout_restores_lab_selection(tmp_path: Path) -> None:
+    text = workspace._layout(
+        tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "",
+        view="labs", focus_lab="lab",
+    )
+    assert 'view "labs"' in text
+    assert 'focus_lab "lab"' in text
