@@ -13,7 +13,9 @@ from pathlib import Path
 from ..i18n import _, langue_a_transmettre
 from ..interrupt import Interrupted, Stage
 from ..models.lab import LabDefinition
+from ..models.runtime import RuntimeType
 from ..runtimes.base import SessionSpec
+from ..runtimes.shell import ShellRuntime
 from ..runtimes.vm import VmRuntime, resoudre_target
 
 _CONFIG = """mouse_mode true
@@ -44,7 +46,7 @@ def verifier() -> str:
 
 def verifier_lab(lab: LabDefinition) -> str:
     """Même précontrôle pour start et run, avant toute écriture."""
-    if lab.runtime.type.value not in ("vm", "kvm", "incus") or lab.runtime.session == "local":
+    if lab.runtime.type not in (RuntimeType.SHELL, RuntimeType.VM, RuntimeType.KVM, RuntimeType.INCUS):
         raise RuntimeError(_("immersive_vm_only"))
     executable = verifier()
     plugin_experimental()
@@ -88,13 +90,13 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
 
 
 def _plugin_pane(
-    plugin: Path, root: Path, lab_id: str, target: str, *, draft: bool,
+    plugin: Path, root: Path, lab_id: str, target: str | None, *, draft: bool,
 ) -> str:
     fields = {
         "python": sys.executable,
         "root": str(root),
         "lab": lab_id,
-        "target": target,
+        "target": target or "",
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
     }
@@ -106,13 +108,38 @@ def _plugin_pane(
     )
 
 
-def construire_layout(
-    root: Path, lab_id: str, target: str, spec: SessionSpec, *, draft: bool = False,
-    plugin: Path | None = None,
+def _terminal_pane(name: str, spec: SessionSpec, root: Path, flags: str) -> str:
+    """Apply the session environment only to its own process, not to check."""
+    argv = spec.command
+    if spec.env:
+        argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
+    return _pane(name, argv, spec.cwd or root, flags)
+
+
+def _terminaux(
+    root: Path, spec: SessionSpec, additional: tuple[tuple[str, SessionSpec], ...],
+    *, primary_name: str | None,
 ) -> str:
-    """Un seul SSH persistant ; les autres panneaux restent sur le poste."""
+    name = primary_name or _("immersive_terminal")
+    if not additional:
+        return _terminal_pane(name, spec, root, "focus=true")
+    return (
+        'pane stacked=true {\n'
+        + _terminal_pane(name, spec, root, "expanded=true focus=true")
+        + "".join(_terminal_pane(label, session, root, "") for label, session in additional)
+        + "}\n"
+    )
+
+
+def construire_layout(
+    root: Path, lab_id: str, target: str | None, spec: SessionSpec, *, draft: bool = False,
+    plugin: Path | None = None,
+    additional: tuple[tuple[str, SessionSpec], ...] = (),
+    primary_name: str | None = None,
+) -> str:
+    """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles."""
+    terminal = _terminaux(root, spec, additional, primary_name=primary_name)
     if plugin is not None:
-        terminal = _pane(_("immersive_terminal"), spec.command, spec.cwd or root, "focus=true")
         return (
             'layout {\n    pane split_direction="vertical" {\n'
             + _plugin_pane(plugin, root, lab_id, target, draft=draft)
@@ -123,18 +150,15 @@ def construire_layout(
     course = [*cli, "course", lab_id, *options]
     if draft:
         course.append("--drafts")
+    validation = [*cli, "check", lab_id, *options]
+    if target is not None:
+        validation = [*cli, "check", lab_id, "--target", target, *options]
     challenge = _pane(
         _("immersive_challenge"), [*cli, "challenge", lab_id, *options],
         root, "expanded=true",
     )
     cours = _pane(_("immersive_course"), course, root)
-    check = _pane(
-        _("immersive_check"), [*cli, "check", lab_id, "--target", target, *options],
-        root, "start_suspended=true",
-    )
-    terminal = _pane(
-        _("immersive_terminal"), spec.command, spec.cwd or root, "focus=true",
-    )
+    check = _pane(_("immersive_check"), validation, root, "start_suspended=true")
     return (
         'layout {\n    pane split_direction="vertical" {\n'
         '        pane size="45%" stacked=true {\n'
@@ -143,14 +167,32 @@ def construire_layout(
     )
 
 
+def _sessions(
+    lab: LabDefinition, target: str | None,
+) -> tuple[str | None, str | None, SessionSpec, tuple[tuple[str, SessionSpec], ...]]:
+    """Reuse runtime session specs, including the correct local working directory."""
+    if lab.runtime.type == RuntimeType.SHELL:
+        return None, _("immersive_local_terminal"), ShellRuntime().session_spec(lab), ()
+    resolved = resoudre_target(lab, target)
+    runtime = VmRuntime()
+    spec = runtime.session_spec(lab, target_name=resolved.name)
+    local = lab.runtime.session == "local"
+    name = _("immersive_local_terminal") if local else None
+    extra = tuple(
+        (host, runtime.host_session_spec(lab, host))
+        for host in resolved.hosts()
+        if local or host != resolved.host
+    )
+    return resolved.name, name, spec, extra
+
+
 def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) -> None:
     """Ouvrir après libération du verrou du dépôt, comme la session normale."""
-    resolved = resoudre_target(lab, target)
-    spec = VmRuntime().session_spec(lab, target_name=resolved.name)
+    selected, name, spec, extra = _sessions(lab, target)
     try:
         layout = construire_layout(
-            root, lab.id, resolved.name, spec, draft=lab.is_draft,
-            plugin=plugin_experimental(),
+            root, lab.id, selected, spec, draft=lab.is_draft,
+            plugin=plugin_experimental(), additional=extra, primary_name=name,
         )
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
@@ -160,12 +202,17 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
         disposition = Path(directory) / "layout.kdl"
         config.write_text(_CONFIG, encoding="utf-8")
         disposition.write_text(layout, encoding="utf-8")
+        env = {**os.environ, "DSOXLAB_LANG": langue_a_transmettre()}
+        env.pop("DSOXLAB_LAB_SESSION", None)
+        if selected is not None:
+            env["DSOXLAB_TARGET"] = selected
+        else:
+            env.pop("DSOXLAB_TARGET", None)
         try:
             result = subprocess.run(
                 [executable, "--config", str(config), "--layout", str(disposition)],
                 cwd=root,
-                env={**os.environ, "DSOXLAB_TARGET": resolved.name,
-                     "DSOXLAB_LANG": langue_a_transmettre()},
+                env=env,
                 check=False,
             )
         except KeyboardInterrupt:
