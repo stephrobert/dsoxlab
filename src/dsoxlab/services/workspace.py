@@ -45,7 +45,7 @@ def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
         roots["@active"] = active.resolve()
     known = catalog.proposes(catalog.lire_manifeste())
     lang = langue_a_transmettre()
-    entries = [
+    entries: list[dict[str, Any]] = [
         {"id": item.id, "title": item.id, "installed": True, "managed": True,
          # A configured Git remote may embed credentials. Do not copy it to the UI.
          "active": item.actif, "description": "", "repository": ""}
@@ -82,13 +82,17 @@ def _account(root: Path) -> dict[str, str]:
 
 def _active(root: Path) -> tuple[str | None, str | None]:
     active = read_context(root).active_lab
-    if not active or est_nettoye(root, active):
-        return None, None
+    if active and est_nettoye(root, active):
+        active = None
     try:
         prepared = reprise.lire(root)
     except RuntimeError:
         return active, None
-    return active, prepared.lab if prepared.lab == active else None
+    if est_nettoye(root, prepared.lab):
+        return active, None
+    # submit clears the context but does not clean the resources. Do not
+    # silently prepare another lab on top of that environment.
+    return active or prepared.lab, prepared.lab if prepared.lab == active else None
 
 
 def snapshot(selected: str = "") -> dict[str, Any]:
