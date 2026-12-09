@@ -7,7 +7,7 @@ use ratatui::{
     buffer::Buffer,
     layout::Rect,
     style::{Color, Modifier, Style as RatStyle},
-    widgets::{Gauge, Paragraph, Widget},
+    widgets::{Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -91,11 +91,23 @@ impl Frame {
 
     pub fn width(&self) -> usize { self.cols }
 
-    pub fn right(&mut self, text: &str, style: Style) {
-        let width = UnicodeWidthStr::width(text);
-        let padding = self.cols.saturating_sub(self.col.saturating_add(width));
-        self.span(&" ".repeat(padding), Style::Normal);
-        self.span(text, style);
+    /// A native Ratatui scrollbar, drawn in the reserved rightmost cell.
+    pub fn scrollbar(&mut self, start: usize, height: usize, total: usize, position: usize) {
+        if self.cols == 0 || height < 3 || start >= self.rows || total <= height {
+            return;
+        }
+        let height = height.min(self.rows - start);
+        let area = Rect::new((self.cols - 1) as u16, start as u16, 1, height as u16);
+        let mut state = ScrollbarState::new(total.saturating_sub(height).saturating_add(1))
+            .position(position.min(total.saturating_sub(height)))
+            .viewport_content_length(height);
+        Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(Some("▲"))
+            .end_symbol(Some("▼"))
+            .track_symbol(Some("│"))
+            .thumb_symbol("█")
+            .style(Style::Muted.rat())
+            .render(area, &mut self.buffer, &mut state);
     }
 
     pub fn line(&mut self, text: &str, style: Style) {
@@ -283,6 +295,16 @@ mod tests {
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn scrollbar_uses_reserved_column_only() {
+        let mut f = Frame::new(8, 24);
+        f.line("course", Style::Normal);
+        f.scrollbar(0, 7, 100, 40);
+        assert_eq!(f.buffer[(0, 0)].symbol(), "c");
+        assert_eq!(f.buffer[(23, 0)].symbol(), "▲");
+        assert_eq!(f.buffer[(23, 6)].symbol(), "▼");
     }
 
     #[test]
