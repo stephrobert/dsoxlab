@@ -456,3 +456,39 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # silence the check
 - [Writing your own catalog](./catalog-author.md)
 - [Running the machines a `vm` lab needs](./trainer.md)
 - [The appliance](./appliance.md), if installing the tool is not an option
+
+## Experimental immersive mode (VM labs)
+
+Install [Zellij](https://zellij.dev/) (0.41 or newer recommended) on the
+workstation running dsoxlab, not in the VM. From an interactive terminal
+outside an existing Zellij session:
+
+```bash
+dsoxlab run <id> --immersive
+dsoxlab run <id> --target <target> --immersive
+```
+
+Click the titles of the stacked Challenge, Course and Check panes on the left.
+The SSH terminal on the right stays connected when you switch documents.
+F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
+passed to the terminal; F6 and F10 are reserved. Results are not automatically
+sent to a portal.
+
+Select the Check pane and press Enter to explicitly run validation. Enter also
+re-runs an exited command. Use the usual pager keys in reading panes (arrows,
+Page Up/Down, q). The catalog and grading engine stay on the workstation; no
+course files, tests or credentials are installed in the VM.
+
+The prototype supports VM labs with an SSH session, including KVM and Incus.
+Shell labs, local sessions and multiple SSH terminals are not supported yet.
+It neither installs Zellij nor changes your personal configuration. Omit
+--immersive to return to the ordinary CLI.
+
+### Manual acceptance test
+
+1. Play a VM lab on KVM and repeat on Incus.
+2. Read the brief and course, then edit a file with Vim in SSH.
+3. Check Ctrl-W, Ctrl-C and Escape in Vim; switch panes without losing SSH.
+4. Run checks twice and verify results and history on the workstation.
+5. Close with F10 and verify that the VMs and results remain available.
+6. Repeat with another --target and verify SSH and check address the same VM.
