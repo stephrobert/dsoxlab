@@ -60,6 +60,15 @@ jobs:
       - name: Test native logic
         run: cargo test --locked
 
+      - name: Render developer previews (no Zellij required)
+        run: |
+          set -euo pipefail
+          mkdir -p preview
+          cargo run --locked --quiet -- --preview 32 52 mission > preview/mission.ansi
+          cargo run --locked --quiet -- --preview 32 52 course > preview/course.ansi
+          cargo run --locked --quiet -- --preview 32 52 results > preview/results.ansi
+          cargo run --locked --quiet -- --preview 24 28 course > preview/compact.ansi
+
       - name: Compile the WASM plugin
         run: cargo build --locked --release --target wasm32-wasip1
 
@@ -77,5 +86,6 @@ jobs:
             plugins/zellij-dsoxlab/target/wasm32-wasip1/release/dsoxlab-ui.wasm
             plugins/zellij-dsoxlab/target/wasm32-wasip1/release/dsoxlab-ui.wasm.sha256
             plugins/zellij-dsoxlab/Cargo.lock
+            plugins/zellij-dsoxlab/preview/*.ansi
           if-no-files-found: error
           retention-days: 7
