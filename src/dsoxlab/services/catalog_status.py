@@ -13,12 +13,23 @@ from ..utils.fichiers import ecrire_atomiquement
 from ..utils.shell import CommandResult, run_command
 
 
+# These repository-local overrides can redirect Git away from the selected
+# catalogue when the dashboard was launched from a Git hook or another repo.
+_REPOSITORY_ENV = frozenset({
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE",
+    "GIT_PREFIX", "GIT_INTERNAL_SUPER_PREFIX", "GIT_GRAFT_FILE",
+})
+
+
 def _git(root: Path, *args: str, timeout: int = 15) -> CommandResult:
+    # Preserve user Git configuration, PATH, HOME, SSH agent and proxies.
+    # Do not let inherited repository paths bypass the explicit -C root.
+    env = {key: value for key, value in os.environ.items() if key not in _REPOSITORY_ENV}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
     return run_command(
-        ["git", "-C", str(root), *args], check=False, timeout=timeout,
-        # run_command passes env as a replacement, not an overlay.
-        # Preserve PATH, HOME, SSH agent and proxy configuration for Git.
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+        ["git", "-C", str(root), *args], check=False, timeout=timeout, env=env,
     )
 
 
