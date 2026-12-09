@@ -57,6 +57,7 @@ from . import (  # noqa: F401  (importés pour leur effet d'enregistrement)
     parcours,
     progression,
     vm,
+    workspace,
 )
 from ._commun import (
     _complete_lab_id,
@@ -84,7 +85,7 @@ from .diagnostic import _COMPLETE_VAR, _PROG_NAME, _script_completion
 #: disparaître, et un test refuse qu'elle y reste inconnue.
 _ORDRE_COMMANDES = (
     "install",
-    "use", "list-labs", "show",
+    "use", "list-labs", "show", "tui",
     "start", "run", "course", "challenge", "guide", "hint",
     "check", "submit", "scores", "export", "progress", "next", "reset", "clean",
     # Le compte vient après l'export : on remet une preuve qu'on a d'abord
