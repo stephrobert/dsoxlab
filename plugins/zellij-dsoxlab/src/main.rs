@@ -220,8 +220,35 @@ struct Ui {
 #[cfg(target_arch = "wasm32")]
 register_plugin!(Ui);
 
+// Render a deterministic demonstration of the real component code outside
+// Zellij. This is a developer preview, never a live grading result.
 #[cfg(not(target_arch = "wasm32"))]
-fn main() {}
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) != Some("--preview") {
+        return;
+    }
+    let rows = args.get(2).and_then(|v| v.parse::<usize>().ok()).unwrap_or(30).clamp(1, 120);
+    let cols = args.get(3).and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 240);
+    let view = match args.get(4).map(String::as_str) {
+        Some("results") => View::Results,
+        Some("course") => View::Course,
+        _ => View::Challenge,
+    };
+    let mut demo = Ui {
+        config: Config { lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
+            lang: "fr".into(), ..Config::default() },
+        allowed: true, selected: view, score: Some((75, 100)), ..Ui::default()
+    };
+    let text = match view {
+        View::Challenge => "DEMONSTRATION — Réparer le service nginx.\n\n1. Diagnostiquer la panne.\n2. Corriger la configuration.\n3. Vérifier la persistance.",
+        View::Course => "DEMONSTRATION — Les services systemd\n\nAfficher le statut :\n  systemctl status nginx\n\nActiver au démarrage :\n  systemctl enable nginx",
+        View::Results => "DEMONSTRATION — Validation non réussie\n\n3/4 tests\n75/100 points\n\n[passed] Installation\n[passed] Configuration\n[passed] Service actif\n[failed] Persistance",
+    };
+    demo.pages.insert(view, Page { text: text.into(), loaded: true, ..Page::default() });
+    print!("{}", demo.build_frame(rows, cols).ansi());
+}
+
 
 impl Ui {
     fn page(&mut self) -> &mut Page {
@@ -724,6 +751,23 @@ mod tests {
         ui.find_next();
         assert_eq!(ui.page().scroll, 2);
         assert!(ui.pending.is_empty());
+    }
+
+    #[test]
+    fn small_frame_has_no_invisible_buttons() {
+        let mut ui = ready_ui();
+        let frame = ui.build_frame(8, 15);
+        assert!(frame.visible_rows().iter().any(|r| r.contains("Enlarge")));
+        assert!((0..8).all(|row| (0..15).all(|col| frame.click(row, col).is_none())));
+    }
+
+    #[test]
+    fn result_frame_does_not_invent_a_score() {
+        let mut ui = ready_ui();
+        ui.selected = View::Results;
+        let frame = ui.build_frame(24, 42);
+        assert!(!frame.visible_rows().iter().any(|r| r.contains("pts")));
+        assert!(frame.visible_rows().iter().any(|r| r.contains("No attempt")));
     }
 
     #[test]
