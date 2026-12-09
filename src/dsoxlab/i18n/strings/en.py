@@ -171,6 +171,7 @@ STRINGS: dict[str, str] = {
     "workspace_update_all_counts": "Updates completed: {updated} successful, {skipped} skipped (active lab), {failed} failed.",
     "workspace_update_unmeasured": "Catalogue updated; lab inventory unavailable.",
     "workspace_update_counts": "Catalogue updated: {added} new, {removed} removed, {total} available.",
+    "workspace_setting_value": "New value for {setting} (empty to cancel): ",
     "workspace_target_required": "Choose a valid execution target.",
     "workspace_unmanaged": "Unmanaged catalog",
     "workspace_finish_first": "Clean or finish the active lab first",
