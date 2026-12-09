@@ -15,6 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..config import get_lab_home, read_context
 from ..discovery.repo import read_repo_metadata
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 SCHEMA = 1
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push"})
+                     "clean", "guide", "login", "logout", "push", "install_external"})
 
 
 def _catalogs() -> tuple[list[dict[str, Any]], dict[str, Path]]:
@@ -272,6 +273,10 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
     if action not in ACTIONS or (target and action != "start"):
         raise ValueError(_("workspace_bad_action"))
+    if action == "install_external":
+        if selected != "@external" or lab_id or target:
+            raise ValueError(_("workspace_bad_action"))
+        return ["catalog", "add"]
     entries, roots = _catalogs()
     entry = next((item for item in entries if item["id"] == selected), None)
     if entry is None or selected.startswith("-"):
@@ -348,7 +353,38 @@ def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
         return _read_request(mailbox) if mailbox.is_file() else None
 
 
+def external_reference(raw: str) -> str:
+    """Only explicit HTTPS Git URLs without inline credentials or parameters."""
+    if len(raw) > 1024 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in raw):
+        raise ValueError(_("workspace_external_invalid"))
+    url = urlsplit(raw)
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.password is not None or not url.path.strip("/")
+            or url.query or url.fragment or "\\" in raw or "@" in url.netloc):
+        raise ValueError(_("workspace_external_invalid"))
+    # Accessing port validates its syntax/range.
+    port = url.port
+    if port == 0:
+        raise ValueError(_("workspace_external_invalid"))
+    return raw
+
+
+def _ask_external() -> str | None:
+    raw = input(_("workspace_external_url")).strip()
+    if not raw:
+        return None
+    reference = external_reference(raw)
+    print(_("workspace_external_trust"))
+    answer = input(_("workspace_external_confirm"))
+    return reference if answer.strip().lower() in {"yes", "oui"} else None
+
+
 def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
+    if action == "install_external":
+        reference = _ask_external()
+        if reference is None:
+            return _("workspace_cancelled")
+        argv = [*argv, reference]
     if action == "remove":
         answer = input(_("workspace_confirm_remove"))
         if answer.strip().lower() not in {"yes", "oui"}:
@@ -388,11 +424,13 @@ def ouvrir() -> None:
         action, selected, lab, target = request
         if action in {"start", "resume", "clean", "guide"}:
             view, focus_lab = "labs", lab
-        elif action in {"install", "update", "remove", "use"}:
+        elif action in {"install", "install_external", "update", "remove", "use"}:
             view, focus_lab = "catalogs", ""
         try:
             argv = command_for(action, selected, lab, target)
             notice = _execute(action, argv, env)
+            if action == "install_external":
+                selected = ""  # select the actual active catalogue on return
         except (ValueError, RuntimeError) as exc:
             notice = _("workspace_refused", detail=str(exc))
 
