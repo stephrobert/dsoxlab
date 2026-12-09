@@ -22,6 +22,8 @@ au-dessus d'un message déjà écrit pour lui. Partout ailleurs, on chaîne.
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
 import webbrowser
 from pathlib import Path
 from typing import Annotated
@@ -37,6 +39,7 @@ from ..i18n import _
 from ..infra.inventory import InfraNotProvisioned
 from ..interrupt import (
     Interrupted,
+    Stage,
 )
 from ..models import (
     CourseManifest,
@@ -54,6 +57,7 @@ from ..reporting import (
     print_lab_course,
     print_lab_welcome,
     success,
+    warn,
 )
 from ..security.terminal import texte_affichable
 from ..security.urls import URLRefusee
@@ -61,6 +65,7 @@ from ..services import (
     guide_url,
     immersive,
     open_lab_session,
+    reprise,
     run_lab,
 )
 from ._barres import (
@@ -199,6 +204,11 @@ def run(
     # check` que l'apprenant tape dans ce sous-shell serait refusé par sa
     # propre session, blocage que personne ne comprendrait.
     with _verrou(root, "run"):
+        try:
+            reprise.invalider(root)
+        except OSError as exc:
+            error(_("resume_marker_error", detail=str(exc)))
+            raise typer.Exit(2) from None
         _ensure_services(lab, root)
         _monter_les_hotes_optionnels(root, lab, target)
         _refuser_les_cibles_non_montees(root, lab, target)
@@ -222,6 +232,12 @@ def run(
             raise typer.Exit(2) from None
 
         set_active_lab(root, lab.id)
+        try:
+            reprise.enregistrer(root, lab, target)
+        except (OSError, RuntimeError) as exc:
+            # Preparation itself succeeded. Do not lose the work session
+            # because an optional resume marker could not be written.
+            warn(_("resume_marker_error", detail=str(exc)))
     # Dire où l'on atterrit vraiment. Le message historique annonçait
     # « challenge/work/ » quel que soit le runtime : faux pour tout lab vm,
     # qui ouvre une session SSH ou, désormais, un shell à la racine du dépôt.
@@ -267,6 +283,78 @@ def run(
         success(_("lab_session_ended", lab_id=texte_affichable(lab.id)))
 
 
+
+
+@app.command("resume", help=_("cmd_resume_help"))
+def resume(
+    lab_id: Annotated[str | None, typer.Argument(
+        help=_("arg_lab_id_optionnel"), autocompletion=_complete_lab_id,
+    )] = None,
+    lab_home: LabHomeOption = None,
+    mode_immersif: Annotated[bool, typer.Option(
+        "--immersive", help=_("opt_run_immersive"),
+    )] = False,
+) -> None:
+    """Reconnect to the last prepared environment without preparing anything."""
+    from ..models.runtime import RuntimeType
+    from ..runtimes.shell import ShellRuntime
+    from ..runtimes.vm import VmRuntime, resoudre_target
+    from .demarrage import _hotes_a_monter
+
+    root = _root(lab_home)
+    lang = _lang(root)
+    with _verrou(root, "resume"):
+        try:
+            preparation = reprise.lire(root)
+            if lab_id is not None and lab_id != preparation.lab:
+                raise RuntimeError(_("resume_no_preparation"))
+        except RuntimeError as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
+
+        lab = _lab_a_jouer(root, preparation.lab, lang)
+        _dire_si_brouillon(lab)
+        try:
+            reprise.verifier(root, lab, preparation)
+            zellij = immersive.verifier_lab(lab) if mode_immersif else None
+            if lab.runtime.type == RuntimeType.SHELL:
+                spec = ShellRuntime().session_spec(lab)
+            else:
+                selected = resoudre_target(lab, preparation.target)
+                missing = _hotes_a_monter(root, selected.hosts())
+                if missing:
+                    raise RuntimeError(_("resume_hosts_unavailable", hosts=", ".join(missing)))
+                spec = VmRuntime().session_spec(lab, target_name=selected.name)
+            if spec.cwd is not None and not spec.cwd.is_dir():
+                raise RuntimeError(_("resume_missing_workdir"))
+        except (RuntimeError, OSError) as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
+
+    # Release the catalog lock before the interactive session: check must
+    # remain usable. Unlike run, never create a missing work directory.
+    info(_("resume_opening", lab_id=texte_affichable(lab.id)))
+    try:
+        if zellij is not None:
+            immersive.ouvrir(zellij, root, lab, preparation.target)
+        else:
+            print_lab_challenge(lab, lang=lang)
+            env = {**os.environ, **spec.env}
+            if preparation.target is not None:
+                env["DSOXLAB_TARGET"] = preparation.target
+            else:
+                env.pop("DSOXLAB_TARGET", None)
+            result = subprocess.run(spec.command, cwd=spec.cwd, env=env, check=False)
+            if result.returncode:
+                error(_("resume_session_failed", code=result.returncode))
+                raise typer.Exit(2)
+    except KeyboardInterrupt:
+        _interrompu(Interrupted(Stage.SESSION), "dsoxlab resume")
+    except Interrupted as exc:
+        _interrompu(exc, "dsoxlab resume")
+    except (RuntimeError, OSError) as exc:
+        error(str(exc))
+        raise typer.Exit(2) from None
 
 
 # ── course ───────────────────────────────────────────────────────────────────
