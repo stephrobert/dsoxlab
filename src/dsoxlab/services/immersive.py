@@ -46,7 +46,26 @@ def verifier_lab(lab: LabDefinition) -> str:
     """Même précontrôle pour start et run, avant toute écriture."""
     if lab.runtime.type.value not in ("vm", "kvm", "incus") or lab.runtime.session == "local":
         raise RuntimeError(_("immersive_vm_only"))
-    return verifier()
+    executable = verifier()
+    plugin_experimental()
+    return executable
+
+
+def plugin_experimental() -> Path | None:
+    """Explicit local opt-in; never download or auto-enable a plugin."""
+    value = os.environ.get("DSOXLAB_ZELLIJ_PLUGIN")
+    if not value:
+        return None
+    path = Path(value).expanduser().resolve()
+    if path.suffix != ".wasm" or not path.is_file():
+        raise RuntimeError(_("immersive_plugin_missing"))
+    try:
+        with path.open("rb") as stream:
+            if stream.read(8) != b"\x00asm\x01\x00\x00\x00":
+                raise RuntimeError(_("immersive_plugin_invalid"))
+    except OSError as exc:
+        raise RuntimeError(_("immersive_plugin_invalid")) from exc
+    return path
 
 
 def _quote(value: str) -> str:
@@ -68,10 +87,37 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
     )
 
 
+def _plugin_pane(
+    plugin: Path, root: Path, lab_id: str, target: str, *, draft: bool,
+) -> str:
+    fields = {
+        "python": sys.executable,
+        "root": str(root),
+        "lab": lab_id,
+        "target": target,
+        "lang": langue_a_transmettre(),
+        "draft": "true" if draft else "false",
+    }
+    config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
+    return (
+        'pane size="45%" {\n'
+        f"    plugin location={_quote('file:' + str(plugin))} {{\n"
+        + config + "    }\n}\n"
+    )
+
+
 def construire_layout(
     root: Path, lab_id: str, target: str, spec: SessionSpec, *, draft: bool = False,
+    plugin: Path | None = None,
 ) -> str:
     """Un seul SSH persistant ; les autres panneaux restent sur le poste."""
+    if plugin is not None:
+        terminal = _pane(_("immersive_terminal"), spec.command, spec.cwd or root, "focus=true")
+        return (
+            'layout {\n    pane split_direction="vertical" {\n'
+            + _plugin_pane(plugin, root, lab_id, target, draft=draft)
+            + terminal + "    }\n}\n"
+        )
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     options = ["--lab-home", str(root)]
     course = [*cli, "course", lab_id, *options]
@@ -102,7 +148,10 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
     resolved = resoudre_target(lab, target)
     spec = VmRuntime().session_spec(lab, target_name=resolved.name)
     try:
-        layout = construire_layout(root, lab.id, resolved.name, spec, draft=lab.is_draft)
+        layout = construire_layout(
+            root, lab.id, resolved.name, spec, draft=lab.is_draft,
+            plugin=plugin_experimental(),
+        )
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 
