@@ -100,3 +100,31 @@ def test_error_message_preserves_stderr() -> None:
 
 def test_missing_output_has_explanation() -> None:
     assert detailler(PlaybookResult(rc=4, status="failed")).strip()
+
+
+def test_logs_list_does_not_read_content(tmp_path: Path) -> None:
+    trace = ansible_traces.save(tmp_path / "setup.yaml", "private-value", status="failed", rc=2)
+    assert trace is not None
+    result = CliRunner().invoke(app, ["logs", "list", "--json"])
+    assert result.exit_code == 0, result.output
+    assert "private-value" not in result.stdout
+    assert json.loads(result.stdout)["traces"][0]["id"] == trace.name
+    result = CliRunner().invoke(app, ["logs", "show", trace.name])
+    assert result.exit_code == 0, result.output
+    assert "private-value" in result.stdout
+
+
+def test_trace_read_rejects_paths_and_links(tmp_path: Path) -> None:
+    trace = ansible_traces.save(tmp_path / "setup.yaml", "one\n\x1b[31mtwo", status="failed", rc=2)
+    assert trace is not None
+    output = ansible_traces.read_trace(trace.name, lines=1)
+    assert "two" in output and "\x1b" not in output
+    with pytest.raises(ValueError):
+        ansible_traces.read_trace("../secret")
+    trace.unlink()
+    secret = tmp_path / "secret"
+    secret.write_text("hidden", encoding="utf-8")
+    trace.symlink_to(secret)
+    assert not ansible_traces.list_traces()
+    with pytest.raises(OSError):
+        ansible_traces.read_trace(trace.name)
