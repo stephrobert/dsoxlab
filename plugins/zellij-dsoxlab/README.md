@@ -1,8 +1,7 @@
 # DSOXLab UI for Zellij (experimental)
 
 This optional local plugin replaces the three document/check panes of the
-immersive workspace with one interactive panel. The SSH terminal remains
-independent. No plugin is downloaded or loaded unless explicitly selected.
+immersive workspace with one interactive panel. The local or SSH work terminals remain independent. No plugin is downloaded or loaded unless explicitly selected.
 
 ## Build and test
 
@@ -16,7 +15,7 @@ export DSOXLAB_ZELLIJ_PLUGIN="$(pwd)/plugins/zellij-dsoxlab/target/wasm32-wasip1
 uv tool install --editable .
 ```
 
-From an installed VM lab catalog:
+From an installed lab catalog:
 
 ```sh
 dsoxlab start --immersive
@@ -64,7 +63,8 @@ The plugin is currently plain-text, not a full Markdown renderer.
 ## Acceptance checklist
 
 - Build the WASM and run Rust/Python tests.
-- Open a real Zellij 0.44.3 workspace on KVM and Incus.
+- Open a real Zellij 0.44.3 workspace on KVM and Incus; repeat with a shell lab and local VM session.
+- Check that role hosts are selectable and alternative target distributions are not opened.
 - Deny permission and ensure no plugin command runs; grant and inspect mission.
 - Read a long course, scroll and switch to SSH, test Vim keys.
 - Run a passing, failing and not-measured check, then a verdict-only exam.
