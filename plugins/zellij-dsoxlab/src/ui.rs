@@ -9,14 +9,14 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style as RatStyle},
     text::Line,
-    widgets::{Block, BorderType, Clear, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
+    widgets::{Block, BorderType, Clear, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Sparkline, StatefulWidget, Widget},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize),
+    Hint, HintYes, HintNo, ToggleSidebar, Heading(usize), Targets, Terminal(u32), NativeSelection,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,7 +394,10 @@ impl Frame {
             self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1), painted.rat(self.theme).bg(self.theme.hover()).add_modifier(Modifier::BOLD));
         }
         self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
-        self.span(" ", Style::Normal);
+        // A one-cell shadow preserves the compact one-line geometry.
+        if self.col < self.cols && self.theme != Theme::Classic {
+            self.span("▏", Style::Muted);
+        } else { self.span(" ", Style::Normal); }
     }
 
     pub fn end_buttons(&mut self) {
@@ -441,6 +444,18 @@ impl Frame {
             self.span(&format!(" {label} "), Style::Hint);
             self.span(" ", Style::Bar);
         }
+    }
+
+    /// Display measured score percentages without implying a new assessment.
+    pub fn score_history(&mut self, values: &[u64]) {
+        if values.is_empty() || self.cols < 12 || self.row + 2 >= self.rows.saturating_sub(5) { return; }
+        let count = values.len().min(self.cols.saturating_sub(4));
+        let area = Rect::new(2, self.row as u16, count as u16, 2);
+        Sparkline::default().data(&values[values.len() - count..]).max(100)
+            .style(Style::Good.rat(self.theme))
+            .render(area, &mut self.buffer);
+        self.row += 2;
+        self.col = 0;
     }
 
     /// The stock Ratatui Gauge widget is responsible for both geometry and fill.
