@@ -113,43 +113,72 @@ References: https://ratatui.rs/concepts/backends/ and https://docs.rs/ratatui/0.
 
 ## Workspace appearance
 
-The default immersive layout has a full-width header and status bar, a
-50/50 reader/terminal split, and a semantic dark palette inspired by Catppuccin.
+The default immersive layout includes a branded header, a full-width status
+bar and a 50/50 reader/terminal split. The header uses a terminal-cell raster
+derived from the official monochrome flask SVG (see [brand](../../docs/brand.md)).
 The header and status bar are passive instances of the same WASM: they receive
-no interpreter or repository path and request no permissions. The interactive
-reader retains its existing permissions and grading policy. Global status
-shortcuts are not clickable buttons; validation and other interactive actions
-remain in the reader.
+no interpreter or repository path and request no permissions. Interactive
+actions remain in the reader, with the existing permissions and grading policy.
 
-Choose a palette or keep the original two-pane layout:
+### Themes and layout
 
 ```sh
 DSOXLAB_IMMERSIVE_THEME=dark dsoxlab start --immersive
 DSOXLAB_IMMERSIVE_THEME=light dsoxlab start --immersive
 DSOXLAB_IMMERSIVE_THEME=contrast dsoxlab start --immersive
 DSOXLAB_IMMERSIVE_THEME=classic DSOXLAB_IMMERSIVE_LAYOUT=classic dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_LAYOUT=reading dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_LAYOUT=practice dsoxlab start --immersive
+DSOXLAB_IMMERSIVE_LOGO=0 dsoxlab start --immersive
 ```
 
-Classic layout is also recommended for an older local WASM override that does
-not implement header/footer roles. F5 toggles fullscreen on the focused pane
-without restarting the lab or changing its target. F6–F10 retain their existing
-behavior. Hover highlights enabled secondary buttons when Zellij sends mouse
-hover events. A first click may still be consumed by Zellij's focus behavior.
-Copy no longer triggers paste from the French copy chip.
+Standard gives the reader 50% of the width, reading 65%, practice 35%.
+F3/F4 decrease/increase the focused pane, F5 toggles fullscreen, F6–F10 keep
+their existing behavior. These are native Zellij resize actions, not named
+swap layouts. Classic is recommended for older local WASM overrides that do
+not implement header/footer roles. The sidebar is automatically available
+on wide readers (92+ columns), and z collapses it. Section headings are
+clickable. Hint confirmation uses a centered Ratatui dialog with a compact
+fallback. The results pane shows measured history, never a fabricated score.
 
-Developer previews use the actual renderer:
+### Clipboard
+
+Click the copy chip to copy a code block, or select a specific line or inline
+snippet. The French copy chip no longer triggers paste. The clipboard backend
+is auto-selected from installed wl-copy, xclip, pbcopy or clip.exe on a local
+graphical host. OSC 52 remains the fallback for SSH and terminals without a
+local backend. Use DSOXLAB_IMMERSIVE_CLIPBOARD=osc52 to retain OSC 52 explicitly.
+
+Use t to choose a destination terminal and v to send a single line to it.
+The last focused eligible terminal is retained when the reader takes focus.
+The chooser excludes held/exited/suppressed panes; it never runs the snippet.
+Single-line direct input does not add a newline, but the receiving program
+determines how it interprets keystrokes. By default, multiline snippets or
+snippets containing tabs or control characters are copied instead of directly
+injected; then use your terminal's paste shortcut. Only opt in with
+DSOXLAB_IMMERSIVE_MULTILINE_PASTE=1 if the destination supports bracketed paste.
+The c key toggles native text selection; press c again to restore the custom
+reader interaction. The behavior of OSC 52 and native selection depends on
+the actual terminal/client; test Wayland, X11, WSL and SSH.
+No automatic execution or additional permission is introduced.
+
+### Validation
 
 ```sh
 cargo run --locked -- --preview 32 60 course
 DSOXLAB_IMMERSIVE_THEME=light cargo run --locked -- --preview 32 60 course
-cargo run --locked -- --preview 1 120 header
+cargo run --locked -- --preview 36 120 course
+cargo run --locked -- --preview 5 120 header
 cargo run --locked -- --preview 1 120 footer
 ```
 
-This first appearance increment deliberately retains the locked zellij-tile
-0.44.3 dependency. Test against the Zellij 0.46.1 host, then migrate the SDK
-to its published 0.46 series in a separate lockfile-reviewed change.
-A coordinated navigation sidebar, global clickable action bar, native popup
-integration and adaptive swap layouts are subsequent increments, not features
-of this change. See https://zellij.dev/documentation/creating-a-layout.html
-and https://zellij.dev/documentation/keybindings-possible-actions.html.
+The released dependency remains locked to zellij-tile 0.44.3. An experimental
+CI job builds against the exact upstream Zellij v0.46.1 commit and uploads a
+separate lockfile and WASM candidate, without changing production dependencies.
+A real Zellij 0.46.1 session is still needed for acceptance.
+
+Global clickable actions, native popup integration and safe named live swap
+layouts remain separate improvements. References:
+https://zellij.dev/documentation/creating-a-layout.html
+https://zellij.dev/documentation/keybindings-possible-actions.html
+https://zellij.dev/documentation/plugin-api-commands.html
