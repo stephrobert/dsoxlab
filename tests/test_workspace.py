@@ -19,7 +19,7 @@ def _lab() -> SimpleNamespace:
     return SimpleNamespace(id="lab", title="Example", section="linux", level="l1",
                            lab_type="lab", bloc=1, bloc_order=1, skills=["shell"],
                            difficulty="beginner", estimated_time="30m", is_offered=True,
-                           feedback_policy="verdict",
+                           feedback_policy="verdict", exam_passing_score=0,
                            runtime=RuntimeConfig(type=RuntimeType.SHELL))
 
 
@@ -65,12 +65,11 @@ def test_submit_does_not_make_environment_disposable(tmp_path: Path, monkeypatch
 def test_verdict_projection_never_returns_score(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
     monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: [_lab()])
-    monkeypatch.setattr(workspace, "get_best_scores", lambda *args: {"lab": (50, 100)})
+    monkeypatch.setattr(workspace, "get_recent_results_by_lab", lambda *args, **kwargs: {
+        "lab": [{"score": 50, "max_score": 100, "passed_tests": 1, "total_tests": 2}],
+    })
     monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
     monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
-    monkeypatch.setattr(workspace.vue_resultats, "projection", lambda *args: {
-        "state": "withheld", "last": {"verdict": False}, "best": None,
-    })
     item = workspace.snapshot()["labs"][0]
     assert item["state"] == "failed"
     assert item["best"] is None
@@ -211,7 +210,7 @@ def test_catalog_refresh_discovers_new_labs(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setattr(workspace.catalog_status, "status", lambda root: {"state": "unknown"})
     monkeypatch.setattr(workspace, "_account", lambda root: {"state": "unavailable", "portal": ""})
     monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
-    monkeypatch.setattr(workspace, "get_best_scores", lambda *args: {})
+    monkeypatch.setattr(workspace, "get_recent_results_by_lab", lambda *args, **kwargs: {})
     labs = [_lab()]
     monkeypatch.setattr(workspace, "discover_labs", lambda *args, **kwargs: list(labs))
     before = workspace.snapshot("demo")
