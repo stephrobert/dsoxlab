@@ -54,6 +54,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab provision` | Provisionne l'infrastructure du lab (terraform apply sur le provider courant). |
 | `dsoxlab push` | Envoyer ses tentatives enregistrées vers son compte, fusionnées avec ce qu'il porte déjà |
 | `dsoxlab reset` | Remet le lab à l'état initial (clean + redémarrage). |
+| `dsoxlab resume` | Reprend le dernier lab préparé sans rejouer sa préparation. |
 | `dsoxlab run` | Prépare et démarre l'environnement du lab. |
 | `dsoxlab scores` | Affiche l'historique des scores enregistrés. |
 | `dsoxlab show` | Affiche le détail et le statut d'un lab. |
