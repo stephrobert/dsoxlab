@@ -81,3 +81,24 @@ def test_plugin_layout_uses_fixed_context(tmp_path: Path) -> None:
     default = immersive.construire_layout(tmp_path, "lab", "target", spec)
     assert "start_suspended=true" in default
     assert "plugin location" not in default
+
+
+def test_modern_chrome_is_passive_and_classic_is_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    spec = SessionSpec(command=["bash"])
+    plugin = tmp_path / "plugin.wasm"
+    layout = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
+    assert layout.count('pane size=1 borderless=true') == 2
+    assert 'role "header"' in layout
+    assert 'role "footer"' in layout
+    assert 'global_chrome "true"' in layout
+    assert layout.count('python "') == 1
+    assert layout.count('root "') == 1
+    assert 'pane size="50%"' in layout
+    monkeypatch.setenv(immersive.VARIABLE_LAYOUT, "classic")
+    legacy = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
+    assert legacy.count("plugin location=") == 1
+    assert 'pane size="45%"' in legacy
+    assert 'global_chrome "false"' in legacy
