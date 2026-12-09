@@ -74,15 +74,19 @@ one behind, it is yours to delete.
 
 ---
 
+## User preferences
+
+User preferences are stored in `~/.config/dsoxlab/config.toml` (or under
+  `XDG_CONFIG_HOME`). Use `dsoxlab config show` to see effective values and
+  their sources. The old YAML configuration is not read. Catalogue context,
+  provider state and authentication tokens remain separate.
+
 ## What does not exist
 
 These paths have been documented in the past. They are listed here so nobody
 looks for them again:
 
-- User preferences are stored in `~/.config/dsoxlab/config.toml` (or under
-  `XDG_CONFIG_HOME`). Use `dsoxlab config show` to see effective values and
-  their sources. The old YAML configuration is not read. Catalogue context,
-  provider state and authentication tokens remain separate.
+- **No `~/.config/dsoxlab/config.yaml`.** Preferences use TOML.
 - **No `~/.local/share/dsoxlab/progress.db`.** Scores live in
   `<catalog>/.dsoxlab.db`, per catalog.
 
