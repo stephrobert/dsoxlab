@@ -449,3 +449,39 @@ def test_the_guide_link_is_shown_except_where_the_guide_is_restricted() -> None:
     assert workspace._lab_item(lab, [])["guide_url"] == "https://exemple.fr/guide/"
     lab.feedback_policy = "verdict"
     assert workspace._lab_item(lab, [])["guide_url"] == ""
+
+
+@pytest.mark.parametrize(("lang", "outcome", "expected"), [
+    ("fr", "written", "2026-12-09 18:20 · envoyé · +3"),
+    ("fr", "current", "2026-12-09 18:20 · déjà à jour"),
+    ("fr", "failed", "2026-12-09 18:20 · refusé"),
+    ("en", "written", "2026-12-09 18:20 · sent · +3"),
+    ("en", "current", "2026-12-09 18:20 · already up to date"),
+    ("en", "failed", "2026-12-09 18:20 · refused"),
+])
+def test_last_send_line_speaks_the_learner_language(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lang: str, outcome: str, expected: str,
+) -> None:
+    """La ligne « Dernier envoi » : une date lisible et un mot traduit, jamais l'issue brute."""
+    from dsoxlab.i18n import _load
+    from dsoxlab.services import evidence, historique_envois
+
+    monkeypatch.setattr(workspace, "_", lambda key, **params: _load(lang)[key].format(**params))
+    monkeypatch.setattr(workspace, "read_repo_metadata", lambda root: SimpleNamespace(id="demo"))
+    monkeypatch.setattr(evidence, "identifiant_de_catalogue", lambda root, repo_id: "demo")
+    monkeypatch.setattr(historique_envois, "lire", lambda repo_id, limite=20: [
+        {"at": "2026-12-09T18:20:31+00:00", "outcome": outcome, "added": 3},
+    ])
+    line = workspace._last_sync(tmp_path)
+    assert line == expected
+    for raw in ("written", "current", "failed", "T18"):
+        assert raw not in line.replace("already up to date", "")
+
+
+def test_no_recorded_send_gives_an_empty_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dsoxlab.services import evidence, historique_envois
+
+    monkeypatch.setattr(workspace, "read_repo_metadata", lambda root: SimpleNamespace(id="demo"))
+    monkeypatch.setattr(evidence, "identifiant_de_catalogue", lambda root, repo_id: "demo")
+    monkeypatch.setattr(historique_envois, "lire", lambda repo_id, limite=20: [])
+    assert workspace._last_sync(tmp_path) == ""

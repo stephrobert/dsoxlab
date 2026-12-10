@@ -31,14 +31,34 @@ struct GitStatus {
     check_ok: Option<bool>,
 }
 
+/// A level wider than its column ends with `…` instead of being cut mid-word.
+fn short_level(level: &str, width: usize) -> String {
+    if UnicodeWidthStr::width(level) <= width { return level.to_string(); }
+    let mut kept: String = ui::clip(level, width.saturating_sub(1));
+    kept.push('…');
+    kept
+}
+
+/// `2026-12-09T20:30:23+00:00` reads `2026-12-09 20:30`: no `T`, no seconds, no offset.
+fn short_date(raw: &str) -> String {
+    let spaced = raw.replace('T', " ");
+    spaced.chars().take(16).collect()
+}
+
+/// The account line without a dangling separator when the catalogue names no portal.
+fn account_line(fr: bool, state: &str, portal: &str) -> String {
+    let label = account_label(fr, state);
+    if portal.trim().is_empty() { label.to_string() } else { format!("{label} · {portal}") }
+}
+
 impl GitStatus {
     fn check_label(&self, fr: bool) -> String {
         match (&self.checked_at, self.check_ok) {
-            (Some(at), Some(ok)) => format!("{} · {at}", if ok {
+            (Some(at), Some(ok)) => format!("{} · {}", if ok {
                 if fr { "Vérifié" } else { "Checked" }
             } else {
                 if fr { "Échec vérification" } else { "Check failed" }
-            }),
+            }, short_date(at)),
             _ => if fr { "Date de vérification inconnue" } else { "Check date unknown" }.into(),
         }
     }
@@ -155,6 +175,31 @@ fn account_label(fr: bool, state: &str) -> &'static str {
         (_, true) => "Portail indisponible",
         (_, false) => "Portal unavailable",
     }
+}
+
+/// The name of an action, as the menus write it. An unknown action keeps its identifier.
+fn action_label(fr: bool, action: &'static str) -> &'static str {
+    let (f, e) = match action {
+        "start" => ("Lancer le lab", "Start the lab"),
+        "resume" => ("Reprendre le lab", "Resume the lab"),
+        "clean" => ("Nettoyer le lab", "Clean the lab"),
+        "install" => ("Installer le catalogue", "Install the catalogue"),
+        "install_external" => ("Ajouter un catalogue externe", "Add an external catalogue"),
+        "update" => ("Mettre à jour le catalogue", "Update the catalogue"),
+        "update_all" => ("Tout mettre à jour", "Update all"),
+        "remove" => ("Retirer le catalogue", "Remove the catalogue"),
+        "use" => ("Activer le catalogue", "Activate the catalogue"),
+        "login" => ("Se connecter", "Log in"),
+        "logout" => ("Se déconnecter", "Log out"),
+        "push" => ("Envoyer mes résultats", "Push my results"),
+        "doctor" => ("Diagnostic de l'installation", "Run the installation check"),
+        "support" => ("Rapport de support", "Support report"),
+        "show_log" => ("Lire la trace", "Read the trace"),
+        "config_edit" => ("Modifier la valeur", "Edit the value"),
+        "config_reset" => ("Revenir à la valeur par défaut", "Reset to default"),
+        other => (other, other),
+    };
+    if fr { f } else { e }
 }
 
 /// Pad (or clip) a label to exactly `width` cells so a selection bar fills its row.
@@ -580,7 +625,7 @@ impl Dashboard {
         }
         // Alt+q goes back to this tab from a lab tab, so the dashboard quits on its own key.
         #[cfg(target_arch = "wasm32")]
-        if key == Key::Char('q') && !self.search && !self.global_view { quit_zellij(); return false; }
+        if key == Key::Char('q') && !self.search { quit_zellij(); return false; }
         if self.admin_view.is_some() { return self.admin_key(key); }
         if self.global_view { return self.global_key(key); }
         if self.search {
@@ -774,12 +819,18 @@ impl Dashboard {
         frame.button(label, Control::Dashboard(i), style, enabled);
     }
 
+    /// A key cap and its label, as in the wide layout's menus and the lab reader.
+    fn act(actions: &mut Vec<Intent>, frame: &mut Frame, key: &str, label: &str,
+           action: Intent, enabled: bool, primary: bool) {
+        frame.action(key, label, Self::push(actions, action), enabled, primary);
+    }
+
     pub fn build(&mut self, rows: usize, cols: usize) -> Frame {
         let mut frame = Frame::new(rows, cols);
         let mut actions = Vec::new();
         let fr = self.fr();
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-        frame.line(tr(" dsoxlab / Espace de formation", " dsoxlab / Learning workspace"), Style::Header);
+        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
         if rows < 16 || cols < 32 {
             frame.line(tr(" Agrandir le terminal", " Enlarge the terminal"), Style::Warn);
             self.actions.clear();
@@ -806,15 +857,16 @@ impl Dashboard {
                         if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
                             frame.line(&ui::clip(&t.hosts.join(", "), cols), Style::Normal);
                         }
-                        Self::button(&mut actions, &mut frame, tr("↑ Précédente", "↑ Previous"), Intent::TargetPrev, Style::Button, lab.targets.len() > 1);
-                        Self::button(&mut actions, &mut frame, tr("↓ Suivante", "↓ Next"), Intent::TargetNext, Style::Button, lab.targets.len() > 1);
+                        Self::act(&mut actions, &mut frame, "↑", tr("Précédente", "Previous"), Intent::TargetPrev, lab.targets.len() > 1, false);
+                        Self::act(&mut actions, &mut frame, "↓", tr("Suivante", "Next"), Intent::TargetNext, lab.targets.len() > 1, false);
                         frame.end_buttons();
                     }
                 }
             }
             frame.newline();
-            Self::button(&mut actions, &mut frame, tr(" Confirmer [Entrée]", " Confirm [Enter]"), Intent::Confirm, Style::Primary, self.request_target(req).is_some());
-            Self::button(&mut actions, &mut frame, tr(" Annuler [Esc]", " Cancel [Esc]"), Intent::Cancel, Style::Button, true);
+            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Intent::Confirm, self.request_target(req).is_some(), true);
+            Self::act(&mut actions, &mut frame, "Esc", tr("Annuler", "Cancel"), Intent::Cancel, true, false);
+            frame.hint_bar(&[(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]);
             self.actions = actions;
             return frame;
         }
@@ -831,9 +883,10 @@ impl Dashboard {
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
         frame.end_buttons();
+        if let Some(data) = &self.data { Self::active_banner(&mut frame, data, fr); }
         if self.catalog_view {
-            Self::button(&mut actions, &mut frame, tr("e + Catalogue externe", "e + External catalogue"), Intent::Request("install_external"), Style::Button, ready);
-            Self::button(&mut actions, &mut frame, tr("A Tout mettre à jour", "A Update all"), Intent::Request("update_all"), Style::Button, ready && self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)));
+            Self::act(&mut actions, &mut frame, "e", tr("Catalogue externe", "External catalogue"), Intent::Request("install_external"), ready, false);
+            Self::act(&mut actions, &mut frame, "A", tr("Tout mettre à jour", "Update all"), Intent::Request("update_all"), ready && self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)), false);
             frame.end_buttons();
         }
         if self.pending {
@@ -885,11 +938,11 @@ impl Dashboard {
                         frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
                         frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
                     }
-                    Self::button(&mut actions, &mut frame, tr("U Vérifier", "U Check"), Intent::CheckUpdates, Style::Button, ready && c.installed && c.managed);
-                    Self::button(&mut actions, &mut frame, tr("i Installer", "i Install"), Intent::Request("install"), Style::Primary, ready && !c.installed);
-                    Self::button(&mut actions, &mut frame, tr("u Mettre à jour", "u Update"), Intent::Request("update"), Style::Button, ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none());
-                    Self::button(&mut actions, &mut frame, tr("a Activer", "a Activate"), Intent::Request("use"), Style::Button, ready && c.installed && c.managed);
-                    Self::button(&mut actions, &mut frame, tr("d Retirer", "d Remove"), Intent::Request("remove"), Style::Button, ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none());
+                    Self::act(&mut actions, &mut frame, "U", tr("Vérifier", "Check"), Intent::CheckUpdates, ready && c.installed && c.managed, false);
+                    Self::act(&mut actions, &mut frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
+                    Self::act(&mut actions, &mut frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                    Self::act(&mut actions, &mut frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
+                    Self::act(&mut actions, &mut frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
                     frame.end_buttons();
                 }
             } else {
@@ -929,13 +982,10 @@ impl Dashboard {
                     frame.line(&format!(" {} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), Style::Muted);
                     let can_start = data.active_lab.as_deref() != Some(l.id.as_str()) && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
                     let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
-                    Self::button(&mut actions, &mut frame, tr("s Lancer", "s Start"), Intent::Request("start"), Style::Primary, ready && can_start);
-                    Self::button(&mut actions, &mut frame, tr("r Reprendre", "r Resume"), Intent::Request("resume"), Style::Button, ready && can_resume);
-                    Self::button(&mut actions, &mut frame, tr("x Nettoyer", "x Clean"), Intent::Request("clean"), Style::Button, ready && can_resume);
+                    Self::act(&mut actions, &mut frame, "s", tr("Lancer", "Start"), Intent::Request("start"), ready && can_start, true);
+                    Self::act(&mut actions, &mut frame, "r", tr("Reprendre", "Resume"), Intent::Request("resume"), ready && can_resume, false);
+                    Self::act(&mut actions, &mut frame, "x", tr("Nettoyer", "Clean"), Intent::Request("clean"), ready && can_resume, false);
                     frame.end_buttons();
-                }
-                if let Some(active) = &data.active_lab {
-                    frame.line(&format!(" {} {active}", tr("Environnement actif :", "Active environment:")), Style::Warn);
                 }
             }
             if frame.row() < rows.saturating_sub(2) {
@@ -945,15 +995,15 @@ impl Dashboard {
                     "disconnected" => tr("Non connecté", "Not connected"),
                     _ => tr("Portail indisponible", "Portal unavailable"),
                 };
-                frame.line(&format!(" {} · {}", account, data.account.portal), Style::Muted);
+                frame.line(&if data.account.portal.trim().is_empty() { format!(" {account}") } else { format!(" {} · {}", account, data.account.portal) }, Style::Muted);
                 let available = ready && data.account.state != "unavailable" && data.error.is_none();
-                Self::button(&mut actions, &mut frame, tr("l Connexion", "l Login"), Intent::Request("login"), Style::Button, available);
-                Self::button(&mut actions, &mut frame, tr("p Envoyer", "p Push"), Intent::Request("push"), Style::Button, available && matches!(data.account.state.as_str(), "local_session" | "expired"));
-                Self::button(&mut actions, &mut frame, tr("o Déconnexion", "o Logout"), Intent::Request("logout"), Style::Button, available && matches!(data.account.state.as_str(), "local_session" | "expired"));
+                Self::act(&mut actions, &mut frame, "l", tr("Connexion", "Login"), Intent::Request("login"), available, false);
+                Self::act(&mut actions, &mut frame, "p", tr("Envoyer", "Push"), Intent::Request("push"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
+                Self::act(&mut actions, &mut frame, "o", tr("Déconnexion", "Logout"), Intent::Request("logout"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
                 frame.end_buttons();
             }
         }
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1034,10 +1084,12 @@ impl Dashboard {
                 let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } } else { tr("disponible", "available") };
                 frame.line(&format!("{state}{}", c.progress.as_ref().map(|p| format!(" · {} {}/{}", tr("validés", "passed"), p.passed, p.total)).unwrap_or_default()), Style::Muted);
                 frame.newline();
-                for part in crate::markdown::wrap_plain(&c.description, tw).into_iter().take(4) { frame.line(&part, Style::Normal); }
+                if !c.description.trim().is_empty() {
+                    for part in crate::markdown::wrap_plain(&c.description, tw).into_iter().take(4) { frame.line(&part, Style::Normal); }
+                }
                 if !c.repository.is_empty() { frame.line(&ui::clip(&c.repository, tw), Style::Muted); }
                 if let Some(git) = &c.git {
-                    frame.newline();
+                    if !c.description.trim().is_empty() || !c.repository.is_empty() { frame.newline(); }
                     frame.line(&ui::clip(&format!("Git : {}", git.label(fr)), tw), Style::Muted);
                     frame.line(&ui::clip(&git.check_label(fr), tw), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
                 }
@@ -1060,8 +1112,9 @@ impl Dashboard {
             frame.tab(&format!("f {filter}"), Self::push(&mut actions, Intent::Filter), self.filter != 0, ready);
             frame.end_buttons();
             let inner = lw.saturating_sub(4);
-            let title_w = inner.saturating_sub(22).max(10);
-            frame.line(&padded(&format!("  {:>8}  {:<title_w$} {:<3} {:>5}", "Score", tr("Titre", "Title"), tr("Niv", "Lvl"), tr("Durée", "Time")), inner), Style::TableHead);
+            let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.labs[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
+            let title_w = inner.saturating_sub(19 + level_w).max(10);
+            frame.line(&padded(&format!("  {:>8}  {:<title_w$} {:<level_w$} {:>5}", "Score", tr("Titre", "Title"), tr("Niv", "Lvl"), tr("Durée", "Time")), inner), Style::TableHead);
             let count = h.saturating_sub(5).max(1);
             let start = self.cursor.saturating_sub(count - 1);
             for (i, index) in matches.iter().enumerate().skip(start).take(count) {
@@ -1076,7 +1129,7 @@ impl Dashboard {
                     (format!("{mark} "), tone),
                     (format!("{score:>8}  "), tone),
                     (format!("{} ", padded(&l.title, title_w)), if running { Style::Strong } else { Style::Normal }),
-                    (format!("{:<3} ", l.level), Style::Muted),
+                    (format!("{} ", padded(&short_level(&l.level, level_w), level_w)), Style::Muted),
                     (format!("{:>5}", l.duration), Style::Muted),
                 ], Self::push(&mut actions, Intent::Lab(i)), i == self.cursor, ready);
             }
@@ -1105,9 +1158,11 @@ impl Dashboard {
                 }
                 if !l.guide_url.is_empty() {
                     // The end of the address is what tells guides apart: shorten the middle, copy the whole on click.
-                    let room = tw.saturating_sub(UnicodeWidthStr::width("Guide :  ") + 2);
+                    let copy = tr("(clic : copier)", "(click: copy)");
+                    let room = tw.saturating_sub(UnicodeWidthStr::width("Guide :  ") + 2 + UnicodeWidthStr::width(copy) + 1);
                     let label = format!("{} : {}", tr("Guide", "Guide"), short_url(&l.guide_url, room));
                     frame.button(&label, Self::push(&mut actions, Intent::CopyGuide), Style::Note, ready);
+                    frame.span(copy, Style::Muted);
                     frame.end_buttons();
                 }
                 let target = if l.targets.is_empty() { String::new() } else { format!(" · {} {}", l.targets.len(), tr("cible(s)", "target(s)")) };
@@ -1127,7 +1182,7 @@ impl Dashboard {
             frame.hline(lw + 1, top, rw.saturating_sub(2));
             frame.region(top + 1, lw + 2, cols - 2);
             frame.line(tr("Compte", "Account"), Style::H3);
-            frame.line(&ui::clip(&format!("{} · {}", account_label(fr, &data.account.state), data.account.portal), tw), Style::Muted);
+            frame.line(&ui::clip(&account_line(fr, &data.account.state, &data.account.portal), tw), Style::Muted);
             if data.account.state == "unavailable" {
                 frame.line(&ui::clip(tr("Ce catalogue ne déclare aucun portail.", "This catalogue declares no portal."), tw), Style::Warn);
             }
@@ -1141,7 +1196,7 @@ impl Dashboard {
             frame.key_item("o", tr("Se déconnecter", "Log out"), Self::push(&mut actions, Intent::Request("logout")), available && session, false);
         }
         frame.full_width();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1168,22 +1223,20 @@ impl Dashboard {
             icon(frame, 0);
             frame.newline();
             icon(frame, 1);
-        } else {
-            frame.line("", Style::Header);
         }
+        // The same band as the stacked layout and the lab reader, beside the logo when it shows.
         frame.region(title_row, offset, cols);
-        frame.span(" ⬢ dsoxlab ", Style::Active);
-        frame.span(&format!("  {}", tr("Espace de formation", "Learning workspace")), Style::Header);
+        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
         let (dot, dot_style) = match data.account.state.as_str() {
             "local_session" => ("●", Style::Good), "expired" => ("●", Style::Warn),
             "disconnected" => ("○", Style::Muted), _ => ("●", Style::Bad),
         };
-        let account = format!(" {} · {} ", account_label(fr, &data.account.state), data.account.portal);
+        let account = format!(" {} ", account_line(fr, &data.account.state, &data.account.portal));
         let tail = 3 + UnicodeWidthStr::width(account.as_str());
         frame.region(title_row, cols.saturating_sub(tail), cols);
         frame.span(&format!(" {dot} "), dot_style);
         frame.span(&account, Style::Header);
-        if logo { frame.full_width(); frame.newline(); icon(frame, 2); }
+        if logo { frame.region(tabs_row, 0, cols); icon(frame, 2); }
         frame.region(tabs_row, offset, cols);
         frame.tab(tr("1 Catalogues", "1 Catalogs"), Self::push(actions, Intent::Catalogs), active == Tab::Catalogs, ready);
         frame.tab("2 Labs", Self::push(actions, Intent::Labs), active == Tab::Labs, ready && cat_ok);
@@ -1205,10 +1258,16 @@ impl Dashboard {
         let hint = if fr { "r Reprendre · x Nettoyer" } else { "r Resume · x Clean" };
         let cols = frame.width();
         frame.region(frame.row(), 0, cols);
-        frame.span(if fr { " ▶ LAB ACTIF " } else { " ▶ ACTIVE LAB " }, Style::Active);
-        let room = cols.saturating_sub(16 + UnicodeWidthStr::width(hint) + 6);
+        let label = if fr { " ▶ LAB ACTIF " } else { " ▶ ACTIVE LAB " };
+        frame.span(label, Style::Active);
+        // On a narrow screen the title wins over the reminder of the keys.
+        let used = UnicodeWidthStr::width(label) + 1;
+        let tail = UnicodeWidthStr::width(hint) + 5;
+        let with_hint = cols >= used + UnicodeWidthStr::width(title) + tail;
+        let room = cols.saturating_sub(used + if with_hint { tail } else { 0 });
         frame.span(&format!(" {}", ui::clip(title, room)), Style::Strong);
-        frame.span(&format!("  ·  {hint}"), Style::Muted);
+        if with_hint { frame.span(&format!("  ·  {hint}"), Style::Muted); }
+        frame.full_width();
         frame.newline();
     }
 
@@ -1226,13 +1285,29 @@ impl Dashboard {
         }
     }
 
-    /// Settings and logs: the list on the left, the selection and its actions on the right.
+    /// What is about to run, in the words of the menus: the action, then the title of
+    /// its lab or catalogue. An identifier shows only when nothing better is known.
+    fn request_summary(&self, req: &Request, fr: bool) -> String {
+        let data = self.data.as_ref();
+        let catalog = data.and_then(|d| d.catalogs.iter().find(|c| c.id == req.catalog))
+            .map_or(req.catalog.as_str(), |c| c.title.as_str());
+        let subject = if matches!(req.action, "start" | "resume" | "clean") {
+            data.and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(req.lab.as_str(), |l| l.title.as_str())
+        } else if req.lab.is_empty() { catalog } else { req.lab.as_str() };
+        let mut parts = vec![action_label(fr, req.action).to_owned()];
+        if !subject.is_empty() { parts.push(subject.to_owned()); }
+        if subject != catalog && !catalog.is_empty() && matches!(req.action, "start" | "resume" | "clean") {
+            parts.push(catalog.to_owned());
+        }
+        parts.join(" · ")
+    }
+
     /// The warning and context lines of the pending confirmation, shared by both layouts.
     fn confirm_lines(&self, req: &Request, fr: bool) -> Vec<(String, Style)> {
         let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
         let mut out: Vec<(String, Style)> = vec![
             (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
-            (format!(" {} · {} · {}", req.action, req.catalog, req.lab), Style::Normal),
+            (format!(" {}", self.request_summary(req, fr)), Style::Normal),
         ];
         if let Some(c) = self.catalog() {
             out.push((c.repository.clone(), Style::Muted));
@@ -1256,8 +1331,8 @@ impl Dashboard {
         }
         if self.panes && PANE_ACTIONS.contains(&req.action) {
             let tab = matches!(req.action, "start" | "resume");
-            out.push((if tab { tr(" Le lab s'ouvre dans un nouvel onglet de cette session (F2 : retour ici).", " The lab opens in a new tab of this session (F2: back here).") }
-                else { tr(" La commande s'ouvre dans un panneau à côté du dashboard.", " The command opens in a pane next to the dashboard.") }.into(), Style::Muted));
+            out.push((if tab { tr(" Le lab s'ouvre dans un nouvel onglet de cette session (Alt+q : retour ici).", " The lab opens in a new tab of this session (Alt+q: back here).") }
+                else { tr(" La commande s'ouvre dans un panneau à côté de l'espace de formation.", " The command opens in a pane next to the learning workspace.") }.into(), Style::Muted));
         }
         out
     }
@@ -1307,10 +1382,10 @@ impl Dashboard {
         }
         frame.newline();
         let can = self.request_target(req).is_some();
-        frame.key_item("↵", tr("Confirmer", "Confirm"), Self::push(&mut actions, Intent::Confirm), can, !danger);
+        frame.key_item(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Self::push(&mut actions, Intent::Confirm), can, !danger);
         frame.key_item("Esc", tr("Annuler", "Cancel"), Self::push(&mut actions, Intent::Cancel), true, danger);
         frame.full_width();
-        frame.hint_bar(&[("↵", tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]);
+        frame.hint_bar(&[(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1365,7 +1440,7 @@ impl Dashboard {
                 frame.line(&ui::clip(&format!("{} : {}", tr("Origine", "Source"), row.source), tw), Style::Muted);
                 frame.line(&ui::clip(&format!("{} : {}", tr("Variable d'environnement", "Environment variable"), row.environment), tw), Style::Muted);
                 frame.newline();
-                frame.key_item("↵", tr("Modifier la valeur", "Edit the value"), Self::push(&mut actions, Intent::AdminAction("config_edit")), ready && n > 0, true);
+                frame.key_item(tr("Entrée", "Enter"), tr("Modifier la valeur", "Edit the value"), Self::push(&mut actions, Intent::AdminAction("config_edit")), ready && n > 0, true);
                 frame.key_item("x", tr("Revenir à la valeur par défaut", "Reset to default"), Self::push(&mut actions, Intent::AdminAction("config_reset")), ready && n > 0, false);
             }
         } else {
@@ -1398,12 +1473,12 @@ impl Dashboard {
                 frame.line(tr("relisez-la avant de la partager.", "review it before sharing."), Style::Warn);
                 frame.newline();
             }
-            frame.key_item("↵", tr("Lire la trace", "Read the trace"), Self::push(&mut actions, Intent::AdminAction("show_log")), ready && n > 0, true);
+            frame.key_item(tr("Entrée", "Enter"), tr("Lire la trace", "Read the trace"), Self::push(&mut actions, Intent::AdminAction("show_log")), ready && n > 0, true);
             frame.key_item("d", tr("Diagnostic de l'installation", "Run the installation check"), Self::push(&mut actions, Intent::AdminAction("doctor")), ready, false);
             frame.key_item("b", tr("Rapport de support", "Support report"), Self::push(&mut actions, Intent::AdminAction("support")), ready, false);
         }
         frame.full_width();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("R", tr("Actualiser", "Refresh"), 1), ("Esc", tr("Retour", "Back"), 0)]);
+        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1438,7 +1513,8 @@ impl Dashboard {
         let count = h.saturating_sub(5).max(1);
         let start = self.global_cursor.saturating_sub(count - 1);
         let cat_w = 14usize.min(inner / 3);
-        let title_w = inner.saturating_sub(2 + cat_w + 1 + 3 + 1).max(8);
+        let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.search_index[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
+        let title_w = inner.saturating_sub(2 + cat_w + 1 + level_w + 1).max(8);
         for (i, index) in matches.iter().enumerate().skip(start).take(count) {
             let item = &data.search_index[*index];
             let (mark, tone) = match item.state.as_str() {
@@ -1448,7 +1524,7 @@ impl Dashboard {
                 (format!("{mark} "), tone),
                 (format!("{} ", padded(&item.title, title_w)), Style::Normal),
                 (format!("{} ", padded(&item.catalog, cat_w)), Style::Muted),
-                (format!("{:<3}", item.level), Style::Muted),
+                (padded(&short_level(&item.level, level_w), level_w), Style::Muted),
             ], Self::push(&mut actions, Intent::GlobalHit(i)), i == self.global_cursor, ready);
         }
         if matches.is_empty() { frame.line(tr("Aucun lab ne correspond.", "No lab matches."), Style::Muted); }
@@ -1466,10 +1542,10 @@ impl Dashboard {
             }
             if !item.difficulty.is_empty() { frame.line(&format!("{} : {}", tr("Difficulté", "Difficulty"), item.difficulty), Style::Muted); }
             frame.newline();
-            frame.key_item("↵", tr("Ouvrir ce lab", "Open this lab"), Self::push(&mut actions, Intent::GlobalHit(self.global_cursor)), ready, true);
+            frame.key_item(tr("Entrée", "Enter"), tr("Ouvrir ce lab", "Open this lab"), Self::push(&mut actions, Intent::GlobalHit(self.global_cursor)), ready, true);
         }
         frame.full_width();
-        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("Esc", tr("Retour", "Back"), 0)]);
+        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1501,8 +1577,8 @@ impl Dashboard {
                     frame.line(&ui::clip(&format!("Env: {}", row.environment), cols), Style::Muted);
                 }
             } else { frame.line(tr(" Service de configuration indisponible", " Preference service unavailable"), Style::Warn); }
-            Self::button(&mut actions, &mut frame, tr("Entrée Modifier", "Enter Edit"), Intent::AdminAction("config_edit"), Style::Primary, ready && self.admin_rows() > 0);
-            Self::button(&mut actions, &mut frame, tr("x Réinitialiser", "x Reset"), Intent::AdminAction("config_reset"), Style::Button, ready && self.admin_rows() > 0);
+            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Modifier", "Edit"), Intent::AdminAction("config_edit"), ready && self.admin_rows() > 0, true);
+            Self::act(&mut actions, &mut frame, "x", tr("Réinitialiser", "Reset"), Intent::AdminAction("config_reset"), ready && self.admin_rows() > 0, false);
         } else {
             frame.line(tr(" Traces Ansible locales · date UTC / taille", " Local Ansible traces · UTC date / size"), Style::H2);
             if let Some(traces) = self.data.as_ref().and_then(|d| d.admin.traces.as_ref()) {
@@ -1514,12 +1590,12 @@ impl Dashboard {
                 if traces.is_empty() { frame.line(tr(" Aucune trace conservée", " No retained traces"), Style::Muted); }
                 if let Some(row) = traces.get(self.admin_cursor) { frame.line(&ui::clip(&row.id, cols), Style::Muted); }
             } else { frame.line(tr(" Service de journaux indisponible", " Log service unavailable"), Style::Warn); }
-            Self::button(&mut actions, &mut frame, tr("Entrée Lire", "Enter Read"), Intent::AdminAction("show_log"), Style::Primary, ready && self.admin_rows() > 0);
-            Self::button(&mut actions, &mut frame, "d Doctor", Intent::AdminAction("doctor"), Style::Button, ready);
-            Self::button(&mut actions, &mut frame, "b Support", Intent::AdminAction("support"), Style::Button, ready);
+            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Lire", "Read"), Intent::AdminAction("show_log"), ready && self.admin_rows() > 0, true);
+            Self::act(&mut actions, &mut frame, "d", tr("Diagnostic", "Doctor"), Intent::AdminAction("doctor"), ready, false);
+            Self::act(&mut actions, &mut frame, "b", tr("Rapport de support", "Support report"), Intent::AdminAction("support"), ready, false);
         }
         frame.end_buttons();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 0), ("R", tr("Actualiser", "Refresh"), 1), ("Esc", tr("Retour", "Back"), 0)]);
+        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1566,7 +1642,7 @@ impl Dashboard {
         } else {
             frame.line(tr(" Index indisponible : actualiser avec R", " Index unavailable: refresh with R"), Style::Warn);
         }
-        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 0), ("Entrée", tr("Ouvrir", "Open"), 1), ("Esc", tr("Retour", "Back"), 0)]);
+        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
         self.actions = actions;
         frame
     }
@@ -1578,9 +1654,8 @@ impl Dashboard {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn preview(rows: usize, cols: usize, screen: &str) -> String {
-        let catalogs = screen == "catalogs";
-        let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
+    /// Demonstration data of the developer preview, also used by the layout tests.
+    fn preview_json() -> String {
         let lab = |id: &str, title: &str, level: &str, kind: &str, skills: &str, state: &str, best: &str| format!(
             r#"{{"id":"{id}","title":"{title}","section":"linux","level":"{level}","kind":"{kind}","bloc":1,"skills":[{skills}],"difficulty":"","duration":"30m","runtime":"shell","state":"{state}","best":{best},"guide_allowed":true,"guide_url":"https://exemple.fr/guides/{id}/"}}"#);
         let labs = [
@@ -1608,8 +1683,16 @@ impl Dashboard {
 "traces":[
 {{"id":"ansible-20261209-181500-setup","size":48213,"modified":"2026-12-09 18:15"}},
 {{"id":"ansible-20261209-120300-clean","size":9120,"modified":"2026-12-09 12:03"}}]}},
-"active_lab":"b","resume_lab":"b","account":{{"state":"local_session","portal":"portail.exemple.fr","last_sync":"2026-12-09 18:20 · written · +3 · 12"}},"error":null}}"#,
-            sel = if catalogs { "demo" } else { "demo" });
+"active_lab":"b","resume_lab":"b","account":{{"state":"local_session","portal":"portail.exemple.fr","last_sync":"2026-12-09 18:20 · envoyé · +3"}},"error":null}}"#,
+            sel = "demo");
+        json
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preview(rows: usize, cols: usize, screen: &str) -> String {
+        let catalogs = screen == "catalogs";
+        let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
+        let json = Self::preview_json();
         d.receive(json.as_bytes());
         d.catalog_view = catalogs;
         match screen {
@@ -1627,6 +1710,27 @@ impl Dashboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_check_date_reads_without_seconds_offset_or_t() {
+        assert_eq!(short_date("2026-12-09T20:30:23+00:00"), "2026-12-09 20:30");
+        assert_eq!(short_date("2026-12-09 18:00"), "2026-12-09 18:00");
+    }
+
+    #[test]
+    fn the_account_line_has_no_dangling_separator_without_a_portal() {
+        assert_eq!(account_line(true, "unavailable", ""), "Portail indisponible");
+        assert_eq!(account_line(true, "unavailable", "  "), "Portail indisponible");
+        assert_eq!(account_line(true, "local_session", "portail.fr"), "Session locale valide · portail.fr");
+    }
+
+    #[test]
+    fn a_long_level_is_shortened_with_an_ellipsis_in_the_labs_table() {
+        let mut d = Dashboard::default();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"Un lab","section":"s","level":"kubernetes-fundamentals","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        let rows: Vec<String> = d.build(30, 110).visible_rows();
+        assert!(rows.iter().any(|r| r.contains("kuber…")), "{rows:?}");
+    }
+
     #[test]
     fn search_combines_title_and_skills_without_case() {
         let mut d = Dashboard::default();
@@ -1763,6 +1867,65 @@ mod tests {
         assert!(tall.contains(crate::brand::ICON[0].trim()));
         assert!(tall.contains(crate::brand::ICON[4].trim()));
         assert!(!short.contains(crate::brand::ICON[0].trim()));
+    }
+
+    fn preview_rows(rows: usize, cols: usize, screen: &str) -> (Dashboard, Vec<String>) {
+        let mut d = Dashboard { lang: "fr".into(), allowed: true, ..Dashboard::default() };
+        // Same data as the developer preview: lab `b` is active.
+        d.receive(Dashboard::preview_json().as_bytes());
+        match screen {
+            "settings" => d.admin_view = Some(AdminView::Settings),
+            "search" => d.global_view = true,
+            "confirm" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
+            _ => {}
+        }
+        let text = d.build(rows, cols).visible_rows();
+        (d, text)
+    }
+
+    #[test]
+    fn the_stacked_layout_shares_the_header_and_the_active_lab_band() {
+        let (_, wide) = preview_rows(36, 120, "dashboard");
+        let (_, small) = preview_rows(22, 70, "dashboard");
+        for rows in [&wide, &small] {
+            assert!(rows.iter().any(|r| r.contains("⬢ dsoxlab   Espace de formation")), "{rows:?}");
+            // The title of the active lab, never its bare identifier.
+            let band = rows.iter().find(|r| r.contains("LAB ACTIF")).unwrap();
+            assert!(band.contains("DEMONSTRATION Permissions et utilisateurs"), "{band}");
+            assert!(!rows.iter().any(|r| r.contains("Environnement actif")));
+            assert!(rows.last().unwrap().contains(" q  Quitter"));
+        }
+        // Key caps, not tab-like buttons: the cap and its label are two cells apart.
+        assert!(small.iter().any(|r| r.contains(" s  Lancer") && r.contains(" r  Reprendre") && r.contains(" x  Nettoyer")));
+        assert!(small.iter().any(|r| r.contains(" l  Connexion")));
+    }
+
+    #[test]
+    fn every_screen_says_how_to_go_back_and_how_to_quit_in_the_same_words() {
+        for (rows, cols) in [(36, 120), (22, 70)] {
+            for screen in ["settings", "search"] {
+                let (_, text) = preview_rows(rows, cols, screen);
+                let bar = text.last().unwrap();
+                assert!(bar.contains(" Esc  Retour") && bar.contains(" q  Quitter"), "{screen} {cols}: {bar}");
+            }
+            let (_, text) = preview_rows(rows, cols, "confirm");
+            let bar = text.last().unwrap();
+            assert!(bar.contains(" Entrée  Confirmer") && bar.contains(" Esc  Annuler"), "{cols}: {bar}");
+            assert!(!text.iter().any(|r| r.contains('↵') || r.contains("[Entrée]")));
+            // The action and its lab in plain words, never `clean · demo · b`.
+            assert!(text.iter().any(|r| r.contains("Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs")), "{text:?}");
+            assert!(!text.iter().any(|r| r.contains("clean · demo")));
+        }
+    }
+
+    #[test]
+    fn the_last_send_line_and_the_guide_link_carry_no_stray_mark() {
+        let (_, rows) = preview_rows(36, 120, "dashboard");
+        let send = rows.iter().find(|r| r.contains("Dernier envoi")).unwrap();
+        assert!(send.contains("envoyé") && !send.contains("written"));
+        let guide = rows.iter().find(|r| r.contains("Guide :")).unwrap();
+        assert!(!guide.contains('▏') && !guide.contains(" | "));
+        assert!(guide.contains("(clic : copier)"));
     }
 
     #[test]

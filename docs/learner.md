@@ -482,16 +482,36 @@ dsoxlab run <id> --target <target> --immersive
 
 Click the titles of the stacked Challenge, Course and Check panes on the left.
 The work terminal on the right stays available when you switch documents.
-F6 changes focus; Alt+q (or F10) closes the workspace. Usual Ctrl shortcuts in Vim are
+F6 changes focus; F10 closes the workspace. Usual Ctrl shortcuts in Vim are
 passed to the terminal; F6 and F10 are reserved. Results are not automatically
 sent to a portal.
 
 **Keys of the workspace.** F6 moves the focus between the course column and the
 terminal, F7 and F8 move up and down inside a column, **F9 opens a second
 terminal** (floating, same directory and same SSH connection as the first one;
-`exit` closes it), F10 or Alt+q quits. In the course panel: arrows or `j` `k`
+`exit` closes it). In the course panel: arrows or `j` `k`
 move one line, Page Up/Down, Space and `b` move one screen (minus two lines), the
 wheel moves three lines per notch, Home and End jump to the ends.
+
+**Leaving.** The same three keys mean the same thing on every screen:
+
+| Key | Where | Effect |
+| --- | --- | --- |
+| `q` | learning workspace | quit DSOXLab |
+| Alt+q | in a lab | go back to the learning workspace; the lab stays open in its tab |
+| Alt+w | in a lab opened from the learning workspace | close the tab of this lab |
+| F10 | everywhere | quit DSOXLab |
+| Esc | everywhere | go back one step, close a window, cancel |
+
+A lab started with `--immersive` from the command line has no learning workspace to go
+back to: there, Alt+q quits like F10. The bar at the bottom of the screen always
+says what Alt+q does in the current session.
+
+**Views and actions of a lab.** `1`, `2` and `3` (or Tab) switch between Course,
+Challenge and Results. The other keys are actions, drawn as key caps: `4` checks
+the lab (it runs the verification and grades it), `g` opens the online guide,
+`h` asks for a hint, `?` opens the help. When a page could not be loaded, it says
+so and `R` runs the command again.
 
 **Hints.** Press `h` in the course panel. A window announces the cost of the next
 hint and what you already spent; nothing is charged yet. Press `o` (or `y`) to see
@@ -527,7 +547,7 @@ It neither installs Zellij nor changes your personal configuration. Omit
 2. Read the brief and course, then edit a file with Vim in SSH.
 3. Check Ctrl-W, Ctrl-C and Escape in Vim; switch panes without losing SSH.
 4. Run checks twice and verify results and history on the workstation.
-5. Close with Alt+q and verify that the VMs and results remain available.
+5. Close with F10 and verify that the VMs and results remain available.
 6. Repeat with another --target and verify SSH and check address the same VM.
 7. Test a shell lab, local VM session and multi-host lab; verify cwd, opened hosts and validation.
 

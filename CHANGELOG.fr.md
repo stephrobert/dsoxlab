@@ -9,6 +9,36 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Modifié
+
+- **Une seule apparence pour l'espace Zellij, espace de formation comme lecteur de
+  lab.** Les deux écrans portent le même en-tête (la pastille `dsoxlab`, puis
+  l'endroit où l'on se trouve) et dessinent chaque action comme une touche
+  suivie de son libellé. Dans un lab, `1` `2` `3` sont les vues et restent des
+  onglets ; `4 Valider`, `g Guide`, `h Indice` et `? Aide` sont des actions et
+  ne ressemblent plus à un quatrième onglet. La rangée tient sur une ligne dès
+  46 colonnes : les libellés raccourcissent par paliers au lieu de passer à la
+  ligne.
+- **Les mêmes touches font sortir de la même façon partout.** `q` quitte depuis
+  l'espace de formation, Alt+q revient à l'espace de formation depuis un lab, F10
+  quitte, Esc revient d'un cran. Un lab lancé seul avec `--immersive` n'a pas
+  d'espace de formation : Alt+q y quitte, et la barre du bas le dit. Les noms de
+  panneaux ne promettent plus que F10.
+- **Le petit espace de formation ressemble au grand** : même en-tête, et le bandeau
+  du lab actif affiche le titre du lab au lieu de son identifiant. La
+  confirmation nomme l'action et le lab en clair.
+- **L'en-tête d'un lab affiche le titre du lab** plutôt que son identifiant.
+
+### Corrigé
+
+- **Une page qui n'a pas pu se charger propose un geste.** Elle donne le code de
+  sortie, `R` relance la commande, et la page nomme la commande à essayer dans
+  le terminal.
+- **La ligne « Dernier envoi » est traduite** : une date lisible et un mot
+  (`envoyé`, `déjà à jour`, `refusé`) au lieu d'un symbole seul.
+- **Plus de trait parasite après l'adresse du guide**, qui passait pour un
+  curseur ; la ligne indique qu'un clic la copie.
+
 ## [0.12.1] - 2026-12-09
 
 ### Ajouté

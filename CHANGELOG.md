@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One look for the Zellij workspace, learning workspace and lab reader alike.** Both
+  screens now carry the same header (the `dsoxlab` chip, then where you are) and
+  draw every action as a key cap followed by its label. In a lab, `1` `2` `3`
+  are the views and stay tabs; `4 Check`, `g Guide`, `h Hint` and `? Help` are
+  actions and no longer look like a fourth tab. The row fits on one line from 46
+  columns up: labels shorten step by step instead of wrapping.
+- **The same keys leave the same way everywhere.** `q` quits from the learning workspace,
+  Alt+q goes back to the learning workspace from a lab, F10 quits, Esc goes back one
+  step. A lab started with `--immersive` on its own has no learning workspace: Alt+q
+  quits there, and the bottom bar says so. The pane names only promise F10.
+- **The small learning workspace matches the large one**: same header, and the active lab
+  band shows the title of the lab instead of its identifier. The confirmation
+  names the action and the lab in plain words.
+- **The lab header shows the title of the lab** rather than its identifier.
+
+### Fixed
+
+- **A page that failed to load offers a gesture.** It gives the exit code, `R`
+  runs the command again, and the page names the CLI command to try.
+- **The "Last send" line is translated**: a readable date and a word (`sent`,
+  `already up to date`, `refused`) instead of a bare symbol.
+- **No stray mark after the guide address**, which read as a text cursor; the
+  line now says that a click copies it.
+
 ## [0.12.1] - 2026-12-09
 
 ### Added

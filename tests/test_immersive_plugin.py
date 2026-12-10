@@ -150,3 +150,37 @@ def test_paste_bar_sits_above_the_terminal(tmp_path: Path, monkeypatch: pytest.M
     )
     assert 'role "pastebar"' in layout
     assert layout.index('role "pastebar"') < layout.index("pane name=")
+
+
+def test_reader_gets_the_lab_title_and_knows_where_alt_q_leads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le lecteur affiche le titre du lab, et sait si Alt+q revient au tableau de bord."""
+    monkeypatch.delenv(immersive.VARIABLE_LAYOUT, raising=False)
+    monkeypatch.delenv(immersive.VARIABLE_FICHIER_DISPOSITION, raising=False)
+    spec = SessionSpec(command=["bash"])
+    plugin = tmp_path / "plugin.wasm"
+    alone = immersive.construire_layout(
+        tmp_path, "demo", None, spec, plugin=plugin, title="Services\tsystemd \"vite\"\n",
+    )
+    # Header, reader, paste bar and footer: the same title, without control characters.
+    assert alone.count('title "Services systemd \\"vite\\""') == 4
+    assert alone.count('tabs "false"') == 4
+    assert 'tabs "true"' not in alone
+    # The identifier stays what the commands use.
+    assert alone.count('lab "demo"') == 4
+    monkeypatch.setenv(immersive.VARIABLE_FICHIER_DISPOSITION, str(tmp_path / "layout.kdl"))
+    in_dashboard = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
+    assert in_dashboard.count('tabs "true"') == 4
+    assert in_dashboard.count('title ""') == 4
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_terminal_names_promise_only_what_every_session_does(lang: str) -> None:
+    """Alt+q quitte ou revient au tableau de bord selon la session : le nom du panneau ne cite que F10."""
+    from dsoxlab.i18n import _load
+
+    strings = _load(lang)
+    for key in ("immersive_terminal", "immersive_local_terminal", "immersive_console_wsl"):
+        assert "Alt+q" not in strings[key], key
+        assert "F10" in strings[key], key

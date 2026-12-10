@@ -137,7 +137,7 @@ STRINGS: dict[str, str] = {
     "immersive_console_wsl":
         "WSL sans Terminal Windows : la console Windows standard affiche les emoji "
         "en carrés et peut écrire du texte brut. Le Terminal Windows est conseillé "
-        "(F9 ouvre un second terminal, Alt+q quitte).",
+        "(F9 ouvre un second terminal, F10 quitte).",
     "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
     "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
     "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
@@ -145,8 +145,8 @@ STRINGS: dict[str, str] = {
     "immersive_challenge": "Challenge",
     "immersive_course": "Cours",
     "immersive_check": "Validation - Entrée pour lancer",
-    "immersive_terminal": "SSH - F6 colonne / F7 F8 panneau / F10 ou Alt+q quitter",
-    "immersive_local_terminal": "Terminal local - F6 colonne / F7 F8 panneau / F10 ou Alt+q quitter",
+    "immersive_terminal": "SSH - F6 colonne / F7 F8 panneau / F10 quitter",
+    "immersive_local_terminal": "Terminal local - F6 colonne / F7 F8 panneau / F10 quitter",
     "immersive_failed": "Zellij a quitté avec le code {code}. Le lab reste prêt ; vous pouvez utiliser le mode CLI habituel.",
     "opt_check_target":   "Cible sur laquelle valider (override la cible de session). Doit matcher un runtime.targets[].name : les tests tournent sur cet hôte.",
     "unknown_target":     "Cible '{target}' inconnue pour ce lab. Cibles déclarées : {declared}.",
@@ -191,7 +191,7 @@ STRINGS: dict[str, str] = {
     "workspace_confirm_remove": "Supprimer le catalogue et ses fichiers locaux ? [oui/non] ",
     "workspace_cancelled": "Annulé",
     "workspace_exit": "{action} : code de sortie {code}",
-    "workspace_return": "Entrée : retour au tableau de bord",
+    "workspace_return": "Entrée : retour à l'espace de formation",
     "workspace_plugin_required": "Le plugin WASM DSOXLab est requis ; installez le paquet qui l’embarque.",
     "workspace_refused": "Action refusée : {detail}",
     "workspace_bad_receipt": "Accusé de réception indisponible",
@@ -2557,6 +2557,12 @@ hors ligne, elle se tait.
         'à jour  ',
     'push_historique_failed':
         'refusé  ',
+    'workspace_last_sync_written':
+        'envoyé',
+    'workspace_last_sync_current':
+        'déjà à jour',
+    'workspace_last_sync_failed':
+        'refusé',
     'workspace_last_sync':
         'Dernier envoi',
     'opt_push_dry_run':

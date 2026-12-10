@@ -133,8 +133,11 @@ def _last_sync(root: Path) -> str:
     if not last:
         return ""
     item = last[0]
-    mark = {"written": "✓", "current": "=", "failed": "✗"}[item["outcome"]]
-    return f"{item['at'][:16]} {mark} +{item['added']}"
+    # A word in the learner's language, never the raw outcome nor a bare symbol.
+    parts = [item["at"][:16].replace("T", " "), _("workspace_last_sync_" + item["outcome"])]
+    if item["outcome"] == "written":
+        parts.append(f"+{item['added']}")
+    return " · ".join(parts)
 
 
 def _active(root: Path) -> tuple[str | None, str | None]:

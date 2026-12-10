@@ -217,14 +217,26 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
     )
 
 
+def _dans_un_tableau_de_bord() -> bool:
+    """Le lab s'ouvre dans un onglet du tableau de bord : Alt+q y revient au lieu de quitter."""
+    return bool(os.environ.get(VARIABLE_FICHIER_DISPOSITION))
+
+
+def _titre_affichable(title: str) -> str:
+    """Le titre du lab, pour l'affichage seul : sans caractère de contrôle, et borné."""
+    return "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in title).strip()[:120]
+
+
 def _plugin_pane(
     plugin: Path, root: Path, lab_id: str, target: str | None, *, draft: bool,
-    global_chrome: bool = False,
+    global_chrome: bool = False, title: str = "",
 ) -> str:
     fields = {
         "python": sys.executable,
         "root": str(root),
         "lab": lab_id,
+        "title": _titre_affichable(title),
+        "tabs": "true" if _dans_un_tableau_de_bord() else "false",
         "target": target or "",
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
@@ -242,12 +254,13 @@ def _plugin_pane(
     )
 
 
-def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None) -> str:
+def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None, title: str = "") -> str:
     """A passive full-width pane; no interpreter or repository access supplied."""
     fields = {
-        "tabs": "true" if os.environ.get(VARIABLE_FICHIER_DISPOSITION) else "false",
+        "tabs": "true" if _dans_un_tableau_de_bord() else "false",
         "role": role,
         "lab": lab_id,
+        "title": _titre_affichable(title),
         "target": target or "",
         "lang": langue_a_transmettre(),
         "theme": theme_actif(),
@@ -289,23 +302,28 @@ def construire_layout(
     plugin: Path | None = None,
     additional: tuple[tuple[str, SessionSpec], ...] = (),
     primary_name: str | None = None,
+    title: str = "",
 ) -> str:
-    """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles."""
+    """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles.
+
+    `title` est le titre du lab : l'en-tête l'affiche à la place de l'identifiant,
+    comme le fait le tableau de bord. Les commandes, elles, gardent `lab_id`.
+    """
     terminal = _terminaux(root, spec, additional, primary_name=primary_name)
     if plugin is not None:
         chrome = chrome_actif()
-        reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome)
+        reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome, title=title)
         if chrome:
             # A one-row bar above the terminal: the paste button lives next to where the text lands.
             terminal = (
                 'pane split_direction="horizontal" {\n'
-                + _chrome_pane(plugin, "pastebar", lab_id, target) + terminal + "}\n"
+                + _chrome_pane(plugin, "pastebar", lab_id, target, title) + terminal + "}\n"
             )
         body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
         if chrome:
             return (
-                "layout {\n" + _chrome_pane(plugin, "header", lab_id, target)
-                + body + _chrome_pane(plugin, "footer", lab_id, target) + "}\n"
+                "layout {\n" + _chrome_pane(plugin, "header", lab_id, target, title)
+                + body + _chrome_pane(plugin, "footer", lab_id, target, title) + "}\n"
             )
         return "layout {\n" + body + "}\n"
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
@@ -360,6 +378,7 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
         layout = construire_layout(
             root, lab.id, selected, spec, draft=lab.is_draft,
             plugin=plugin_experimental(), additional=extra, primary_name=name,
+            title=lab.title,
         )
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc

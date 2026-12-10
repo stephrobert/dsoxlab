@@ -137,7 +137,7 @@ STRINGS: dict[str, str] = {
     "immersive_console_wsl":
         "WSL without Windows Terminal: the standard Windows console draws emoji as "
         "boxes and may print raw text. Windows Terminal is recommended "
-        "(F9 opens a second terminal, Alt+q quits).",
+        "(F9 opens a second terminal, F10 quits).",
     "immersive_nested": "Leave the existing Zellij session before running --immersive.",
     "immersive_tty": "Immersive mode requires an interactive terminal.",
     "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
@@ -145,8 +145,8 @@ STRINGS: dict[str, str] = {
     "immersive_challenge": "Challenge",
     "immersive_course": "Course",
     "immersive_check": "Check - Enter to run",
-    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 or Alt+q quit",
-    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 or Alt+q quit",
+    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 quit",
+    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 quit",
     "immersive_failed": "Zellij exited with code {code}. The lab remains ready; you can use the normal CLI.",
     "opt_check_target":  "Target to validate against (overrides the session target). Must match a runtime.targets[].name: the tests run on that host.",
     "unknown_target":    "Unknown target '{target}' for this lab. Declared targets: {declared}.",
@@ -190,7 +190,7 @@ STRINGS: dict[str, str] = {
     "workspace_confirm_remove": "Remove catalog and its local files? [yes/no] ",
     "workspace_cancelled": "Cancelled",
     "workspace_exit": "{action}: exit {code}",
-    "workspace_return": "Press Enter to return to the dashboard",
+    "workspace_return": "Press Enter to return to the learning workspace",
     "workspace_plugin_required": "DSOXLab WASM plugin required; install the packaged build.",
     "workspace_refused": "Action refused: {detail}",
     "workspace_bad_receipt": "Push receipt unavailable",
@@ -2501,6 +2501,12 @@ silent.
         'current ',
     'push_historique_failed':
         'failed  ',
+    'workspace_last_sync_written':
+        'sent',
+    'workspace_last_sync_current':
+        'already up to date',
+    'workspace_last_sync_failed':
+        'refused',
     'workspace_last_sync':
         'Last send',
     'opt_push_dry_run':

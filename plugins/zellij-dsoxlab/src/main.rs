@@ -73,6 +73,8 @@ struct Page {
     result: Option<ResultView>,
     // Position in a course split into sections.
     nav: Option<Nav>,
+    // The command behind this page failed: the reader offers to run it again.
+    failed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -425,6 +427,8 @@ struct Config {
     python: String,
     root: String,
     lab: String,
+    // Human title of the lab, for display only: commands keep using `lab`.
+    title: String,
     target: String,
     lang: String,
     draft: bool,
@@ -442,6 +446,7 @@ impl Config {
             python: get("python"),
             root: get("root"),
             lab: get("lab"),
+            title: ui::safe_line(&get("title")),
             target: get("target"),
             lang: get("lang"),
             draft: get("draft") == "true",
@@ -459,6 +464,17 @@ impl Config {
 
     fn fr(&self) -> bool {
         self.lang == "fr"
+    }
+
+    /// What the header shows: the title of the lab, its identifier when no title was given.
+    fn lab_name(&self) -> &str {
+        if self.title.trim().is_empty() { &self.lab } else { self.title.trim() }
+    }
+
+    /// The words of the shared header: `lab · target`.
+    fn context(&self) -> String {
+        let target = if self.target.is_empty() { "local" } else { &self.target };
+        format!("{} · {target}", self.lab_name())
     }
 
     fn argv(&self, action: Action) -> Vec<String> {
@@ -718,6 +734,34 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     result
 }
 
+/// How to leave, in the same words on every screen: Alt+q goes back to the
+/// dashboard when the session has one, F10 quits. Without a dashboard there is
+/// nowhere to go back to, so Alt+q quits.
+fn leave_hints(tabs: bool, fr: bool) -> Vec<(&'static str, &'static str, u8)> {
+    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+    if tabs {
+        vec![("Alt+q", tr("Espace de formation", "Learning workspace"), 0), ("F10", tr("Quitter", "Quit"), 0)]
+    } else {
+        vec![("Alt+q", tr("Quitter", "Quit"), 0)]
+    }
+}
+
+/// What the page says when its command failed: what happened, then what to do.
+fn failure_text(action: Action, code: Option<i32>, lab: &str, fr: bool) -> String {
+    let command = match action {
+        Action::Check => "check",
+        Action::Challenge => "challenge",
+        _ => "course",
+    };
+    let code = code.map_or(String::new(), |c| format!(" (code {c})"));
+    let lab = ui::safe_line(lab);
+    if fr {
+        format!("La commande n'a pas abouti{code}.\n\nR : réessayer.\n\nSi l'erreur revient, lancez dans le terminal :\n    dsoxlab {command} {lab}")
+    } else {
+        format!("The command did not complete{code}.\n\nR: try again.\n\nIf the error comes back, run in the terminal:\n    dsoxlab {command} {lab}")
+    }
+}
+
 /// What the user reads after asking for the online guide. The engine prints
 /// the validated URL first; a third line means no browser could be opened.
 fn guide_toast(code: Option<i32>, stdout: &[u8], fr: bool) -> String {
@@ -843,8 +887,14 @@ fn main() {
         _ => View::Course,
     };
     let mut demo = Ui {
-        config: Config { role: args.get(4).filter(|v| matches!(v.as_str(), "header" | "footer")).cloned().unwrap_or_default(), theme: Theme::parse(&std::env::var("DSOXLAB_IMMERSIVE_THEME").unwrap_or_default()), lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
-            lang: "fr".into(), ..Config::default() },
+        config: Config { role: args.get(4).filter(|v| matches!(v.as_str(), "header" | "footer" | "pastebar")).cloned().unwrap_or_default(), theme: Theme::parse(&std::env::var("DSOXLAB_IMMERSIVE_THEME").unwrap_or_default()), lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
+            title: "DEMONSTRATION Services systemd".into(),
+            // A valid configuration, so the preview shows the actions as a learner sees them.
+            python: "/usr/bin/python3".into(), root: "/".into(),
+            // The layout a lab really gets: chrome panes around the reader, inside a dashboard session.
+            global_chrome: std::env::var("DSOXLAB_PREVIEW_CHROME").is_ok(),
+            tabs: std::env::var("DSOXLAB_PREVIEW_TABS").is_ok(),
+            lang: std::env::var("DSOXLAB_PREVIEW_LANG").unwrap_or_else(|_| "fr".into()), ..Config::default() },
         allowed: true, selected: view, score: (view == View::Results).then_some((60, 100)), ..Ui::default()
     };
     let course = "# DEMONSTRATION · Les services systemd\n\nUn **service** est une unité que `systemd` démarre, surveille et redémarre.\n\n## Afficher le statut\n\n```bash\nsystemctl status nginx   # état détaillé\njournalctl -u nginx -n 20\n```\n\n> [!WARNING]\n> Ne désactivez jamais `sshd` sur une machine distante.\n\n| Commande | Effet |\n|---|---|\n| `enable` | démarre au boot |\n| `disable` | ne démarre plus au boot |\n\n- Étape 1 : lire l'état\n  - actif ou inactif\n- Étape 2 : corriger\n";
@@ -870,6 +920,10 @@ fn main() {
         ],
     });
     demo.pages.insert(view, Page { text: text.into(), loaded: true, markdown: view != View::Results, result, ..Page::default() });
+    if args.get(4).map(String::as_str) == Some("failed") {
+        let text = failure_text(Action::Course, Some(2), &demo.config.lab, demo.config.fr());
+        demo.pages.insert(View::Course, Page { text, loaded: true, failed: true, ..Page::default() });
+    }
     print!("{}", demo.build_frame(rows, cols).ansi());
 }
 
@@ -941,11 +995,7 @@ impl Ui {
         let Some(id) = context.get("request_id").and_then(|id| id.parse::<u64>().ok()) else { return };
         let Some(action) = self.pending.remove(&id) else { return };
         let fr = self.config.fr();
-        let failure = if fr {
-            "Commande en échec. Consultez la CLI DSOXLab sur l’hôte."
-        } else {
-            "Command failed. Consult the DSOXLab CLI on the host."
-        };
+        let failure = failure_text(action, code, &self.config.lab, fr);
         if action == Action::Guide {
             self.toast = guide_toast(code, stdout, fr);
             return;
@@ -988,12 +1038,14 @@ impl Ui {
             if fr { "Réponse trop volumineuse. Utilisez la CLI." }
             else { "Response too large. Use the CLI." }.into()
         } else if action == Action::Check && matches!(code, Some(0 | 1)) {
-            check_summary(stdout, fr).unwrap_or_else(|| failure.into())
+            check_summary(stdout, fr).unwrap_or_else(|| failure.clone())
         } else if let Some(d) = &document {
             d.markdown.clone()
         } else {
-            failure.into()
+            failure.clone()
         };
+        // Only the failure text is on the page: offer to run the command again.
+        let failed = text == failure;
         let width = context.get("cols").and_then(|c| c.parse::<usize>().ok()).unwrap_or(0);
         let ok_document = document.is_some();
         let result = if action == Action::Check && matches!(code, Some(0 | 1)) && stdout.len() <= 2 * 1024 * 1024 {
@@ -1004,7 +1056,8 @@ impl Ui {
             else { self.pages.get(&view).map_or(0, |p| p.scroll) };
         self.sel = None;
         self.pages.insert(view, Page {
-            text, loaded: true, width, scroll, markdown: ok_document, result, nav, ..Page::default()
+            text, loaded: true, width, scroll, markdown: ok_document, result, nav, failed,
+            ..Page::default()
         });
     }
 
@@ -1080,6 +1133,21 @@ impl Ui {
             Control::Filter => self.filter = (self.filter + 1) % 3,
             Control::Prev => if self.can_go(-1) { self.start(Action::Prev) },
             Control::Next => if self.can_go(1) { self.start(Action::Next) },
+            Control::Retry => if let Some(action) = self.retry_action() { self.start(action) },
+        }
+    }
+
+    /// The command to run again for the visible page, when the last one failed.
+    /// A failed check is run again too: it recorded nothing.
+    fn retry_action(&self) -> Option<Action> {
+        if self.busy(self.selected) { return None; }
+        let failed = self.pages.get(&self.selected).is_some_and(|p| p.failed);
+        match self.selected {
+            View::Course if failed => Some(Action::Course),
+            View::Challenge if failed => Some(Action::Challenge),
+            View::Results if failed => Some(Action::Check),
+            View::Results if self.history_failed => Some(Action::History),
+            _ => None,
         }
     }
 
@@ -1367,8 +1435,8 @@ impl Ui {
         };
         match popup {
             HintPopup::Asking(d) => {
-                frame.button(tr("Oui, voir l'indice [o]", "Yes, show the hint [y]"), Control::HintYes, Style::Primary, true);
-                frame.button(tr("Non [n]", "No [n]"), Control::HintNo, Style::Button, true);
+                frame.action(tr("o", "y"), tr("Oui, voir l'indice", "Yes, show the hint"), Control::HintYes, true, true);
+                frame.action("n", tr("Non", "No"), Control::HintNo, true, false);
                 lines.push((if fr {
                     format!("Cet indice coûte {} pts.", d.cost)
                 } else {
@@ -1390,7 +1458,7 @@ impl Ui {
                 lines.push((tr("Lecture de l'indice…", "Reading the hint…").to_owned(), Style::Muted));
             }
             HintPopup::Revealed(d, text) => {
-                frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+                frame.action("Esc", tr("Fermer", "Close"), Control::CloseHelp, true, false);
                 lines.push((text.clone(), Style::Normal));
                 lines.push((String::new(), Style::Normal));
                 lines.push((if fr {
@@ -1400,7 +1468,7 @@ impl Ui {
                 }, Style::Muted));
             }
             HintPopup::Message(text) => {
-                frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+                frame.action("Esc", tr("Fermer", "Close"), Control::CloseHelp, true, false);
                 lines.push((text.clone(), Style::Normal));
             }
         }
@@ -1411,7 +1479,7 @@ impl Ui {
             wrap(line, width).into_iter().map(move |l| (l, *style)));
         for (line, style) in wrapped.take(inner) { frame.inner_line(&line, style); }
         match popup {
-            HintPopup::Asking(_) => frame.hint_bar(&[("o", tr("Voir", "Show"), 0), ("n / Esc", tr("Annuler", "Cancel"), 1)]),
+            HintPopup::Asking(_) => frame.hint_bar(&[(tr("o", "y"), tr("Voir", "Show"), 0), ("n / Esc", tr("Annuler", "Cancel"), 1)]),
             HintPopup::Working => frame.hint_bar(&[("…", tr("En cours", "Running"), 0)]),
             _ => frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]),
         }
@@ -1443,24 +1511,25 @@ impl Ui {
         // Full-width passive bars are separate real Zellij panes.
         // They do not execute actions, grade or show cached results.
         if self.config.role == "pastebar" {
-            frame.button(tr("v Coller le code copié dans ce terminal", "v Paste the copied code into this terminal"),
-                Control::Paste, Style::Primary, true);
+            frame.action("v", tr("Coller le code copié dans ce terminal", "Paste the copied code into this terminal"),
+                Control::Paste, true, false);
             return frame;
         }
         if self.config.role == "header" {
-            let target = if self.config.target.is_empty() { "local" } else { &self.config.target };
+            // Same chip and same band as the dashboard: one application, two screens.
+            let context = self.config.context();
             if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
+                let offset = brand::ICON[0].chars().count();
                 for (i, glyphs) in brand::ICON.iter().enumerate() {
                     frame.span(glyphs, Style::H2);
-                    match i {
-                        1 => frame.span("  DSOXLab  /  Workspace", Style::Strong),
-                        2 => frame.span(&format!("  {}  /  {}", self.config.lab, target), Style::Normal),
-                        _ => {}
-                    }
-                    frame.newline();
+                    if i == 1 {
+                        frame.region(1, offset, cols);
+                        frame.brand_bar(&format!("Lab  ▸  {context}"));
+                        frame.region(2, 0, cols);
+                    } else { frame.newline(); }
                 }
             } else {
-                frame.line(&format!(" DSOXLab  /  {}  /  {} ", self.config.lab, target), Style::Header);
+                frame.brand_bar(&format!("Lab  ▸  {context}"));
             }
             return frame;
         }
@@ -1470,22 +1539,17 @@ impl Ui {
                 ("F6", tr("Changer de panneau", "Switch pane"), 0),
                 ("F7/F8", tr("Haut/bas", "Up/down"), 3),
                 ("F9", tr("Terminal +", "Terminal +"), 2),
-            ].into_iter().chain(if self.config.tabs {
-                [("Alt+q", tr("Tableau de bord", "Dashboard"), 0), ("F10", tr("Quitter", "Quit"), 0)]
-            } else {
-                [("Alt+q", tr("Quitter", "Quit"), 0), ("", "", 0)]
-            }).filter(|h| !h.0.is_empty()).collect::<Vec<_>>().as_slice());
+            ].into_iter().chain(leave_hints(self.config.tabs, fr)).collect::<Vec<_>>().as_slice());
             return frame;
         }
         if rows < 16 || cols < 24 {
-            frame.line(" DSOXLab ", Style::Header);
+            frame.brand_bar("Lab");
             frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
             frame.line("1 / 2 / 3 / 4", Style::Normal);
             return frame;
         }
-        let target = if self.config.target.is_empty() { tr("local", "local") } else { &self.config.target };
         if !self.config.global_chrome {
-            frame.line(&format!(" DSOXLab  ▸  {} · {} ", self.config.lab, target), Style::Header);
+            frame.brand_bar(&format!("Lab  ▸  {}", self.config.context()));
         }
 
         if self.hint.is_some() {
@@ -1493,7 +1557,7 @@ impl Ui {
             return frame;
         }
         if self.targets_open {
-            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::Targets, Style::Button, true);
+            frame.action("Esc", tr("Fermer", "Close"), Control::Targets, true, false);
             frame.end_buttons();
             frame.line(tr(" Terminal destinataire", " Destination terminal"), Style::H2);
             let count = rows.saturating_sub(5).max(1);
@@ -1509,7 +1573,7 @@ impl Ui {
             return frame;
         }
         if self.help_open {
-            frame.button(tr("Fermer [Esc]", "Close [Esc]"), Control::CloseHelp, Style::Active, true);
+            frame.action("Esc", tr("Fermer", "Close"), Control::CloseHelp, true, false);
             frame.end_buttons();
             let inner = frame.boxed(tr("Aide", "Help"), "");
             let mut lines: Vec<(String, Style)> = Vec::new();
@@ -1542,7 +1606,8 @@ impl Ui {
                     tr("n  section suivante · p  précédente", "n  next section · p  previous"),
                 ]),
                 (tr("Validation", "Check"), vec![
-                    tr("4  lancer la validation", "4  run the check"),
+                    tr("4  valider : lancer la vérification, qui note le lab", "4  check: run the verification, which grades the lab"),
+                    tr("R  réessayer quand un chargement a échoué", "R  try again when loading failed"),
                     tr("h  demander un indice (coûte des points, confirmation)", "h  ask for a hint (costs points, asks first)"),
                     tr("g  ouvrir le guide web (sur l'hôte)", "g  open the web guide (on the host)"),
                 ]),
@@ -1550,7 +1615,9 @@ impl Ui {
                     tr("F5  plein écran / retour · F6  colonne", "F5  fullscreen / restore · F6  column"),
                     tr("F7 / F8  panneau haut / bas", "F7 / F8  pane up / down"),
                     tr("F9  nouveau terminal (flottant)", "F9  new terminal (floating)"),
-                    tr("Alt+q ou F10  quitter", "Alt+q or F10  quit"),
+                    if self.config.tabs { tr("Alt+q  revenir à l'espace de formation · Alt+w  fermer ce lab", "Alt+q  back to the learning workspace · Alt+w  close this lab") }
+                    else { tr("Alt+q  quitter (aucun espace de formation dans cette session)", "Alt+q  quit (no learning workspace in this session)") },
+                    tr("F10  quitter DSOXLab", "F10  quit DSOXLab"),
                     tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys."),
                 ]),
             ] {
@@ -1561,46 +1628,63 @@ impl Ui {
                 lines.push((String::new(), Style::Normal));
             }
             for (line, style) in lines.iter().take(inner) { frame.inner_line(line, *style); }
-            frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0), ("Alt+q", tr("Quitter", "Quit"), 1)]);
+            frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]);
             return frame;
         }
 
-        // Short labels on a narrow pane keep the tabs on one row.
-        let narrow = cols < 46;
-        for (view, label, control) in [
-            (View::Course, if narrow { tr("1 Cours", "1 Learn") } else { tr("1 Cours", "1 Course") }, Control::Course),
-            (View::Challenge, if narrow { "2 Défi" } else { tr("2 Challenge", "2 Challenge") }, Control::Challenge),
-            (View::Results, if narrow { tr("3 Rés.", "3 Res.") } else { tr("3 Résultats", "3 Results") }, Control::Results),
-        ] {
+        // Views are tabs (1 2 3). Actions are key caps, the same as on the dashboard.
+        // Labels shrink step by step until the whole row fits the pane.
+        let checking = self.busy(View::Results);
+        let paste_shown = !self.config.global_chrome;
+        let preview = if self.can_paste() {
+            let first = self.copied.lines().next().unwrap_or("");
+            format!("{} « {} »", tr("Coller", "Paste"), ui::clip(first.trim(), 24))
+        } else { tr("Coller", "Paste").to_owned() };
+        let native = self.native_selection;
+        let labels = |level: u8| -> ([&'static str; 3], Vec<(&'static str, String, Control)>) {
+            let tabs = if level >= 4 { [tr("1 Cours", "1 Learn"), tr("2 Défi", "2 Task"), tr("3 Rés.", "3 Res.")] }
+                else { [tr("1 Cours", "1 Course"), "2 Challenge", tr("3 Résultats", "3 Results")] };
+            let keep = |from: u8, text: &str| if level >= from { String::new() } else { text.to_owned() };
+            let mut actions = vec![
+                ("4", keep(5, if checking { tr("Validation…", "Checking…") } else { tr("Valider", "Check") }), Control::Check),
+                ("g", keep(3, "Guide"), Control::Guide),
+                ("h", keep(3, tr("Indice", "Hint")), Control::Hint),
+            ];
+            if paste_shown {
+                actions.push(("v", keep(2, if level == 0 { &preview } else { tr("Coller", "Paste") }), Control::Paste));
+            }
+            actions.push(("?", keep(2, tr("Aide", "Help")), Control::Help));
+            // Native selection turns the mouse off: while it is on, a cap says so and turns it off.
+            if native { actions.push(("c", keep(2, tr("Sélection", "Select")), Control::NativeSelection)); }
+            (tabs, actions)
+        };
+        let row_width = |level: u8| {
+            let (tabs, actions) = labels(level);
+            // Tabs with their padding and gap, one separator, actions with their gap (none after the last).
+            tabs.iter().map(|t| unicode_width::UnicodeWidthStr::width(*t) + 3).sum::<usize>()
+                + actions.iter().map(|(k, l, _)| Frame::action_width(k, l) + 1).sum::<usize>()
+        };
+        let level = (0..=5).find(|l| row_width(*l) <= cols).unwrap_or(5);
+        let (tabs, actions) = labels(level);
+        for ((view, control), label) in [(View::Course, Control::Course), (View::Challenge, Control::Challenge),
+                                         (View::Results, Control::Results)].into_iter().zip(tabs) {
             frame.tab(label, control, self.selected == view, true);
         }
-        // Views and actions share one row; the buttons wrap on their own when the pane is narrow.
-        frame.span("  ", Style::Normal);
-        let checking = self.busy(View::Results);
-        frame.button(
-            if checking { tr("Validation…", "Checking…") } else if narrow { "▶ 4" } else { tr("▶ 4 Valider", "▶ 4 Check") },
-            Control::Check, Style::Primary, self.allowed && !checking,
-        );
-        frame.button(if narrow { "g ↗" } else { "g Guide ↗" }, Control::Guide, Style::Button, self.guide_enabled());
-        frame.button(if narrow { "h" } else { tr("h Indice", "h Hint") }, Control::Hint, Style::Button, self.hint_enabled());
-        // Say what will be pasted: the last copied snippet, shortened to its first line.
-        let paste_label = if narrow { "v".to_owned() } else if self.can_paste() {
-            let first = self.copied.lines().next().unwrap_or("");
-            format!("{} « {} »", tr("v Coller", "v Paste"), ui::clip(first.trim(), 24))
-        } else { tr("v Coller", "v Paste").to_owned() };
-        if !self.config.global_chrome {
-            frame.button(&paste_label, Control::Paste, Style::Button, self.can_paste());
-        }
-        frame.button(if narrow { "?" } else { tr("? Aide", "? Help") }, Control::Help, Style::Button, true);
-        // Search (/), target (t) and native selection (c) stay on their keys, listed in the help.
-        // Native selection turns the mouse off: while it is on, a button says so and turns it off.
-        if self.native_selection {
-            frame.button(if narrow { "c" } else { tr("c Sélection", "c Select") }, Control::NativeSelection, Style::Active, true);
+        frame.span(" ", Style::Normal);
+        for (key, label, control) in &actions {
+            let enabled = match control {
+                Control::Check => self.allowed && !checking,
+                Control::Guide => self.guide_enabled(),
+                Control::Hint => self.hint_enabled(),
+                Control::Paste => self.can_paste(),
+                _ => true,
+            };
+            frame.action(key, label, *control, enabled, *control == Control::Check);
         }
         frame.end_buttons();
         if self.selected == View::Course && self.nav().is_some_and(|n| n.total > 1) {
-            frame.button(if narrow { "◀ p" } else { tr("◀ p Préc.", "◀ p Prev") }, Control::Prev, Style::Button, self.can_go(-1));
-            frame.button(if narrow { "n ▶" } else { tr("n Suiv. ▶", "n Next ▶") }, Control::Next, Style::Button, self.can_go(1));
+            frame.action("p", if level >= 4 { "◀" } else { tr("◀ Section précédente", "◀ Previous section") }, Control::Prev, self.can_go(-1), false);
+            frame.action("n", if level >= 4 { "▶" } else { tr("Section suivante ▶", "Next section ▶") }, Control::Next, self.can_go(1), false);
             frame.end_buttons();
         }
         if !self.toast.is_empty() {
@@ -1611,7 +1695,7 @@ impl Ui {
             if let Some(extra) = self.history.as_ref().and_then(|h| h.last.as_ref()).and_then(|l| criteria_summary(l, fr)) {
                 label.push_str(&format!(" · {extra}"));
             }
-            frame.line(&format!(" {} {label}", tr("Dernier score:", "Last score:")), Style::Good);
+            frame.line(&format!(" {} {label}", tr("Dernier score :", "Last score:")), Style::Good);
             frame.gauge(score, max);
         }
 
@@ -1624,7 +1708,7 @@ impl Ui {
                     frame.score_history(&values);
                 }
             }
-            frame.button(tr("f Filtrer", "f Filter"), Control::Filter, Style::Button, true);
+            frame.action("f", tr("Filtrer", "Filter"), Control::Filter, true, false);
             frame.end_buttons();
         }
 
@@ -1668,10 +1752,10 @@ impl Ui {
             else if busy && !page.loaded { plain(tr("Chargement…", "Loading…")) }
             else if !page.loaded && selected == View::Results {
                 match history {
-                    None if history_failed => plain(tr("Historique indisponible. Cliquez sur Valider.", "History unavailable. Click Check.")),
+                    None if history_failed => plain(tr("Historique indisponible.\n\nR : réessayer la lecture.\n4 : valider le lab.", "History unavailable.\n\nR: read it again.\n4: check the lab.")),
                     None => plain(tr("Lecture de l'historique…", "Reading the history…")),
                     Some(ref h) => match h.state {
-                        HistoryState::None => plain(tr("Aucune tentative. Cliquez sur Valider.", "No attempt yet. Click Check.")),
+                        HistoryState::None => plain(tr("Aucune tentative. 4 : valider le lab.", "No attempt yet. 4: check the lab.")),
                         HistoryState::Withheld => plain(&format!("{}\n\n{}",
                             tr("Épreuve : seul le verdict est communiqué.", "Exam: only the verdict is shown."),
                             match h.verdict {
@@ -1783,10 +1867,13 @@ impl Ui {
                 ("Tab", tr("Vue suivante", "Next view"), 1),
                 ("↑↓", tr("Défiler", "Scroll"), 2),
             ];
+            if self.retry_action().is_some() {
+                hints.insert(0, ("R", tr("Réessayer", "Try again"), 0));
+            }
             // Without the bottom bar nothing else says how to leave or switch panes.
             if !self.config.global_chrome {
                 hints.push(("F6", tr("Terminal", "Terminal"), 0));
-                hints.push(("Alt+q", tr("Quitter", "Quit"), 0));
+                hints.extend(leave_hints(self.config.tabs, fr));
             }
             frame.hint_bar(&hints);
         }
@@ -1915,6 +2002,7 @@ impl ZellijPlugin for Ui {
                         }
                         BareKey::Char('?') => self.activate(Control::Help),
                         BareKey::Char('h') => self.activate(Control::Hint),
+                        BareKey::Char('R') => self.activate(Control::Retry),
                         BareKey::Up => self.up(1),
                         BareKey::Down => self.down(1),
                         BareKey::PageUp | BareKey::Char('b') => self.up(self.page_step()),
@@ -2072,7 +2160,8 @@ mod tests {
     fn resize_rebuilds_hitboxes_and_disables_check_while_pending() {
         let mut ui = ready_ui();
         let wide = ui.build_frame(30, 50);
-        assert!(wide.visible_rows().iter().any(|l| l.contains("4 Check")));
+        assert!(wide.visible_rows().iter().any(|l| l.contains(" 4 ")));
+        assert!(ui.build_frame(30, 80).visible_rows().iter().any(|l| l.contains(" 4  Check")));
         let id = ui.reserve(Action::Check).unwrap();
         let narrow = ui.build_frame(22, 24);
         assert!((0..22).all(|row| (0..24).all(|col| narrow.click(row, col) != Some(Control::Check))));
@@ -2391,7 +2480,13 @@ mod layout_tests {
         assert!(frame.click(0, 0).is_none());
         let large = ui.build_frame(5, 80).visible_rows();
         assert!(large[0].contains(brand::ICON[0].trim()));
-        assert!(large[2].contains("linux-demo"));
+        // Same chip as the dashboard, beside the logo, and the title when the host gave one.
+        assert!(large[1].contains("⬢ dsoxlab") && large[1].contains("linux-demo"));
+        assert!(large[2].starts_with(brand::ICON[2]));
+        ui.config.title = "Services systemd".into();
+        let titled = ui.build_frame(1, 80).visible_rows();
+        assert!(titled[0].contains("⬢ dsoxlab") && titled[0].contains("Services systemd · local"));
+        assert!(!titled[0].contains("linux-demo"));
         ui.config.role = "footer".into();
         let frame = ui.build_frame(1, 80);
         assert!(frame.visible_rows()[0].contains("F6"));
@@ -2407,6 +2502,127 @@ mod layout_tests {
         let tabs = rows.iter().find(|r| r.contains("1 Course")).unwrap();
         assert!(tabs.find("1 Course").unwrap() < tabs.find("2 Challenge").unwrap());
         assert!(tabs.find("2 Challenge").unwrap() < tabs.find("3 Results").unwrap());
+    }
+
+    fn french_reader() -> Ui {
+        Ui { allowed: true, config: Config {
+            python: "/usr/bin/python".into(), root: "/catalog".into(), lab: "lab-a".into(),
+            lang: "fr".into(), global_chrome: true, ..Config::default() }, ..Ui::default() }
+    }
+
+    fn rendered(ui: &mut Ui, rows: usize, cols: usize) -> (Frame, Vec<String>) {
+        let frame = ui.build_frame(rows, cols);
+        let text = frame.visible_rows();
+        (frame, text)
+    }
+
+    #[test]
+    fn check_is_a_key_cap_action_and_never_looks_like_a_tab() {
+        let mut ui = french_reader();
+        let (frame, rows) = rendered(&mut ui, 30, 90);
+        let at = rows.iter().position(|r| r.contains("1 Cours")).unwrap();
+        let col = rows[at].chars().position(|c| c == '4').unwrap();
+        let ansi = frame.ansi();
+        let lines: Vec<&str> = ansi.split("\r\n").collect();
+        // The colours in force where `needle` starts.
+        let sgr = |line: &str, needle: &str| {
+            let end = line.find(needle).unwrap();
+            line[line[..end].rfind("\x1b[0m").unwrap()..end].to_owned()
+        };
+        // Same cap as the status bar keys, and not the colours of the active tab.
+        assert_eq!(sgr(lines[at], " 4 "), sgr(lines[29], " Tab "));
+        assert_ne!(sgr(lines[at], " 4 "), sgr(lines[at], " 1 Cours "));
+        assert_eq!(sgr(lines[at], " g "), sgr(lines[at], " 4 "));
+        assert_eq!(frame.click(at as isize, col), Some(Control::Check));
+        assert!(rows[at].contains("Valider") && !rows[at].contains("▶ 4"));
+    }
+
+    #[test]
+    fn the_action_row_fits_one_line_at_75_columns_and_degrades_by_steps() {
+        let mut ui = french_reader();
+        for cols in [120, 75, 60, 46, 30, 24] {
+            let (frame, rows) = rendered(&mut ui, 30, cols);
+            // From 46 columns up, row 0 holds the views and every action; the box starts on row 1.
+            let lines = if cols >= 46 { 1 } else if cols >= 30 { 2 } else { 3 };
+            assert!(rows[lines].starts_with('╭'), "{cols}: {:?}", &rows[..3]);
+            for control in [Control::Course, Control::Challenge, Control::Results, Control::Check,
+                            Control::Guide, Control::Hint, Control::Help] {
+                assert!((0..lines as isize).any(|r| (0..cols).any(|c| frame.click(r, c) == Some(control))),
+                    "{cols}: {control:?}");
+            }
+        }
+        let (_, rows) = rendered(&mut ui, 30, 75);
+        assert!(rows[0].contains("3 Résultats") && rows[0].contains("Valider") && rows[0].contains("Indice"));
+        let (_, rows) = rendered(&mut ui, 30, 30);
+        assert!(rows[0].contains("2 Défi") && !rows[0].contains("Valider"));
+        // Without the surrounding chrome the paste action joins the row, still on one line.
+        ui.config.global_chrome = false;
+        let (frame, rows) = rendered(&mut ui, 30, 75);
+        assert!(rows[2].starts_with('╭'), "{:?}", &rows[..3]);
+        assert!((0..75).any(|c| frame.click(1, c) == Some(Control::Help)));
+    }
+
+    #[test]
+    fn leaving_uses_the_same_words_everywhere() {
+        let mut ui = Ui::default();
+        ui.config.lang = "fr".into();
+        // No dashboard in the session: Alt+q quits, and says so.
+        let (_, rows) = rendered(&mut ui, 30, 100);
+        assert!(rows.last().unwrap().contains(" Alt+q  Quitter"));
+        // With a dashboard: Alt+q goes back to it, F10 quits.
+        ui.config.tabs = true;
+        let (_, rows) = rendered(&mut ui, 30, 100);
+        let bar = rows.last().unwrap();
+        assert!(bar.contains(" Alt+q  Espace de formation") && bar.contains(" F10  Quitter"));
+        ui.config.role = "footer".into();
+        let (_, rows) = rendered(&mut ui, 1, 120);
+        assert!(rows[0].contains(" Alt+q  Espace de formation") && rows[0].contains(" F10  Quitter"));
+        ui.config.role.clear();
+        ui.help_open = true;
+        let (_, rows) = rendered(&mut ui, 60, 100);
+        assert!(rows.iter().any(|r| r.contains("Alt+q  revenir à l'espace de formation")));
+        assert!(rows.iter().any(|r| r.contains("F10  quitter")));
+    }
+
+    #[test]
+    fn a_failed_page_names_a_gesture_and_r_runs_the_command_again() {
+        let mut ui = Ui { allowed: true, config: Config {
+            python: "/usr/bin/python".into(), root: "/catalog".into(), lab: "lab-a".into(),
+            lang: "fr".into(), ..Config::default() }, ..Ui::default() };
+        let id = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(2), b"", &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(ui.pages[&View::Course].failed);
+        assert_eq!(ui.retry_action(), Some(Action::Course));
+        let (_, rows) = rendered(&mut ui, 30, 80);
+        let text = rows.join("\n");
+        assert!(text.contains("(code 2)") && text.contains("R : réessayer"));
+        assert!(text.contains("dsoxlab course lab-a"));
+        assert!(rows.last().unwrap().contains(" R  Réessayer"));
+        // A page that loaded offers no retry, and R does nothing.
+        let id = ui.reserve(Action::Course).unwrap();
+        ui.finish(Some(0), br#"{"schema":1,"markdown":"ok"}"#, &BTreeMap::from([("request_id".into(), id.to_string())]));
+        assert!(!ui.pages[&View::Course].failed);
+        assert_eq!(ui.retry_action(), None);
+        let (_, rows) = rendered(&mut ui, 30, 80);
+        assert!(!rows.last().unwrap().contains("Réessayer"));
+        ui.activate(Control::Retry);
+        assert!(ui.pending.is_empty());
+    }
+
+    #[test]
+    fn the_reader_header_is_the_dashboard_chip_with_the_lab_title() {
+        let mut ui = Ui::default();
+        ui.config.lab = "linux-demo".into();
+        ui.config.title = "Services systemd".into();
+        ui.config.target = "ubuntu".into();
+        let (_, rows) = rendered(&mut ui, 30, 80);
+        assert!(rows[0].starts_with(" ⬢ dsoxlab "));
+        assert!(rows[0].contains("Services systemd · ubuntu"));
+        // The paste bar is an action like the others, not a full-width blue band.
+        ui.config.role = "pastebar".into();
+        let (frame, rows) = rendered(&mut ui, 1, 80);
+        assert!(rows[0].starts_with(" v  "));
+        assert_eq!(frame.click(0, 20), Some(Control::Paste));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Search, Filter,
-    Hint, HintYes, HintNo, Targets, Terminal(u32), NativeSelection, Dashboard(usize),
+    Hint, HintYes, HintNo, Targets, Terminal(u32), NativeSelection, Dashboard(usize), Retry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -414,10 +414,48 @@ impl Frame {
             self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1), painted.rat(self.theme).bg(self.theme.hover()).add_modifier(Modifier::BOLD));
         }
         self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
-        // A one-cell shadow preserves the compact one-line geometry.
-        if self.col < self.limit && self.theme != Theme::Classic {
-            self.span("▏", Style::Muted);
-        } else { self.span(" ", Style::Normal); }
+        // A plain gap: a drawn edge after a link read as a text cursor.
+        self.span(" ", Style::Normal);
+    }
+
+    /// The header every screen shares: the product chip, then where the user is.
+    pub fn brand_bar(&mut self, context: &str) {
+        if self.row >= self.rows { return; }
+        // The band fills the region, not the frame: a logo may sit on its left.
+        let area = Rect::new(self.margin as u16, self.row as u16, self.limit.saturating_sub(self.margin) as u16, 1);
+        Paragraph::new("").style(Style::Header.rat(self.theme)).render(area, &mut self.buffer);
+        self.col = self.margin;
+        self.span(if self.theme == Theme::Classic { " dsoxlab " } else { " ⬢ dsoxlab " }, Style::Active);
+        self.span(&format!("  {} ", safe_line(context)), Style::Header);
+        self.newline();
+    }
+
+    /// One action, drawn the same way everywhere: the key cap of the status
+    /// bar, then its label. Cap and label are one click region. An empty label
+    /// leaves the cap alone (narrow panes).
+    pub fn action(&mut self, key: &str, label: &str, control: Control, enabled: bool, primary: bool) {
+        if self.cols == 0 { return; }
+        let cap = format!(" {} ", safe_line(key));
+        let text = if label.is_empty() { String::new() } else { format!(" {}", safe_line(label)) };
+        let width = UnicodeWidthStr::width(cap.as_str()) + UnicodeWidthStr::width(text.as_str());
+        if self.col > self.margin && self.col + width > self.limit { self.newline(); }
+        if self.row >= self.rows { return; }
+        let start = self.col;
+        self.span(&cap, if enabled { Style::Key } else { Style::Disabled });
+        let label_start = self.col;
+        self.span(&text, if !enabled { Style::Muted } else if primary { Style::Strong } else { Style::Normal });
+        if enabled && self.col > label_start
+            && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(label_start as u16, self.row as u16, (self.col - label_start) as u16, 1),
+                Style::Normal.rat(self.theme).bg(self.theme.hover()));
+        }
+        self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
+        self.span(" ", Style::Normal);
+    }
+
+    /// Cells `action` needs, gap excluded: lets a caller choose labels that fit one row.
+    pub fn action_width(key: &str, label: &str) -> usize {
+        UnicodeWidthStr::width(key) + 2 + if label.is_empty() { 0 } else { UnicodeWidthStr::width(label) + 1 }
     }
 
     /// Segment of a tab bar: the active one carries the accent colour, the others
@@ -671,6 +709,42 @@ mod tests {
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn an_action_is_a_key_cap_then_a_label_and_never_a_tab() {
+        let mut f = Frame::themed(3, 40, Theme::Dark, None);
+        f.action("4", "Valider", Control::Check, true, true);
+        f.action("g", "", Control::Guide, false, false);
+        let key = Style::Key.rat(Theme::Dark);
+        assert_eq!(f.buffer[(1, 0)].bg, key.bg.unwrap());
+        assert_ne!(f.buffer[(5, 0)].bg, Style::Active.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.visible_rows()[0].trim_end(), " 4  Valider  g");
+        // Cap and label are one click region; a disabled action never answers.
+        assert_eq!(f.click(0, 0), Some(Control::Check));
+        assert_eq!(f.click(0, 10), Some(Control::Check));
+        assert_eq!(f.click(0, 11), None);
+        assert_eq!(f.click(0, 13), None);
+        assert_eq!(Frame::action_width("4", "Valider"), 11);
+        assert_eq!(Frame::action_width("?", ""), 3);
+    }
+
+    #[test]
+    fn the_brand_bar_is_the_same_chip_on_a_full_width_band() {
+        let mut f = Frame::themed(2, 40, Theme::Dark, None);
+        f.brand_bar("Espace de formation");
+        let row = &f.visible_rows()[0];
+        assert!(row.starts_with(" ⬢ dsoxlab   Espace de formation"));
+        assert_eq!(f.buffer[(1, 0)].bg, Style::Active.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.buffer[(39, 0)].bg, Style::Header.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.row(), 1);
+    }
+
+    #[test]
+    fn a_link_button_leaves_no_drawn_edge_behind() {
+        let mut f = Frame::themed(2, 40, Theme::Dark, None);
+        f.button("Guide : exemple.fr", Control::Guide, Style::Note, true);
+        assert!(!f.visible_rows()[0].contains('▏'));
     }
 
     #[test]
