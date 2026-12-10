@@ -52,7 +52,8 @@ fn all_screens() -> String {
 
 #[test]
 fn every_screen_still_draws_the_same_text() {
-    let now = all_screens();
+    // Blank rows at the very end carry nothing, and the end-of-file hook removes them.
+    let now = format!("{}\n", all_screens().trim_end());
     if std::env::var("UPDATE_REFERENCE").is_ok() {
         std::fs::write(FILE, &now).expect("write the reference file");
         return;

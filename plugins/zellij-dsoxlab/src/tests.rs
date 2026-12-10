@@ -1057,4 +1057,3 @@ mod copy_tests {
         assert!(rows.iter().all(|r| r.chars().count() <= 50));
     }
 }
-

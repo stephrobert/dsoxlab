@@ -2278,19 +2278,3 @@ github.com/exemple/linux-training
 
 ### reader tabs pastebar 46x16
  v  Coller le code copié dans ce terminal
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
