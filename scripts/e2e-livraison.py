@@ -663,24 +663,37 @@ def _preferences_et_journaux(p: Poste) -> None:
     p.dx("logs", "list", cwd=c)
     p.dx("logs", "list", "--json", cwd=c, verifier=json_ou(lambda d: None))
     p.dx("logs", "show", "trace-inconnue", cwd=c, codes=(2,), nom="logs show d'une trace inconnue refusé")
-    p.dx("tui", cwd=c, codes=(2,), verifier=contient("terminal interactif"),
-         nom="tui hors terminal refusé")
+    # Sans terminal le refus vaut 2. Le poste de test n'a pas forcément Zellij :
+    # l'un ou l'autre des deux messages prouve que `tui` refuse nettement.
+    def refus_net(sortie: str) -> str | None:
+        plat = a_plat(sortie)
+        if any(a_plat(m) in plat for m in ("terminal interactif", "Zellij est absent")):
+            return None
+        return "ni « terminal interactif » ni « Zellij est absent » dans la sortie"
+
+    p.dx("tui", cwd=c, codes=(2,), verifier=refus_net, nom="tui sans terminal refusé")
 
 
 def _lire_une_trace(p: Poste, provider: str) -> None:
-    """Après un provision, Ansible a laissé une trace : `logs` la liste puis la lit."""
+    """Après un provision, `logs list --json` rend un document valide.
+
+    Ansible n'écrit une trace QUE sur échec (infra/ansible.py) : un provision
+    réussi n'en laisse aucune, et l'exiger serait un faux rouge. Si une trace
+    existe malgré tout, on la lit.
+    """
     ids: list[str] = []
 
     def retenir(sortie: str) -> str | None:
         try:
-            ids.extend(str(trace["id"]) for trace in json.loads(sortie).get("traces", []))
+            document = json.loads(sortie)
+            ids.extend(str(trace["id"]) for trace in document["traces"])
         except (ValueError, KeyError, TypeError, AttributeError):
             return "logs list --json n'a pas rendu le JSON attendu"
-        return None if ids else "aucune trace Ansible après un provision"
+        return None
 
     c = p.clone
     if p.dx("logs", "list", "--json", cwd=c, verifier=retenir,
-            nom=f"logs list --json après provision ({provider})").ok:
+            nom=f"logs list --json après provision ({provider})").ok and ids:
         p.dx("logs", "show", ids[0], "--lines", "20", cwd=c, nom=f"logs show d'une vraie trace ({provider})")
 
 
