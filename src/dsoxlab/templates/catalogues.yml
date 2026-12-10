@@ -152,5 +152,6 @@ catalogues:
 
   - id: ardoise
     depot: https://github.com/stephrobert/ardoise
+    draft: true
     description_en: "From the Windows workstation to cloud native: the classroom labs, under WSL2"
     description_fr: "Du poste Windows au cloud native : les labs de la salle, sous WSL2"

@@ -299,7 +299,7 @@ class Poste:
 
 
 #: Les groupes de commandes : leurs sous-commandes se couvrent séparément.
-GROUPES = {"catalog", "completion", "infra", "instructor", "new", "vm"}
+GROUPES = {"catalog", "completion", "config", "infra", "instructor", "logs", "new", "vm"}
 
 
 def _commande_couverte(args: tuple[str, ...]) -> str:
@@ -634,8 +634,67 @@ def phase_contrat(p: Poste) -> None:
          nom="dsoxlab challenge vm-machine --json")
     p.dx("progress", cwd=c)
     p.dx("next", cwd=c)
+    _preferences_et_journaux(p)
     for commande in (("list-labs",), ("show", "vm-machine"), ("doctor",), ("progress",)):
         p.dx(*commande, cwd=c, langue="en", nom="dsoxlab " + " ".join(commande) + " (en)")
+
+
+def _preferences_et_journaux(p: Poste) -> None:
+    """Les préférences de l'utilisateur, les traces Ansible, et l'écran interactif.
+
+    Tout se joue dans le HOME neuf du poste : une préférence posée ici ne touche
+    jamais celle de la machine. `tui` ne se joue pas pour de vrai (il lui faut un
+    terminal, et le plugin Zellij se vérifie dans une vraie session) : on joue ce
+    que le harnais PEUT prouver, le refus net hors terminal.
+    """
+    c = p.clone
+    cle = "interface.refresh_interval_seconds"
+    p.dx("config", "show", cwd=c, verifier=contient(cle))
+    p.dx("config", "show", "--json", cwd=c, verifier=json_ou(lambda d: None))
+    p.dx("config", "get", cle, cwd=c, verifier=contient("60"), nom="config get, valeur par défaut")
+    p.dx("config", "set", cle, "30", cwd=c)
+    p.dx("config", "get", cle, cwd=c, verifier=contient("30"), nom="config get après set")
+    p.dx("config", "set", cle, "abc", cwd=c, codes=(2,), nom="config set d'une valeur invalide refusé")
+    p.dx("config", "get", cle, cwd=c, verifier=contient("30"),
+         nom="une valeur invalide n'écrase pas la préférence")
+    p.dx("config", "set", "lang", "en", cwd=c, codes=(2,), nom="config set d'une préférence inconnue refusé")
+    p.dx("config", "reset", cle, cwd=c)
+    p.dx("config", "get", cle, cwd=c, verifier=contient("60"), nom="config get après reset")
+    p.dx("logs", "list", cwd=c)
+    p.dx("logs", "list", "--json", cwd=c, verifier=json_ou(lambda d: None))
+    p.dx("logs", "show", "trace-inconnue", cwd=c, codes=(2,), nom="logs show d'une trace inconnue refusé")
+    # Sans terminal le refus vaut 2. Le poste de test n'a pas forcément Zellij :
+    # l'un ou l'autre des deux messages prouve que `tui` refuse nettement.
+    def refus_net(sortie: str) -> str | None:
+        plat = a_plat(sortie)
+        if any(a_plat(m) in plat for m in ("terminal interactif", "Zellij est absent")):
+            return None
+        return "ni « terminal interactif » ni « Zellij est absent » dans la sortie"
+
+    p.dx("tui", cwd=c, codes=(2,), verifier=refus_net, nom="tui sans terminal refusé")
+
+
+def _lire_une_trace(p: Poste, provider: str) -> None:
+    """Après un provision, `logs list --json` rend un document valide.
+
+    Ansible n'écrit une trace QUE sur échec (infra/ansible.py) : un provision
+    réussi n'en laisse aucune, et l'exiger serait un faux rouge. Si une trace
+    existe malgré tout, on la lit.
+    """
+    ids: list[str] = []
+
+    def retenir(sortie: str) -> str | None:
+        try:
+            document = json.loads(sortie)
+            ids.extend(str(trace["id"]) for trace in document["traces"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return "logs list --json n'a pas rendu le JSON attendu"
+        return None
+
+    c = p.clone
+    if p.dx("logs", "list", "--json", cwd=c, verifier=retenir,
+            nom=f"logs list --json après provision ({provider})").ok and ids:
+        p.dx("logs", "show", ids[0], "--lines", "20", cwd=c, nom=f"logs show d'une vraie trace ({provider})")
 
 
 def _refus_et_erreurs(p: Poste) -> None:
@@ -759,6 +818,7 @@ def phase_vm(p: Poste, provider: str, premier: bool = True) -> None:
     _demarrage_a_froid(p, provider)
     if not p.dx("provision", cwd=c, delai=DELAI_INFRA, nom=f"provision ({provider})").ok:
         return
+    _lire_une_trace(p, provider)
     # Le provision complet monte enfin le témoin, et lui pose le socle.
     machines(p, provider, f"provision a monté le témoin ({provider})",
              presentes=(CIBLE, TEMOIN), absentes=(OPTION,))

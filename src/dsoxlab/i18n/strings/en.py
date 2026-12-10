@@ -137,7 +137,7 @@ STRINGS: dict[str, str] = {
     "immersive_console_wsl":
         "WSL without Windows Terminal: the standard Windows console draws emoji as "
         "boxes and may print raw text. Windows Terminal is recommended "
-        "(F9 opens a second terminal, Alt+q quits).",
+        "(F9 opens a second terminal, F10 quits).",
     "immersive_nested": "Leave the existing Zellij session before running --immersive.",
     "immersive_tty": "Immersive mode requires an interactive terminal.",
     "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
@@ -145,8 +145,8 @@ STRINGS: dict[str, str] = {
     "immersive_challenge": "Challenge",
     "immersive_course": "Course",
     "immersive_check": "Check - Enter to run",
-    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 or Alt+q quit",
-    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 or Alt+q quit",
+    "immersive_terminal": "SSH - F6 column / F7 F8 panel / F10 quit",
+    "immersive_local_terminal": "Local terminal - F6 column / F7 F8 panel / F10 quit",
     "immersive_failed": "Zellij exited with code {code}. The lab remains ready; you can use the normal CLI.",
     "opt_check_target":  "Target to validate against (overrides the session target). Must match a runtime.targets[].name: the tests run on that host.",
     "unknown_target":    "Unknown target '{target}' for this lab. Declared targets: {declared}.",
@@ -163,6 +163,41 @@ STRINGS: dict[str, str] = {
     "guide_opening":     "Opening the guide for {lab_id} in your browser…",
     "guide_no_url":      "Lab {lab_id} declares no doc_url: no guide to open.",
     "guide_no_browser":  "No browser could be opened. Copy the URL above.",
+    "workspace_external_invalid": "Enter an HTTPS Git URL without inline credentials, query parameters or fragment.",
+    "workspace_external_url": "HTTPS Git URL (empty to cancel): ",
+    "workspace_external_trust": "A catalogue can run code on your machine when you play its labs. Only install catalogues you trust.",
+    "workspace_external_confirm": "Install this catalogue? [yes/no] ",
+    "workspace_update_failed": "Catalogue update failed.",
+    "workspace_update_all_counts": "Updates completed: {updated} successful, {skipped} skipped (active lab), {failed} failed.",
+    "workspace_update_unmeasured": "Catalogue updated; lab inventory unavailable.",
+    "workspace_update_counts": "Catalogue updated: {added} new, {removed} removed, {total} available.",
+    "workspace_setting_value": "New value for {setting} (empty to cancel): ",
+    "workspace_target_required": "Choose a valid execution target.",
+    "workspace_unmanaged": "Unmanaged catalog",
+    "workspace_finish_first": "Clean or finish the active lab first",
+    "workspace_lab_missing": "Lab no longer available",
+    "workspace_resume_first": "This lab is already active: resume it",
+    "workspace_no_preparation": "No matching preparation",
+    "workspace_cli_recover": "Use the CLI to recover the active environment",
+    "workspace_guide_restricted": "External resources are restricted",
+    "workspace_bad_action": "Unsupported workspace action",
+    "workspace_catalog_missing": "Catalog no longer available",
+    "workspace_installed": "Catalog already installed",
+    "workspace_install_first": "Install the catalog first",
+    "workspace_no_portal": "Catalog has no supported portal",
+    "workspace_login_first": "Log in to this portal first",
+    "workspace_bad_request": "Invalid handoff",
+    "workspace_confirm_remove": "Remove catalog and its local files? [yes/no] ",
+    "workspace_cancelled": "Cancelled",
+    "workspace_exit": "{action}: exit {code}",
+    "workspace_return": "Press Enter to return to the learning workspace",
+    "workspace_plugin_required": "DSOXLab WASM plugin required; install the packaged build.",
+    "workspace_refused": "Action refused: {detail}",
+    "workspace_bad_receipt": "Push receipt unavailable",
+    "workspace_push_failed": "Push failed ({code})",
+    "workspace_push_written": "Push confirmed: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
+    "workspace_push_current": "Already up to date: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
+    "cmd_tui_help": "Open the interactive learning workspace (catalogs, labs and account).",
     "cmd_start_help":
         "Play a lab end to end: context, prerequisites, infrastructure if needed, "
         "then the session. Every step is announced with the single command that "
@@ -980,6 +1015,12 @@ Each lab declares:
   [cyan]show <id>[/cyan]            Full details of a lab (skills, runtime, links …).
     [dim]--json[/dim]               The lab and its runtime status, as a document.
 
+  [cyan]logs[/cyan]                   List or inspect local Ansible diagnostics.
+
+  [cyan]config[/cyan]                 Manage local user preferences (show, get, set, reset).
+
+  [cyan]tui[/cyan]                  Open the interactive catalogue, lab and account dashboard.
+
   [cyan]start[/cyan] [dim][<id>][/dim]         Play a lab end to end. Announces each step with the
                        single command that replays it alone: context, prerequisites,
                        infrastructure when the lab needs one, then the session.
@@ -1070,6 +1111,7 @@ Each lab declares:
                        another machine, and they are kept.
     [dim]--dry-run[/dim]            Say what would be sent and stop there.
                        Attempts on a draft lab are never sent, nor exported.
+    [dim]--history[/dim]            Show the last sends, kept on this machine.
 
   [cyan]logout[/cyan]               Forget the local session for this portal.
   [cyan]reset <id>[/cyan]           Clean + restart the lab from scratch
@@ -2229,6 +2271,23 @@ silent.
         "Check it with dsoxlab infra status, then run dsoxlab reset {lab_id} again.",
     "err_vm_setup_failed":
         "setup.yaml failed for {lab_id} on target '{target}' (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Inspect local Ansible diagnostics.",
+    "cmd_logs_list": "List retained Ansible traces.",
+    "cmd_logs_show": "Read a local Ansible trace.",
+    "logs_unavailable": "Trace unavailable or invalid identifier.",
+    "logs_sensitive": "Local output may contain sensitive data. Review before sharing.",
+    "cmd_config_help": "Manage local user preferences.",
+    "cmd_config_get": "Read an effective preference.",
+    "cmd_config_reset": "Remove a stored preference.",
+    "cmd_config_set": "Set a supported user preference.",
+    "cmd_config_show": "Show effective preferences and their sources.",
+    "prefs_unknown": "Unknown preference: {setting}",
+    "prefs_invalid": "Invalid preference: {setting}",
+    "prefs_schema": "Unsupported or missing configuration schema.",
+    "prefs_saved": "Preference saved. Environment overrides remain active.",
+    "ansible_censored": "Output hidden by Ansible no_log.",
+    "ansible_interrupted_trace": "Playbook interrupted.",
+    "ansible_no_diagnostic": "No detailed output was available; check the host prerequisites and journal.",
     "ansible_sans_message": "(no message)",
     "ansible_autres_echecs":
         "  … and {count} more failed task(s), see the trace",
@@ -2430,6 +2489,26 @@ silent.
         'Send your recorded attempts to your account, merged with what it holds',
     'opt_login_no_browser':
         'No browser here: print the URL to open elsewhere, then paste back the URL you land on',
+    'opt_push_history':
+        'Show the last sends to the portal, kept on this machine, and stop there',
+    'push_historique_vide':
+        'No send recorded yet on this machine.',
+    'push_historique_ligne':
+        '{at}  {outcome}  +{added} / {duplicates} already there / {excluded} left out · total {total}, revision {revision} · {portal} · error: {error}',
+    'push_historique_written':
+        'written ',
+    'push_historique_current':
+        'current ',
+    'push_historique_failed':
+        'failed  ',
+    'workspace_last_sync_written':
+        'sent',
+    'workspace_last_sync_current':
+        'already up to date',
+    'workspace_last_sync_failed':
+        'refused',
+    'workspace_last_sync':
+        'Last send',
     'opt_push_dry_run':
         'Say what would be sent and stop there: nothing leaves this machine, and no session is needed',
     'login_ouvrir_cette_url':

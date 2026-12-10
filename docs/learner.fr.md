@@ -500,9 +500,32 @@ envoyés au portail automatiquement.
 **Touches de l'espace.** F6 passe le focus de la colonne du cours au terminal,
 F7 et F8 se déplacent vers le haut et le bas dans une colonne, **F9 ouvre un second
 terminal** (flottant, même répertoire et même connexion SSH que le premier ;
-`exit` le ferme), F10 ou Alt+q quitte. Dans le panneau du cours : les flèches ou
+`exit` le ferme ; seulement dans un lab lancé seul avec `--immersive` : dans
+l'espace de formation, où plusieurs labs partagent une session, F9 n'est pas liée
+et la barre du bas ne la propose pas, ouvrez un terminal depuis l'onglet du lab).
+Dans le panneau du cours : les flèches ou
 `j` `k` avancent d'une ligne, Page Up/Down, Espace et `b` d'un écran (moins deux
 lignes), la molette de trois lignes par cran, Début et Fin vont aux extrémités.
+
+**Sortir.** Les trois mêmes touches font la même chose sur tous les écrans :
+
+| Touche | Où | Effet |
+| --- | --- | --- |
+| `q` | espace de formation | quitter DSOXLab |
+| Alt+q | dans un lab | revenir à l'espace de formation ; le lab reste ouvert dans son onglet |
+| Alt+w | dans un lab ouvert depuis l'espace de formation | fermer l'onglet de ce lab |
+| F10 | partout | quitter DSOXLab |
+| Esc | partout | revenir d'un cran, fermer une fenêtre, annuler |
+
+Un lab lancé avec `--immersive` depuis la ligne de commande n'a pas d'espace de
+formation où revenir : Alt+q y quitte, comme F10. La barre du bas de l'écran indique
+toujours ce que fait Alt+q dans la session en cours.
+
+**Vues et actions d'un lab.** `1`, `2` et `3` (ou Tab) passent du Cours au
+Challenge et aux Résultats. Les autres touches sont des actions, dessinées comme
+des touches de clavier : `4` valide le lab (lance la vérification et le note),
+`g` ouvre le guide en ligne, `h` demande un indice, `?` ouvre l'aide. Quand une
+page n'a pas pu être chargée, elle le dit et `R` relance la commande.
 
 **Indices.** Tapez `h` dans le panneau du cours. Une fenêtre annonce le coût du
 prochain indice et ce que vous avez déjà dépensé ; rien n'est encore facturé.

@@ -59,6 +59,7 @@ gives the whole table, with what each one means *and* the gesture it calls for â
 | `dsoxlab infra status` | SSH reachability of the declared hosts | 0, or 1 when a declared host does not answer (document still printed) |
 | `dsoxlab doctor` | the environment diagnosis | 0, always â€” the verdict is in `ok`. With `--strict`, 9 (a required check fails) or 10 (a required check could not be measured) |
 | `dsoxlab validate-structure` | every contract issue found | 0, or 1 as soon as one lab fails (document still printed) |
+| `dsoxlab push` | portal receipt (or offline dry-run summary) | 0, or 1 on error (no document) |
 | `dsoxlab support` | the anonymised diagnostic report | 0 |
 
 `doctor --json --fix` is refused, and says so on standard error: the remediation
@@ -66,6 +67,22 @@ commands write to standard output, which would leave the document unreadable.
 Read the diagnosis first, act on it second.
 
 ---
+
+## `push --json`
+
+Only an explicit push sends the selected catalog's evidence. The response is
+a receipt, not a local import of remote progress. On success, schema 1
+contains `dry_run: false`, `added`, `duplicates`, `excluded` (reason to
+count), `revision`, `replayed`, `total`, `degraded`, and `written`.
+`written: false` means the remote store already contained the merged evidence.
+`total` is the remote store total, not the number of local labs passed.
+`push --dry-run --json` instead returns `dry_run: true`, `eligible` and
+`excluded`. It performs no portal request and requires no session.
+`push --history --json` returns `schema: 1` and `syncs`, the latest sends kept
+in `~/.local/state/dsoxlab/<repo-id>/envois.jsonl` (counters, date, portal host and
+error code only), newest first. It reads that file and contacts no portal.
+Neither format contains a token, evidence payload or identity. On error read
+the exit code and stderr; never assume delivery was confirmed.
 
 ## The lab object
 

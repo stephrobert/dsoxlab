@@ -137,7 +137,7 @@ STRINGS: dict[str, str] = {
     "immersive_console_wsl":
         "WSL sans Terminal Windows : la console Windows standard affiche les emoji "
         "en carrés et peut écrire du texte brut. Le Terminal Windows est conseillé "
-        "(F9 ouvre un second terminal, Alt+q quitte).",
+        "(F9 ouvre un second terminal, F10 quitte).",
     "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
     "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
     "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
@@ -145,8 +145,8 @@ STRINGS: dict[str, str] = {
     "immersive_challenge": "Challenge",
     "immersive_course": "Cours",
     "immersive_check": "Validation - Entrée pour lancer",
-    "immersive_terminal": "SSH - F6 colonne / F7 F8 panneau / F10 ou Alt+q quitter",
-    "immersive_local_terminal": "Terminal local - F6 colonne / F7 F8 panneau / F10 ou Alt+q quitter",
+    "immersive_terminal": "SSH - F6 colonne / F7 F8 panneau / F10 quitter",
+    "immersive_local_terminal": "Terminal local - F6 colonne / F7 F8 panneau / F10 quitter",
     "immersive_failed": "Zellij a quitté avec le code {code}. Le lab reste prêt ; vous pouvez utiliser le mode CLI habituel.",
     "opt_check_target":   "Cible sur laquelle valider (override la cible de session). Doit matcher un runtime.targets[].name : les tests tournent sur cet hôte.",
     "unknown_target":     "Cible '{target}' inconnue pour ce lab. Cibles déclarées : {declared}.",
@@ -164,6 +164,41 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "workspace_external_invalid": "Saisissez une URL Git HTTPS sans identifiants intégrés, paramètres ni fragment.",
+    "workspace_external_url": "URL Git HTTPS (vide pour annuler) : ",
+    "workspace_external_trust": "Un catalogue peut exécuter du code sur votre poste lorsque vous jouez ses labs. Installez uniquement des catalogues de confiance.",
+    "workspace_external_confirm": "Installer ce catalogue ? [oui/non] ",
+    "workspace_update_failed": "Échec de la mise à jour du catalogue.",
+    "workspace_update_all_counts": "Mises à jour : {updated} réussies, {skipped} ignorées (lab actif), {failed} en échec.",
+    "workspace_update_unmeasured": "Catalogue mis à jour ; inventaire des labs indisponible.",
+    "workspace_update_counts": "Catalogue mis à jour : {added} nouveaux, {removed} retirés, {total} disponibles.",
+    "workspace_setting_value": "Nouvelle valeur pour {setting} (vide pour annuler) : ",
+    "workspace_target_required": "Choisissez une cible d’exécution valide.",
+    "workspace_unmanaged": "Catalogue non géré",
+    "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
+    "workspace_lab_missing": "Lab indisponible",
+    "workspace_resume_first": "Ce lab est déjà actif : reprenez-le",
+    "workspace_no_preparation": "Aucun environnement correspondant",
+    "workspace_cli_recover": "Utilisez la CLI pour récupérer l’environnement actif",
+    "workspace_guide_restricted": "L’accès aux ressources externes est restreint",
+    "workspace_bad_action": "Action non prise en charge",
+    "workspace_catalog_missing": "Catalogue indisponible",
+    "workspace_installed": "Catalogue déjà installé",
+    "workspace_install_first": "Installez d’abord le catalogue",
+    "workspace_no_portal": "Ce catalogue ne propose pas de portail compatible",
+    "workspace_login_first": "Connectez-vous d’abord à ce portail",
+    "workspace_bad_request": "Transfert invalide",
+    "workspace_confirm_remove": "Supprimer le catalogue et ses fichiers locaux ? [oui/non] ",
+    "workspace_cancelled": "Annulé",
+    "workspace_exit": "{action} : code de sortie {code}",
+    "workspace_return": "Entrée : retour à l'espace de formation",
+    "workspace_plugin_required": "Le plugin WASM DSOXLab est requis ; installez le paquet qui l’embarque.",
+    "workspace_refused": "Action refusée : {detail}",
+    "workspace_bad_receipt": "Accusé de réception indisponible",
+    "workspace_push_failed": "Envoi échoué ({code})",
+    "workspace_push_written": "Envoi confirmé : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "workspace_push_current": "Déjà à jour : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte).",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
         "besoin, puis la session. Chaque étape est annoncée avec la commande "
@@ -997,6 +1032,12 @@ Chaque lab déclare :
   [cyan]show <id>[/cyan]            Détail complet d'un lab (compétences, runtime, liens…).
     [dim]--json[/dim]               Le lab et l'état de son runtime, en document.
 
+  [cyan]logs[/cyan]                   Liste ou consulte les diagnostics Ansible locaux.
+
+  [cyan]config[/cyan]                 Gère les préférences locales (show, get, set, reset).
+
+  [cyan]tui[/cyan]                  Ouvre le tableau de bord interactif des catalogues, labs et du compte.
+
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
                        commande unique qui la rejoue seule : contexte, prérequis,
                        infrastructure quand le lab en a besoin, puis la session.
@@ -1088,6 +1129,7 @@ Chaque lab déclare :
     [dim]--dry-run[/dim]            Dire ce qui partirait, et s'arrêter là.
                        Les tentatives d'un lab brouillon ne partent jamais, ni
                        à l'export.
+    [dim]--history[/dim]            Montrer les derniers envois, gardés sur cette machine.
 
   [cyan]logout[/cyan]               Oublier la session locale de ce portail.
   [cyan]reset <id>[/cyan]           Nettoie et redémarre le lab depuis zéro
@@ -2280,6 +2322,23 @@ hors ligne, elle se tait.
         "Vérifiez-la avec dsoxlab infra status, puis relancez dsoxlab reset {lab_id}.",
     "err_vm_setup_failed":
         "setup.yaml a échoué pour {lab_id} sur la target « {target} » (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Consulte les diagnostics Ansible locaux.",
+    "cmd_logs_list": "Liste les traces Ansible conservées.",
+    "cmd_logs_show": "Lit une trace Ansible locale.",
+    "logs_unavailable": "Trace indisponible ou identifiant invalide.",
+    "logs_sensitive": "La sortie locale peut contenir des données sensibles. Vérifiez-la avant tout partage.",
+    "cmd_config_help": "Gère les préférences locales de l’utilisateur.",
+    "cmd_config_get": "Lit une préférence effective.",
+    "cmd_config_reset": "Retire une préférence enregistrée.",
+    "cmd_config_set": "Modifie une préférence utilisateur prise en charge.",
+    "cmd_config_show": "Affiche les préférences effectives et leur provenance.",
+    "prefs_unknown": "Préférence inconnue : {setting}",
+    "prefs_invalid": "Préférence invalide : {setting}",
+    "prefs_schema": "Schéma de configuration absent ou non pris en charge.",
+    "prefs_saved": "Préférence enregistrée. Les surcharges d’environnement restent actives.",
+    "ansible_censored": "Sortie masquée par Ansible no_log.",
+    "ansible_interrupted_trace": "Playbook interrompu.",
+    "ansible_no_diagnostic": "Aucun détail disponible ; vérifiez les prérequis du poste et le journal.",
     "ansible_sans_message": "(aucun message)",
     "ansible_autres_echecs":
         "  … et {count} autre(s) tâche(s) en échec, voir la trace",
@@ -2486,6 +2545,26 @@ hors ligne, elle se tait.
         "Envoyer ses tentatives enregistrées vers son compte, fusionnées avec ce qu'il porte déjà",
     'opt_login_no_browser':
         "Pas de navigateur ici : afficher l'URL à ouvrir ailleurs, puis recopier l'URL d'arrivée",
+    'opt_push_history':
+        "Montrer les derniers envois vers le portail, gardés sur cette machine, et s'arrêter là",
+    'push_historique_vide':
+        'Aucun envoi enregistré sur cette machine.',
+    'push_historique_ligne':
+        '{at}  {outcome}  +{added} / {duplicates} déjà là / {excluded} écartée(s) · total {total}, révision {revision} · {portal} · erreur : {error}',
+    'push_historique_written':
+        'écrit   ',
+    'push_historique_current':
+        'à jour  ',
+    'push_historique_failed':
+        'refusé  ',
+    'workspace_last_sync_written':
+        'envoyé',
+    'workspace_last_sync_current':
+        'déjà à jour',
+    'workspace_last_sync_failed':
+        'refusé',
+    'workspace_last_sync':
+        'Dernier envoi',
     'opt_push_dry_run':
         "Dire ce qui partirait et s'arrêter là : rien ne quitte cette machine, et aucune session n'est demandée",
     'login_ouvrir_cette_url':

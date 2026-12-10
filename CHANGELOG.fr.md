@@ -9,6 +9,63 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.0] - 2026-12-10
+
+### Modifié
+
+- **Le code du plugin est mutualisé et découpé, sans changer ce qui s'affiche.**
+  Un seul traducteur, une seule fenêtre de liste et un seul chemin de thème
+  remplacent leurs copies ; `main.rs` passe de 3151 à environ 1500 lignes
+  (résultats et tests dans leurs fichiers) et la mise en page empilée du tableau
+  de bord est découpée en parties nommées. Un test de référence compare 2296
+  lignes d'écrans : tout changement visuel le fait échouer.
+- **`ardoise` n'est plus listé parmi les catalogues officiels.** Il reste au
+  manifeste en brouillon : `dsoxlab catalog list` et la table du README ne le
+  montrent plus, et le contrôle du manifeste reste vert.
+- **F9 n'est plus annoncée là où elle ne fait rien.** Dans l'espace de formation,
+  la session est partagée par plusieurs labs : F9 (un terminal pour un lab) n'y est
+  pas liée, et le pied de page comme l'aide la proposaient quand même. Les deux ne
+  la montrent plus que dans un lab lancé seul.
+- **Actualiser est une action, plus un onglet.** `R Actualiser` sort de la rangée
+  des vues et passe dans la barre du bas des écrans principaux.
+- **L'espace de formation suit le thème choisi.** Il restait sombre alors que les
+  onglets de lab suivaient `DSOXLAB_IMMERSIVE_THEME`.
+- **Le test de livraison joue les commandes manquantes** : `config show/get/set/reset`,
+  `logs list/show` (un provision réussi n'écrit aucune trace Ansible : elle ne
+  s'écrit que sur échec) et `tui`
+  (refusée hors terminal ; les écrans eux-mêmes se vérifient dans un vrai Zellij).
+
+- **Une seule apparence pour l'espace Zellij, espace de formation comme lecteur de
+  lab.** Les deux écrans portent le même en-tête (la pastille `dsoxlab`, puis
+  l'endroit où l'on se trouve) et dessinent chaque action comme une touche
+  suivie de son libellé. Dans un lab, `1` `2` `3` sont les vues et restent des
+  onglets ; `4 Valider`, `g Guide`, `h Indice` et `? Aide` sont des actions et
+  ne ressemblent plus à un quatrième onglet. La rangée tient sur une ligne dès
+  46 colonnes : les libellés raccourcissent par paliers au lieu de passer à la
+  ligne.
+- **Les mêmes touches font sortir de la même façon partout.** `q` quitte depuis
+  l'espace de formation, Alt+q revient à l'espace de formation depuis un lab, F10
+  quitte, Esc revient d'un cran. Un lab lancé seul avec `--immersive` n'a pas
+  d'espace de formation : Alt+q y quitte, et la barre du bas le dit. Les noms de
+  panneaux ne promettent plus que F10.
+- **Le petit espace de formation ressemble au grand** : même en-tête, et le bandeau
+  du lab actif affiche le titre du lab au lieu de son identifiant. La
+  confirmation nomme l'action et le lab en clair.
+- **L'en-tête d'un lab affiche le titre du lab** plutôt que son identifiant. Le
+  titre passe au plugin sous le nom `lab_title` : Zellij retire en silence un
+  réglage de plugin nommé `title`, et l'en-tête retombait sur l'identifiant. Un
+  test refuse désormais tout nom de réglage que Zellij réserve.
+
+### Corrigé
+
+- **Une page qui n'a pas pu se charger propose un geste.** Elle donne le code de
+  sortie, `R` relance la commande, et la page nomme la commande à essayer dans
+  le terminal.
+- **La ligne « Dernier envoi » est traduite** : une date lisible et un mot
+  (`envoyé`, `déjà à jour`, `refusé`) au lieu d'un symbole seul.
+- **Plus de trait parasite après l'adresse du guide**, qui passait pour un
+  curseur ; la ligne indique qu'un clic la copie.
+
 ## [0.12.1] - 2026-12-09
 
 ### Ajouté

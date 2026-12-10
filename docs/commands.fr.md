@@ -28,6 +28,10 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab clean` | Supprime toutes les ressources créées par le lab. |
 | `dsoxlab completion install` | Installe l'auto-complétion pour le shell courant (zsh, bash). |
 | `dsoxlab completion show` | Imprime le script de complétion sur la sortie standard, sans rien écrire. |
+| `dsoxlab config get` | Lit une préférence effective. |
+| `dsoxlab config reset` | Retire une préférence enregistrée. |
+| `dsoxlab config set` | Modifie une préférence utilisateur prise en charge. |
+| `dsoxlab config show` | Affiche les préférences effectives et leur provenance. |
 | `dsoxlab course` | Affiche tout le cours ; --section, --next ou --prev en servent une section à la fois. |
 | `dsoxlab demo` | Installe un catalogue de démonstration et joue un premier lab, sans rien cloner ni provisionner. |
 | `dsoxlab destroy` | Détruit l'infrastructure du lab (terraform destroy), machines restées hors du state comprises. |
@@ -47,6 +51,8 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab list-labs` | Liste tous les labs disponibles (filtrés par contexte actif si défini). |
 | `dsoxlab login` | Se connecter au portail que ce catalogue déclare, pour pouvoir y envoyer ses preuves |
 | `dsoxlab logout` | Oublier la session locale de ce portail |
+| `dsoxlab logs list` | Liste les traces Ansible conservées. |
+| `dsoxlab logs show` | Lit une trace Ansible locale. |
 | `dsoxlab new catalog` | Crée un catalogue vide mais complet : meta.yml, labs/, ssh/, conftest.py, workflows de CI et de release, pre-commit, gouvernance et ses propres tests. |
 | `dsoxlab new lab` | Crée un lab conforme, découvert dès le prochain list-labs. |
 | `dsoxlab next` | Recommande le prochain lab ou challenge à compléter dans le contexte actif. |
@@ -63,6 +69,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab status` | Où en est le lab actif : non commencé, prêt, en cours, validé. |
 | `dsoxlab submit` | Soumission finale : lance les tests, enregistre le score, puis tapez 'exit' pour quitter la session. |
 | `dsoxlab support` | Produit un rapport de diagnostic anonymisé, à coller dans une issue. |
+| `dsoxlab tui` | Ouvre l’espace de formation interactif (catalogues, labs et compte). |
 | `dsoxlab use` | Définit le contexte actif (section et/ou niveau par défaut). Utilisez --reset pour l'effacer. |
 | `dsoxlab validate-structure` | Vérifie la structure et les métadonnées de tous les labs. |
 | `dsoxlab vm create` | Crée une VM et rend la main quand elle répond en SSH. Aucun fichier à écrire. |

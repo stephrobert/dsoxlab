@@ -9,6 +9,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-10
+
+### Changed
+
+- **The plugin code is shared and split, with no change to what is drawn.** One
+  translator, one list window and one theme path replace their copies;
+  `main.rs` goes from 3151 to about 1500 lines (results and tests in their own
+  files) and the stacked dashboard layout is cut into named parts. A reference
+  test compares 2296 lines of screens, so any visual change now fails it.
+- **`ardoise` is no longer listed among the official catalogues.** It stays in
+  the manifest as a draft: `dsoxlab catalog list` and the README table do not
+  show it, and the manifest check stays green.
+- **F9 is no longer advertised where it does nothing.** In the learning workspace
+  the session is shared by several labs, so F9 (a terminal for one lab) is unbound;
+  the footer and the help offered it anyway. Both now show it only in a lab started
+  on its own.
+- **Refresh is an action, not a tab.** `R Actualiser` left the row of views; it
+  sits in the bottom bar of the main screens, next to the keys it belongs with.
+- **The learning workspace follows the chosen theme.** It was always dark while the
+  lab tabs followed `DSOXLAB_IMMERSIVE_THEME`.
+- **The delivery test plays the missing commands**: `config show/get/set/reset`,
+  `logs list/show` (a successful provision writes no Ansible trace: one is
+  written only on failure) and `tui`
+  (refused out of a terminal; the screens themselves are checked in a real Zellij).
+
+- **One look for the Zellij workspace, learning workspace and lab reader alike.** Both
+  screens now carry the same header (the `dsoxlab` chip, then where you are) and
+  draw every action as a key cap followed by its label. In a lab, `1` `2` `3`
+  are the views and stay tabs; `4 Check`, `g Guide`, `h Hint` and `? Help` are
+  actions and no longer look like a fourth tab. The row fits on one line from 46
+  columns up: labels shorten step by step instead of wrapping.
+- **The same keys leave the same way everywhere.** `q` quits from the learning workspace,
+  Alt+q goes back to the learning workspace from a lab, F10 quits, Esc goes back one
+  step. A lab started with `--immersive` on its own has no learning workspace: Alt+q
+  quits there, and the bottom bar says so. The pane names only promise F10.
+- **The small learning workspace matches the large one**: same header, and the active lab
+  band shows the title of the lab instead of its identifier. The confirmation
+  names the action and the lab in plain words.
+- **The lab header shows the title of the lab** rather than its identifier. The
+  title is passed to the plugin as `lab_title`: Zellij silently drops a plugin
+  setting named `title`, so the header used to fall back to the identifier. A
+  test now refuses any setting name that Zellij reserves.
+
+### Fixed
+
+- **A page that failed to load offers a gesture.** It gives the exit code, `R`
+  runs the command again, and the page names the CLI command to try.
+- **The "Last send" line is translated**: a readable date and a word (`sent`,
+  `already up to date`, `refused`) instead of a bare symbol.
+- **No stray mark after the guide address**, which read as a text cursor; the
+  line now says that a click copies it.
+
 ## [0.12.1] - 2026-12-09
 
 ### Added

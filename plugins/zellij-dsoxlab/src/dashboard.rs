@@ -1,0 +1,1995 @@
+//! Catalogue explorer. The host owns catalogue discovery, grading, tokens,
+//! and all mutations. The WASM keeps a read-only projection and typed intents.
+use std::{collections::BTreeMap, path::Path};
+use serde::Deserialize;
+use unicode_width::UnicodeWidthStr;
+use crate::{Key, theme::Theme, ui::{self, Control, Frame, Style}};
+#[cfg(target_arch = "wasm32")]
+use zellij_tile::prelude::*;
+
+/// The bottom key bars, one per kind of screen. The wide and the compact layout of a screen draw the
+/// same bar: each used to carry its own copy, and the copies drifted (a refresh key missing here, a
+/// different wording there). The third number is the priority: the highest is dropped first when the
+/// bar does not fit.
+mod hints {
+    pub type Bar = Vec<(&'static str, &'static str, u8)>;
+
+    pub fn main(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("R", tr("Actualiser", "Refresh"), 3), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn admin(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn search(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn confirm(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Catalog {
+    id: String,
+    title: String,
+    installed: bool,
+    managed: bool,
+    active: bool,
+    description: String,
+    repository: String,
+    #[serde(default)]
+    progress: Option<Progress>,
+    #[serde(default)]
+    git: Option<GitStatus>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct GitStatus {
+    revision: Option<String>, state: String, ahead: Option<u64>, behind: Option<u64>, dirty: Option<bool>,
+    #[serde(default)]
+    checked_at: Option<String>,
+    #[serde(default)]
+    check_ok: Option<bool>,
+}
+
+/// A level wider than its column ends with `…` instead of being cut mid-word.
+fn short_level(level: &str, width: usize) -> String {
+    if UnicodeWidthStr::width(level) <= width { return level.to_string(); }
+    let mut kept: String = ui::clip(level, width.saturating_sub(1));
+    kept.push('…');
+    kept
+}
+
+/// `2026-12-09T20:30:23+00:00` reads `2026-12-09 20:30`: no `T`, no seconds, no offset.
+fn short_date(raw: &str) -> String {
+    let spaced = raw.replace('T', " ");
+    spaced.chars().take(16).collect()
+}
+
+/// The account line without a dangling separator when the catalogue names no portal.
+fn account_line(fr: bool, state: &str, portal: &str) -> String {
+    let label = account_label(fr, state);
+    if portal.trim().is_empty() { label.to_string() } else { format!("{label} · {portal}") }
+}
+
+impl GitStatus {
+    fn check_label(&self, fr: bool) -> String {
+        match (&self.checked_at, self.check_ok) {
+            (Some(at), Some(ok)) => format!("{} · {}", if ok {
+                if fr { "Vérifié" } else { "Checked" }
+            } else {
+                if fr { "Échec vérification" } else { "Check failed" }
+            }, short_date(at)),
+            _ => if fr { "Date de vérification inconnue" } else { "Check date unknown" }.into(),
+        }
+    }
+
+    fn label(&self, fr: bool) -> String {
+        let state = match self.state.as_str() {
+            "behind" => format!("↓{}", self.behind.unwrap_or(0)),
+            "ahead" => format!("↑{}", self.ahead.unwrap_or(0)),
+            "diverged" => format!("↑{} ↓{}", self.ahead.unwrap_or(0), self.behind.unwrap_or(0)),
+            "current" => if fr { "aligné" } else { "aligned" }.into(),
+            _ => "?".into(),
+        };
+        format!("{}{} {}", state, if self.dirty == Some(true) { " *" } else { "" }, self.revision.as_deref().unwrap_or("—"))
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct Progress { total: u64, attempted: u64, passed: u64, failed: u64, unknown: u64 }
+
+#[derive(Clone, Debug, Deserialize)]
+struct Target { id: String, label: String, hosts: Vec<String> }
+
+#[derive(Clone, Debug, Deserialize)]
+struct Score { score: u64, max: u64 }
+
+#[derive(Clone, Debug, Deserialize)]
+struct Lab {
+    id: String,
+    title: String,
+    section: String,
+    level: String,
+    kind: String,
+    bloc: Option<u64>,
+    skills: Vec<String>,
+    difficulty: String,
+    duration: String,
+    state: String,
+    best: Option<Score>,
+    #[serde(default)]
+    guide_allowed: bool,
+    #[serde(default)]
+    guide_url: String,
+    #[serde(default)]
+    runtime: String,
+    #[serde(default)]
+    targets: Vec<Target>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SearchItem {
+    catalog: String,
+    id: String,
+    title: String,
+    section: String,
+    level: String,
+    kind: String,
+    skills: Vec<String>,
+    difficulty: String,
+    state: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct Account {
+    state: String,
+    portal: String,
+    #[serde(default)]
+    last_sync: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct Snapshot {
+    schema: u32,
+    catalogs: Vec<Catalog>,
+    selected: String,
+    labs: Vec<Lab>,
+    #[serde(default)]
+    search_index: Vec<SearchItem>,
+    active_lab: Option<String>,
+    resume_lab: Option<String>,
+    account: Account,
+    error: Option<String>,
+    #[serde(default)]
+    remote_checked: Option<bool>,
+    #[serde(default)]
+    admin: AdminData,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct AdminData {
+    settings: Option<Vec<SettingRow>>,
+    traces: Option<Vec<TraceRow>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SettingRow { key: String, value: serde_json::Value, source: String, environment: String }
+
+#[derive(Clone, Debug, Deserialize)]
+struct TraceRow { id: String, size: u64, modified: String }
+
+/// Only the private temporary layout the host created for this action.
+fn valid_layout_file(path: &str) -> bool {
+    Path::new(path).is_absolute() && !path.contains("..") && path.ends_with("/layout.kdl")
+        && path.rsplit('/').nth(1).is_some_and(|dir| dir.starts_with("dsoxlab-tab-"))
+}
+
+fn account_label(fr: bool, state: &str) -> &'static str {
+    match (state, fr) {
+        ("local_session", true) => "Session locale valide",
+        ("local_session", false) => "Local session valid",
+        ("expired", true) => "Session à renouveler",
+        ("expired", false) => "Session needs refresh",
+        ("disconnected", true) => "Non connecté",
+        ("disconnected", false) => "Not connected",
+        (_, true) => "Portail indisponible",
+        (_, false) => "Portal unavailable",
+    }
+}
+
+/// The name of an action, as the menus write it. An unknown action keeps its identifier.
+fn action_label(fr: bool, action: &'static str) -> &'static str {
+    let (f, e) = match action {
+        "start" => ("Lancer le lab", "Start the lab"),
+        "resume" => ("Reprendre le lab", "Resume the lab"),
+        "clean" => ("Nettoyer le lab", "Clean the lab"),
+        "install" => ("Installer le catalogue", "Install the catalogue"),
+        "install_external" => ("Ajouter un catalogue externe", "Add an external catalogue"),
+        "update" => ("Mettre à jour le catalogue", "Update the catalogue"),
+        "update_all" => ("Tout mettre à jour", "Update all"),
+        "remove" => ("Retirer le catalogue", "Remove the catalogue"),
+        "use" => ("Activer le catalogue", "Activate the catalogue"),
+        "login" => ("Se connecter", "Log in"),
+        "logout" => ("Se déconnecter", "Log out"),
+        "push" => ("Envoyer mes résultats", "Push my results"),
+        "doctor" => ("Diagnostic de l'installation", "Run the installation check"),
+        "support" => ("Rapport de support", "Support report"),
+        "show_log" => ("Lire la trace", "Read the trace"),
+        "config_edit" => ("Modifier la valeur", "Edit the value"),
+        "config_reset" => ("Revenir à la valeur par défaut", "Reset to default"),
+        other => (other, other),
+    };
+    if fr { f } else { e }
+}
+
+/// Pad (or clip) a label to exactly `width` cells so a selection bar fills its row.
+fn padded(text: &str, width: usize) -> String {
+    let text = ui::clip(text, width);
+    let used = UnicodeWidthStr::width(text.as_str());
+    format!("{text}{}", " ".repeat(width.saturating_sub(used)))
+}
+
+/// Minimum size for the two-panel layout; below it the stacked layout is used.
+const WIDE_COLS: usize = 100;
+const WIDE_ROWS: usize = 24;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab { Catalogs, Labs, Search, Settings, Logs }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AdminView { Settings, Logs }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Intent {
+    Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
+    Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
+    Global, GlobalHit(usize), CopyGuide, CheckUpdates, Admin(AdminView), AdminRow(usize), AdminAction(&'static str),
+}
+
+#[derive(Clone, Debug)]
+struct Request {
+    action: &'static str,
+    catalog: String,
+    lab: String,
+    target: Option<usize>,
+}
+
+/// Actions the host may run in a pane beside the dashboard (mirrors `PANE_ACTIONS`).
+const PANE_ACTIONS: [&str; 17] = ["start", "resume", "clean", "install", "update", "remove",
+    "use", "login", "logout", "push", "install_external", "update_all", "doctor", "support",
+    "show_log", "config_edit", "config_reset"];
+
+/// Address without scheme or `www.`, cut in the middle when too long so the end stays visible.
+fn short_url(url: &str, width: usize) -> String {
+    let bare = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).unwrap_or(url);
+    let bare = bare.strip_prefix("www.").unwrap_or(bare).trim_end_matches('/');
+    let chars: Vec<char> = bare.chars().collect();
+    if chars.len() <= width || width < 8 { return bare.chars().take(width.max(1)).collect(); }
+    let tail = (width - 1) * 2 / 3;
+    let head = width - 1 - tail;
+    format!("{}…{}", chars[..head].iter().collect::<String>(), chars[chars.len() - tail..].iter().collect::<String>())
+}
+
+#[derive(Default)]
+pub struct Dashboard {
+    python: String,
+    root: String,
+    mailbox: String,
+    panes: bool,
+    floating: bool,
+    lang: String,
+    theme: Theme,
+    selected: String,
+    focus_lab: String,
+    data: Option<Snapshot>,
+    allowed: bool,
+    pending: bool,
+    search: bool,
+    query: String,
+    filter: usize,
+    catalog_view: bool,
+    global_view: bool,
+    global_query: String,
+    global_cursor: usize,
+    global_focus: Option<(String, String)>,
+    admin_view: Option<AdminView>,
+    admin_cursor: usize,
+    timer_armed: bool,
+    refresh_interval: u32,
+    cursor: usize,
+    confirmation: Option<Request>,
+    notice: String,
+    frame: Frame,
+    actions: Vec<Intent>,
+}
+
+impl Dashboard {
+    pub fn from_map(map: &BTreeMap<String, String>) -> Self {
+        let get = |key: &str| map.get(key).cloned().unwrap_or_default();
+        Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
+            panes: get("panes") != "false", floating: get("pane_mode") != "tiled",
+            selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), theme: Theme::parse(&get("theme")), notice: get("notice"),
+            catalog_view: get("view") != "labs",
+            admin_view: match get("view").as_str() { "settings" => Some(AdminView::Settings), "logs" => Some(AdminView::Logs), _ => None },
+            refresh_interval: get("refresh_interval").parse::<u32>().ok().filter(|v| *v <= 3600).unwrap_or(60),
+            ..Self::default() }
+    }
+
+    fn fr(&self) -> bool { self.lang == "fr" }
+
+    pub fn valid(&self) -> bool {
+        Path::new(&self.python).is_absolute() && Path::new(&self.root).is_absolute()
+            && Path::new(&self.mailbox).is_absolute()
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        self.data.as_ref()?.catalogs.iter().find(|c| c.id == self.selected)
+    }
+
+    fn matches(&self) -> Vec<usize> {
+        let Some(data) = &self.data else { return Vec::new() };
+        let query = self.query.to_lowercase();
+        data.labs.iter().enumerate().filter(|(_, l)| {
+            let filter = match self.filter {
+                1 => l.state == "new", 2 => l.state == "failed",
+                3 => l.state == "passed", 4 => matches!(l.kind.as_str(), "challenge" | "capstone"),
+                _ => true,
+            };
+            let haystack = format!("{} {} {} {} {} {} {}", l.id, l.title, l.section,
+                l.level, l.kind, l.skills.join(" "), l.difficulty).to_lowercase();
+            filter && query.split_whitespace().all(|word| haystack.contains(word))
+        }).map(|(i, _)| i).collect()
+    }
+
+    fn global_matches(&self) -> Vec<usize> {
+        let Some(data) = &self.data else { return Vec::new() };
+        let query = self.global_query.to_lowercase();
+        data.search_index.iter().enumerate().filter(|(_, l)| {
+            let haystack = format!("{} {} {} {} {} {} {} {}", l.catalog, l.id, l.title,
+                l.section, l.level, l.kind, l.skills.join(" "), l.difficulty).to_lowercase();
+            query.split_whitespace().all(|word| haystack.contains(word))
+        }).map(|(i, _)| i).collect()
+    }
+
+    fn open_global_hit(&mut self, index: usize) {
+        let Some(data) = &self.data else { return };
+        let Some(i) = self.global_matches().get(index).copied() else { return };
+        let Some(hit) = data.search_index.get(i) else { return };
+        // A hit is navigation only. Re-read the selected catalogue before
+        // allowing any action; IDs are scoped to their catalogue.
+        self.selected = hit.catalog.clone();
+        self.focus_lab = hit.id.clone();
+        self.catalog_view = false;
+        self.global_view = false;
+        self.search = false;
+        self.query.clear();
+        self.filter = 0;
+        self.cursor = 0;
+        self.data = None;
+        self.refresh();
+    }
+
+    fn selected_lab(&self) -> Option<&Lab> {
+        let i = *self.matches().get(self.cursor)?;
+        self.data.as_ref()?.labs.get(i)
+    }
+
+    fn command(&mut self, kind: &str, args: &[String]) {
+        if self.pending || !self.allowed || !self.valid() { return; }
+        self.pending = true;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut argv = vec![self.python.clone(), "-m".into(),
+                "dsoxlab.services.workspace".into()];
+            argv.extend_from_slice(args);
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            run_command_with_env_variables_and_cwd(&argv,
+                BTreeMap::from([("DSOXLAB_LANG".into(), self.lang.clone())]),
+                self.root.clone().into(), BTreeMap::from([("dashboard".into(), kind.into())]));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (kind, args);
+    }
+
+    /// Open the validated command in a pane. The host already re-checked IDs and refused
+    /// unsafe actions; an `accepted: false` answer only shows its reason.
+    fn open_pane(&mut self, stdout: &[u8]) {
+        let Ok(answer) = serde_json::from_slice::<serde_json::Value>(stdout) else {
+            self.notice = "Invalid handoff / Transfert invalide".into();
+            return;
+        };
+        if answer["schema"] != 1 || answer["accepted"] != true {
+            self.notice = answer["reason"].as_str().unwrap_or("Refused / Refusé").chars().take(200).collect();
+            return;
+        }
+        let argv: Vec<String> = answer["argv"].as_array().map(|a| a.iter()
+            .filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+        let title = answer["title"].as_str().unwrap_or("dsoxlab").to_owned();
+        let layout = answer["layout_file"].as_str().filter(|p| valid_layout_file(p)).unwrap_or("").to_owned();
+        self.open_pane_argv(&argv, &title, &layout);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn open_pane_argv(&mut self, argv: &[String], title: &str, layout: &str) {
+        let Some((path, args)) = argv.split_first() else { return };
+        let mut command = CommandToRun::new(path.as_str());
+        command.args = args.to_vec();
+        command.cwd = Some(self.root.clone().into());
+        let context = BTreeMap::from([("dashboard".into(), "pane".into()), ("title".into(), title.into()),
+            ("layout_file".into(), layout.into())]);
+        if self.floating { open_command_pane_floating(command, None, context); }
+        else { open_command_pane(command, context); }
+        self.notice = format!("▶ {title}");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_pane_argv(&mut self, argv: &[String], title: &str, layout: &str) {
+        self.notice = format!("▶ {title} ({} args, {})", argv.len(), layout);
+    }
+
+    /// The lab's layout was written by the CLI: read it, then open it as a tab of this session.
+    #[cfg(target_arch = "wasm32")]
+    fn read_layout(&mut self, file: &str) {
+        if !valid_layout_file(file) { return; }
+        run_command_with_env_variables_and_cwd(&["cat", file], BTreeMap::new(), self.root.clone().into(),
+            BTreeMap::from([("dashboard".into(), "layout".into()), ("layout_file".into(), file.into())]));
+    }
+
+    fn refresh(&mut self) { self.refresh_with("snapshot"); }
+
+    fn refresh_with(&mut self, kind: &str) {
+        // Never allow actions using an old catalogue projection while a new one loads.
+        if self.pending || !self.allowed || !self.valid() { return; }
+        if self.global_view {
+            self.global_focus = self.data.as_ref().and_then(|d| self.global_matches().get(self.global_cursor).and_then(|i| d.search_index.get(*i))).map(|hit| (hit.catalog.clone(), hit.id.clone()));
+        } else if !self.catalog_view {
+            if let Some(lab) = self.selected_lab() { self.focus_lab = lab.id.clone(); }
+        }
+        self.data = None;
+        self.command(kind, &[kind.into(), self.selected.clone()]);
+    }
+
+    fn check_updates(&mut self) {
+        if self.catalog_view && self.catalog().is_some_and(|c| c.installed && c.managed) {
+            self.command("check-updates", &["check-updates".into(), self.selected.clone()]);
+        }
+    }
+
+    fn should_refresh(&self) -> bool {
+        self.allowed && !self.pending && !self.search && self.confirmation.is_none() && self.admin_view.is_none()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn arm_timer(&mut self) {
+        if self.allowed && !self.timer_armed && self.refresh_interval > 0 {
+            self.timer_armed = true;
+            set_timeout(f64::from(self.refresh_interval));
+        }
+    }
+
+    fn request(&mut self, action: &'static str) {
+        if !self.allowed || self.pending || self.confirmation.is_some() || self.global_view { return; }
+        if self.catalog_view && matches!(action, "install_external" | "update_all") {
+            if action == "update_all" && !self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)) { return; }
+            let catalog = if action == "update_all" { "@all" } else { "@external" };
+            self.confirmation = Some(Request { action, catalog: catalog.into(), lab: String::new(), target: None });
+            return;
+        }
+        let Some(catalog) = self.catalog() else { return };
+        let Some(data) = self.data.as_ref() else { return };
+        let lab = self.selected_lab();
+        let lab_action = matches!(action, "start" | "resume" | "clean");
+        if lab_action && lab.is_none() { return; }
+        let id = lab.map(|l| l.id.as_str()).unwrap_or("");
+        let permitted = match action {
+            "install" => !catalog.installed,
+            "update" | "remove" => catalog.installed && catalog.managed && data.active_lab.is_none() && data.error.is_none(),
+            "use" => catalog.installed && catalog.managed,
+            "login" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
+            "logout" | "push" => catalog.installed && data.error.is_none() && matches!(data.account.state.as_str(), "local_session" | "expired"),
+            "start" => !self.catalog_view && data.active_lab.as_deref() != Some(id) && data.error.is_none()
+                && lab.is_some_and(|l| l.runtime == "shell" || !l.targets.is_empty()),
+            "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
+            "clean" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
+            _ => false,
+        };
+        if permitted {
+            self.confirmation = Some(Request { action, catalog: catalog.id.clone(),
+                lab: if lab_action { id.to_owned() } else { String::new() },
+                target: lab.filter(|l| action == "start" && l.targets.len() == 1).map(|_| 0) });
+        } else {
+            // A key that does nothing looks broken: say why.
+            let fr = self.fr();
+            let tr = ui::translator(fr);
+            let reason = match action {
+                "login" | "logout" | "push" if data.account.state == "unavailable" =>
+                    tr("Ce catalogue ne déclare aucun portail : rien où se connecter ni où envoyer.",
+                       "This catalogue declares no portal: nothing to sign in to or send to."),
+                "logout" | "push" if !matches!(data.account.state.as_str(), "local_session" | "expired") =>
+                    tr("Connectez-vous d'abord (l).", "Sign in first (l)."),
+                "start" if data.active_lab.as_deref() == Some(id) =>
+                    tr("Ce lab est déjà actif : reprenez-le (r).", "This lab is already active: resume it (r)."),
+                "resume" | "clean" => tr("Ce lab n'est pas l'environnement actif.", "This lab is not the active environment."),
+                _ => "",
+            };
+            if !reason.is_empty() { self.notice = reason.into(); }
+        }
+    }
+
+    fn request_target(&self, req: &Request) -> Option<String> {
+        if req.action != "start" { return Some(String::new()); }
+        let lab = self.data.as_ref()?.labs.iter().find(|l| l.id == req.lab)?;
+        if lab.runtime == "shell" { return Some(String::new()); }
+        Some(lab.targets.get(req.target?)?.id.clone())
+    }
+
+    fn change_target(&mut self, forward: bool) {
+        let Some(req) = &mut self.confirmation else { return };
+        if req.action != "start" { return; }
+        let count = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(0, |l| l.targets.len());
+        if count == 0 { return; }
+        req.target = Some(match req.target {
+            None => if forward { 0 } else { count - 1 },
+            Some(i) if forward => (i + 1) % count,
+            Some(i) => (i + count - 1) % count,
+        });
+    }
+
+    fn confirm(&mut self) {
+        let Some(req) = self.confirmation.as_ref() else { return };
+        let Some(target) = self.request_target(req) else { return };
+        let Some(req) = self.confirmation.take() else { return };
+        if self.panes && PANE_ACTIONS.contains(&req.action) {
+            self.command("pane", &["pane".into(), req.action.into(), req.catalog, req.lab, target]);
+            return;
+        }
+        self.command("request", &["request".into(), self.mailbox.clone(),
+            req.action.into(), req.catalog, req.lab, target]);
+    }
+
+    fn admin_rows(&self) -> usize {
+        self.data.as_ref().map_or(0, |d| match self.admin_view {
+            Some(AdminView::Settings) => d.admin.settings.as_ref().map_or(0, Vec::len),
+            Some(AdminView::Logs) => d.admin.traces.as_ref().map_or(0, Vec::len),
+            None => 0,
+        })
+    }
+
+    fn admin_request(&mut self, action: &'static str) {
+        if self.admin_view.is_none() || self.pending || !self.allowed || self.confirmation.is_some() { return; }
+        let item = match action {
+            "doctor" | "support" => Some(String::new()),
+            "config_edit" | "config_reset" if self.admin_view == Some(AdminView::Settings) =>
+                self.data.as_ref().and_then(|d| d.admin.settings.as_ref()?.get(self.admin_cursor)).map(|r| r.key.clone()),
+            "show_log" if self.admin_view == Some(AdminView::Logs) =>
+                self.data.as_ref().and_then(|d| d.admin.traces.as_ref()?.get(self.admin_cursor)).map(|r| r.id.clone()),
+            _ => None,
+        };
+        if let Some(item) = item {
+            self.confirmation = Some(Request { action, catalog: "@admin".into(), lab: item, target: None });
+        }
+    }
+
+    fn admin_key(&mut self, key: Key) -> bool {
+        match key {
+            Key::Esc | Key::Char('1') => self.activate(Intent::Catalogs),
+            Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('3') => self.activate(Intent::Global),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Up => self.admin_cursor = self.admin_cursor.saturating_sub(1),
+            Key::Down => self.admin_cursor = (self.admin_cursor + 1).min(self.admin_rows().saturating_sub(1)),
+            Key::Home => self.admin_cursor = 0,
+            Key::End => self.admin_cursor = self.admin_rows().saturating_sub(1),
+            Key::Enter => self.admin_request(if self.admin_view == Some(AdminView::Settings) { "config_edit" } else { "show_log" }),
+            Key::Char('x') => self.admin_request("config_reset"),
+            Key::Char('d') => self.admin_request("doctor"),
+            Key::Char('b') => self.admin_request("support"),
+            Key::Char('R') => { self.admin_cursor = 0; self.refresh(); }
+            _ => return false,
+        }
+        true
+    }
+
+    fn activate(&mut self, intent: Intent) {
+        if self.pending || !self.allowed { return; }
+        if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
+        match intent {
+            Intent::Admin(view) => { self.admin_view = Some(view); self.global_view = false; self.search = false; self.admin_cursor = 0; }
+            Intent::AdminRow(i) => self.admin_cursor = i.min(self.admin_rows().saturating_sub(1)),
+            Intent::AdminAction(action) => self.admin_request(action),
+            Intent::Global => { self.admin_view = None; self.global_view = true; self.search = false; }
+            Intent::GlobalHit(i) => self.open_global_hit(i),
+            Intent::Catalogs => { self.admin_view = None; self.global_view = false; self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
+            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.admin_view = None; self.global_view = false; self.catalog_view = false; self.cursor = 0; self.search = false; },
+            Intent::Catalog(i) => {
+                if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.get(i)) {
+                    self.selected = c.id.clone();
+                    // An installed catalogue opens on its labs; the others stay on their details to install.
+                    self.catalog_view = !c.installed;
+                    self.cursor = 0;
+                    self.query.clear();
+                    self.focus_lab.clear();
+                    self.data = None;
+                    self.refresh();
+                }
+            }
+            Intent::Lab(i) => self.cursor = i,
+            Intent::Search => if !self.catalog_view || self.global_view { self.search = true; },
+            Intent::Filter => { self.filter = (self.filter + 1) % 5; self.cursor = 0; }
+            Intent::Refresh => self.refresh(),
+            Intent::CopyGuide => if let Some(url) = self.selected_lab().map(|l| l.guide_url.clone()).filter(|u| !u.is_empty()) {
+                #[cfg(target_arch = "wasm32")]
+                copy_to_clipboard(url.clone());
+                self.notice = format!("{} {url}", if self.fr() { "Lien du guide copié :" } else { "Guide link copied:" });
+            },
+            Intent::CheckUpdates => self.check_updates(),
+            Intent::Request(action) => self.request(action),
+            Intent::Confirm => self.confirm(),
+            Intent::Cancel => self.confirmation = None,
+            Intent::TargetNext => self.change_target(true),
+            Intent::TargetPrev => self.change_target(false),
+        }
+    }
+
+    fn key(&mut self, key: Key) -> bool {
+        if self.pending || !self.allowed { return false; }
+        if self.confirmation.is_some() {
+            match key {
+                Key::Esc => self.activate(Intent::Cancel),
+                Key::Enter => self.activate(Intent::Confirm),
+                Key::Down => self.activate(Intent::TargetNext),
+                Key::Up => self.activate(Intent::TargetPrev),
+                _ => return false,
+            }
+            return true;
+        }
+        // Alt+q goes back to this tab from a lab tab, so the dashboard quits on its own key.
+        #[cfg(target_arch = "wasm32")]
+        if key == Key::Char('q') && !self.search { quit_zellij(); return false; }
+        if self.admin_view.is_some() { return self.admin_key(key); }
+        if self.global_view { return self.global_key(key); }
+        if self.search {
+            match key {
+                Key::Esc | Key::Enter => self.search = false,
+                Key::Backspace => { self.query.pop(); self.cursor = 0; }
+                Key::Char(c) if !c.is_control() && self.query.chars().count() < 128 => {
+                    self.query.push(c); self.cursor = 0;
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        let count = if self.catalog_view { self.data.as_ref().map_or(0, |d| d.catalogs.len()) } else { self.matches().len() };
+        match key {
+            Key::Up => self.cursor = self.cursor.saturating_sub(1),
+            Key::Down => self.cursor = (self.cursor + 1).min(count.saturating_sub(1)),
+            Key::Home => self.cursor = 0,
+            Key::End => self.cursor = count.saturating_sub(1),
+            Key::Enter if self.catalog_view => self.activate(Intent::Catalog(self.cursor)),
+            Key::Enter => {
+                let resume = self.selected_lab().is_some_and(|l|
+                    self.data.as_ref().and_then(|d| d.resume_lab.as_deref()) == Some(l.id.as_str()));
+                self.request(if resume { "resume" } else { "start" });
+            }
+            Key::Char('1') => self.activate(Intent::Catalogs),
+            Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('3') => self.activate(Intent::Global),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('/') => self.activate(Intent::Search),
+            Key::Char('f') => self.activate(Intent::Filter),
+            Key::Char('R') => self.activate(Intent::Refresh),
+            Key::Char('U') => self.activate(Intent::CheckUpdates),
+            Key::Char('i') => self.request("install"),
+            Key::Char('e') => self.request("install_external"),
+            Key::Char('u') => self.request("update"),
+            Key::Char('A') => self.request("update_all"),
+            Key::Char('d') => self.request("remove"),
+            Key::Char('a') => self.request("use"),
+            Key::Char('s') => self.request("start"),
+            Key::Char('r') => self.request("resume"),
+            Key::Char('x') => self.request("clean"),
+            Key::Char('l') => self.request("login"),
+            Key::Char('o') => self.request("logout"),
+            Key::Char('p') => self.request("push"),
+            _ => return false,
+        }
+        true
+    }
+
+    fn global_key(&mut self, key: Key) -> bool {
+        if self.search {
+            match key {
+                Key::Esc | Key::Enter => self.search = false,
+                Key::Backspace => { self.global_query.pop(); self.global_cursor = 0; }
+                Key::Char(c) if !c.is_control() && self.global_query.chars().count() < 128 => {
+                    self.global_query.push(c); self.global_cursor = 0;
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        let count = self.global_matches().len();
+        match key {
+            Key::Up => self.global_cursor = self.global_cursor.saturating_sub(1),
+            Key::Down => self.global_cursor = (self.global_cursor + 1).min(count.saturating_sub(1)),
+            Key::Home => self.global_cursor = 0,
+            Key::End => self.global_cursor = count.saturating_sub(1),
+            Key::Enter => self.activate(Intent::GlobalHit(self.global_cursor)),
+            Key::Char('/') => self.search = true,
+            Key::Char('1') | Key::Esc => self.activate(Intent::Catalogs),
+            Key::Char('2') => self.activate(Intent::Labs),
+            Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
+            Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('R') => self.refresh(),
+            _ => return false,
+        }
+        true
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn update(&mut self, event: Event) -> bool {
+        match event {
+            Event::PermissionRequestResult(PermissionStatus::Granted) => {
+                self.allowed = true;
+                self.refresh();
+                self.arm_timer();
+            }
+            Event::PermissionRequestResult(PermissionStatus::Denied) => {
+                self.allowed = false;
+                self.notice = "Permission refusée / denied".into();
+            }
+            Event::Timer(_) => {
+                self.timer_armed = false;
+                if self.should_refresh() { self.refresh_with("periodic"); }
+                self.arm_timer();
+            }
+            Event::CommandPaneExited(pane, code, context) if context.get("dashboard").map(String::as_str) == Some("pane") => {
+                // A pane that ended well has nothing left to show; a failure stays for reading.
+                #[cfg(target_arch = "wasm32")]
+                if code == Some(0) {
+                    close_terminal_pane(pane);
+                    if let Some(file) = context.get("layout_file").filter(|f| !f.is_empty()) { self.read_layout(file); }
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = pane;
+                self.notice = format!("{} · {}", context.get("title").map_or("dsoxlab", String::as_str),
+                    code.map_or("?".to_owned(), |c| format!("exit {c}")));
+                self.refresh();
+            }
+            #[cfg(target_arch = "wasm32")]
+            Event::RunCommandResult(code, stdout, _, context) if context.get("dashboard").map(String::as_str) == Some("layout") => {
+                if code == Some(0) && stdout.len() < 256 * 1024 {
+                    if let Ok(layout) = String::from_utf8(stdout) { new_tabs_with_layout(&layout); }
+                } else { self.notice = "Layout unavailable / Disposition indisponible".into(); }
+                if let Some(file) = context.get("layout_file") {
+                    run_command_with_env_variables_and_cwd(&["rm", "-rf", "--", file.trim_end_matches("/layout.kdl")],
+                        BTreeMap::new(), self.root.clone().into(), BTreeMap::from([("dashboard".into(), "cleanup".into())]));
+                }
+            }
+            Event::RunCommandResult(code, stdout, _, context) => {
+                let Some(kind) = context.get("dashboard") else { return false };
+                if kind == "cleanup" { return false; }
+                self.pending = false;
+                if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
+                    self.notice = "Action failed / Action en échec".into();
+                } else if kind == "snapshot" || kind == "check-updates" || kind == "periodic" {
+                    self.receive(&stdout);
+                } else if kind == "pane" {
+                    self.open_pane(&stdout);
+                } else if kind == "request" {
+                    let valid = serde_json::from_slice::<serde_json::Value>(&stdout).ok()
+                        .is_some_and(|v| v["schema"] == 1 && v["accepted"] == true);
+                    if valid { quit_zellij(); }
+                    else { self.notice = "Invalid handoff / Transfert invalide".into(); }
+                }
+            }
+            Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
+                return self.key(crate::key_of(key.bare_key));
+            }
+            Event::Mouse(Mouse::LeftClick(row, col)) => {
+                if let Some(Control::Dashboard(i)) = self.frame.click(row, col) {
+                    if let Some(intent) = self.actions.get(i).cloned() { self.activate(intent); }
+                } else { return false; }
+            }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.admin_view.is_some() => self.admin_cursor = self.admin_cursor.saturating_sub(n),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.admin_view.is_some() => self.admin_cursor = self.admin_cursor.saturating_add(n).min(self.admin_rows().saturating_sub(1)),
+            Event::Mouse(Mouse::ScrollUp(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_sub(n),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.global_view => self.global_cursor = self.global_cursor.saturating_add(n).min(self.global_matches().len().saturating_sub(1)),
+            Event::Mouse(Mouse::ScrollUp(n)) => self.cursor = self.cursor.saturating_sub(n),
+            Event::Mouse(Mouse::ScrollDown(n)) => {
+                let count = if self.catalog_view { self.data.as_ref().map_or(0, |d| d.catalogs.len()) } else { self.matches().len() };
+                self.cursor = self.cursor.saturating_add(n).min(count.saturating_sub(1));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn receive(&mut self, bytes: &[u8]) {
+        match serde_json::from_slice::<Snapshot>(bytes) {
+            Ok(data) if data.schema == 1 => {
+                self.selected = data.selected.clone();
+                if let Some(checked) = data.remote_checked {
+                    self.notice = if checked { "Références Git récupérées / Upstream fetched" } else { "Vérification distante échouée / Remote check failed" }.into();
+                }
+                self.data = Some(data);
+                self.admin_cursor = self.admin_cursor.min(self.admin_rows().saturating_sub(1));
+                if !self.catalog().is_some_and(|c| c.installed) { self.catalog_view = true; }
+                self.cursor = if self.catalog_view {
+                    self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0)
+                } else {
+                    let matches = self.matches();
+                    let index = self.data.as_ref().and_then(|d| matches.iter().position(|i| d.labs[*i].id == self.focus_lab));
+                    index.unwrap_or_else(|| self.cursor.min(matches.len().saturating_sub(1)))
+                };
+                self.focus_lab.clear();
+                let matches = self.global_matches();
+                let index = self.global_focus.take().and_then(|(catalog, id)| self.data.as_ref().and_then(|d| matches.iter().position(|i| { let hit = &d.search_index[*i]; hit.catalog == catalog && hit.id == id })));
+                self.global_cursor = index.unwrap_or_else(|| self.global_cursor.min(matches.len().saturating_sub(1)));
+            }
+            _ => { self.notice = "Invalid dashboard schema / Schéma invalide".into(); self.data = None; }
+        }
+    }
+
+    fn button(actions: &mut Vec<Intent>, frame: &mut Frame, label: &str,
+              action: Intent, style: Style, enabled: bool) {
+        let i = actions.len();
+        actions.push(action);
+        frame.button(label, Control::Dashboard(i), style, enabled);
+    }
+
+    /// A key cap and its label, as in the wide layout's menus and the lab reader.
+    fn act(actions: &mut Vec<Intent>, frame: &mut Frame, key: &str, label: &str,
+           action: Intent, enabled: bool, primary: bool) {
+        frame.action(key, label, Self::push(actions, action), enabled, primary);
+    }
+
+    fn compact_confirm(&self, frame: &mut Frame, actions: &mut Vec<Intent>, cols: usize) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let Some(req) = &self.confirmation else { return };
+        for (text, style) in self.confirm_lines(req, fr) {
+            frame.line(&ui::clip(&text, cols), style);
+        }
+        if req.action == "start" {
+            if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
+                frame.line(&format!(" {} : {}", tr("Exécution", "Runtime"), lab.runtime), Style::Muted);
+                if !lab.targets.is_empty() {
+                    let label = req.target.and_then(|i| lab.targets.get(i))
+                        .map(|t| format!("{} · {}", t.label, t.id))
+                        .unwrap_or_else(|| tr("Choisir une cible", "Choose a target").into());
+                    frame.line(&ui::clip(&label, cols), Style::H2);
+                    if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
+                        frame.line(&ui::clip(&t.hosts.join(", "), cols), Style::Normal);
+                    }
+                    Self::act(actions, frame, "↑", tr("Précédente", "Previous"), Intent::TargetPrev, lab.targets.len() > 1, false);
+                    Self::act(actions, frame, "↓", tr("Suivante", "Next"), Intent::TargetNext, lab.targets.len() > 1, false);
+                    frame.end_buttons();
+                }
+            }
+        }
+        frame.newline();
+        Self::act(actions, frame, tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Intent::Confirm, self.request_target(req).is_some(), true);
+        Self::act(actions, frame, "Esc", tr("Annuler", "Cancel"), Intent::Cancel, true, false);
+        frame.hint_bar(&hints::confirm(tr));
+    }
+
+    fn compact_catalogs(&self, frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, rows: usize, cols: usize, ready: bool) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let catalog = self.catalog();
+            frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
+            let known: Vec<&Progress> = data.catalogs.iter().filter_map(|c| c.progress.as_ref()).collect();
+            let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+            if !known.is_empty() {
+                let totals = known.iter().fold(Progress::default(), |mut acc, p| {
+                    acc.total += p.total; acc.passed += p.passed; acc.attempted += p.attempted;
+                    acc.failed += p.failed; acc.unknown += p.unknown; acc
+                });
+                frame.line(&format!(" {} {}/{} · {} {} · {} {}", tr("Validés", "Passed"),
+                    totals.passed, totals.total, tr("Tentés", "Attempted"), totals.attempted,
+                    tr("À reprendre", "To redo"), totals.failed), Style::Normal);
+                frame.gauge(totals.passed, totals.total);
+            }
+            if missing > 0 {
+                frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
+            }
+            // Fixed room for actions, account and footer.
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 14), self.cursor);
+            for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
+                let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
+                    else { tr("disponible", "available") };
+                let progress = c.progress.as_ref().map(|p| format!(" {}/{}", p.passed, p.total)).unwrap_or_else(|| if c.installed { " ?".into() } else { String::new() });
+                let dot = if c.installed { ("● ", if c.active { Style::Good } else { Style::Normal }) } else { ("○ ", Style::Muted) };
+                let tail = format!(" {state}{progress}");
+                let title_w = cols.saturating_sub(2 + 2 + UnicodeWidthStr::width(tail.as_str())).max(6);
+                frame.item(&[(dot.0.to_owned(), dot.1), (padded(&c.title, title_w), Style::Normal), (tail, Style::Muted)],
+                    Self::push(actions, Intent::Catalog(i)), i == self.cursor, ready);
+            }
+            if let Some(c) = catalog {
+                frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
+                if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
+                if let Some(git) = &c.git {
+                    frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
+                    frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
+                }
+                Self::act(actions, frame, "U", tr("Vérifier", "Check"), Intent::CheckUpdates, ready && c.installed && c.managed, false);
+                Self::act(actions, frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
+                Self::act(actions, frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                Self::act(actions, frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
+                Self::act(actions, frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                frame.end_buttons();
+            }
+    }
+
+    fn compact_labs(&self, frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, rows: usize, cols: usize, ready: bool) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let catalog = self.catalog();
+            let title = catalog.map(|c| c.title.as_str()).unwrap_or("");
+            frame.line(&format!(" {title}"), Style::H1);
+            let total = data.labs.len();
+            let passed = data.labs.iter().filter(|l| l.state == "passed").count();
+            let failed = data.labs.iter().filter(|l| l.state == "failed").count();
+            let attempted = data.labs.iter().filter(|l| l.state != "new").count();
+            if data.error.is_none() {
+                frame.line(&format!(" {} {attempted}/{total} · {} {passed} · {} {failed}",
+                    tr("Tentés", "Attempted"), tr("Validés", "Passed"), tr("À reprendre", "To redo")), Style::Normal);
+                frame.gauge(passed as u64, total as u64);
+            }
+            let filter = match self.filter { 1 => tr("À faire", "New"), 2 => tr("À reprendre", "To redo"),
+                3 => tr("Validés", "Passed"), 4 => "Challenges", _ => tr("Tous", "All") };
+            Self::button(actions, frame, &format!(" / {}{}", self.query, if self.search { "▏" } else { "" }), Intent::Search, Style::Button, ready);
+            Self::button(actions, frame, &format!("f {filter}"), Intent::Filter, Style::Button, ready);
+            frame.end_buttons();
+            let matches = self.matches();
+            frame.line(&format!(" {} {} · {}", matches.len(), tr("labs", "labs"), tr("Titre / état / score", "Title / state / score")), Style::TableHead);
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 10), self.cursor);
+            for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+                let l = &data.labs[*index];
+                let state = match l.state.as_str() {
+                    "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?"
+                };
+                let score = l.best.as_ref().map(|s| format!("{}/{}", s.score, s.max)).unwrap_or_else(|| "—".into());
+                let tone = match l.state.as_str() { "passed" => Style::Good, "failed" => Style::Bad, "new" => Style::Muted, _ => Style::Warn };
+                let title_w = cols.saturating_sub(2 + 2 + 8 + 2).max(6);
+                frame.item(&[(format!("{state} "), tone), (format!("{score:>8}  "), tone), (padded(&l.title, title_w), Style::Normal)],
+                    Self::push(actions, Intent::Lab(i)), i == self.cursor, ready);
+            }
+            if let Some(l) = self.selected_lab() {
+                let bloc = l.bloc.map_or(String::new(), |b| format!(" · B{b}"));
+                frame.line(&format!(" {} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), Style::Muted);
+                let can_start = data.active_lab.as_deref() != Some(l.id.as_str()) && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
+                let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
+                Self::act(actions, frame, "s", tr("Lancer", "Start"), Intent::Request("start"), ready && can_start, true);
+                Self::act(actions, frame, "r", tr("Reprendre", "Resume"), Intent::Request("resume"), ready && can_resume, false);
+                Self::act(actions, frame, "x", tr("Nettoyer", "Clean"), Intent::Request("clean"), ready && can_resume, false);
+                frame.end_buttons();
+            }
+    }
+
+    pub fn build(&mut self, rows: usize, cols: usize) -> Frame {
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
+        let mut actions = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
+        if rows < 16 || cols < 32 {
+            frame.line(tr(" Agrandir le terminal", " Enlarge the terminal"), Style::Warn);
+            self.actions.clear();
+            return frame;
+        }
+        let wide = rows >= WIDE_ROWS && cols >= WIDE_COLS
+            && self.data.as_ref().is_some_and(|d| d.error.is_none());
+        if wide && self.confirmation.is_some() { return self.build_wide_confirm(rows, cols); }
+        if wide && self.global_view { return self.build_wide_global(rows, cols); }
+        if wide { if let Some(view) = self.admin_view { return self.build_wide_admin(rows, cols, view); } }
+        if self.global_view { return self.build_global(frame, rows, cols); }
+        if self.confirmation.is_some() {
+            self.compact_confirm(&mut frame, &mut actions, cols);
+            self.actions = actions;
+            return frame;
+        }
+        if let Some(view) = self.admin_view { return self.build_admin(frame, rows, cols, view); }
+        if rows >= WIDE_ROWS && cols >= WIDE_COLS && self.data.as_ref().is_some_and(|d| d.error.is_none()) {
+            return self.build_wide(rows, cols);
+        }
+        let ready = self.allowed && !self.pending;
+        Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, if self.catalog_view { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready && self.catalog().is_some_and(|c| c.installed));
+        Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Button, ready);
+        frame.end_buttons();
+        Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
+        frame.end_buttons();
+        if let Some(data) = &self.data { Self::active_banner(&mut frame, data, fr); }
+        if self.catalog_view {
+            Self::act(&mut actions, &mut frame, "e", tr("Catalogue externe", "External catalogue"), Intent::Request("install_external"), ready, false);
+            Self::act(&mut actions, &mut frame, "A", tr("Tout mettre à jour", "Update all"), Intent::Request("update_all"), ready && self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)), false);
+            frame.end_buttons();
+        }
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if !self.allowed {
+            frame.line(tr(" Autorisation nécessaire", " Permission required"), Style::Warn);
+        } else if !self.notice.is_empty() {
+            frame.line(&self.notice, Style::Muted);
+        }
+        if let Some(data) = &self.data {
+            if data.error.is_some() {
+                frame.line(tr(" Catalogue indisponible", " Catalog unavailable"), Style::Bad);
+            }
+            let catalog = self.catalog();
+            if self.catalog_view {
+                self.compact_catalogs(&mut frame, &mut actions, data, rows, cols, ready);
+            } else {
+                self.compact_labs(&mut frame, &mut actions, data, rows, cols, ready);
+            }
+            if frame.row() < rows.saturating_sub(2) {
+                frame.line(&format!(" {}", account_line(fr, &data.account.state, &data.account.portal)), Style::Muted);
+                let available = ready && data.account.state != "unavailable" && data.error.is_none();
+                Self::act(&mut actions, &mut frame, "l", tr("Connexion", "Login"), Intent::Request("login"), available, false);
+                Self::act(&mut actions, &mut frame, "p", tr("Envoyer", "Push"), Intent::Request("push"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
+                Self::act(&mut actions, &mut frame, "o", tr("Déconnexion", "Logout"), Intent::Request("logout"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
+                frame.end_buttons();
+            }
+        }
+        frame.hint_bar(&hints::main(tr));
+        self.actions = actions;
+        frame
+    }
+
+
+    /// Two-panel layout: segmented header, tab bar, one summary gauge, then the
+    /// list on the left and the details of the selection on the right. Same
+    /// intents and hit regions as the stacked layout.
+    fn build_wide(&mut self, rows: usize, cols: usize) -> Frame {
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
+        let mut actions: Vec<Intent> = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let ready = self.allowed && !self.pending;
+        let Some(data) = self.data.as_ref() else { return frame; };
+        let cat_ok = self.catalog().is_some_and(|c| c.installed);
+        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok,
+            if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
+        Self::active_banner(&mut frame, data, fr);
+
+        // Summary: the catalogues' totals, or the selected catalogue's labs.
+        let (passed, total, attempted, failed) = if self.catalog_view {
+            data.catalogs.iter().filter_map(|c| c.progress.as_ref()).fold((0, 0, 0, 0), |a, p| {
+                (a.0 + p.passed, a.1 + p.total, a.2 + p.attempted, a.3 + p.failed)
+            })
+        } else {
+            let n = |f: &dyn Fn(&Lab) -> bool| data.labs.iter().filter(|l| f(l)).count() as u64;
+            (n(&|l| l.state == "passed"), data.labs.len() as u64, n(&|l| l.state != "new"), n(&|l| l.state == "failed"))
+        };
+        if self.pending || !self.allowed || !self.notice.is_empty() {
+            self.status_line(&mut frame, fr);
+        } else {
+            frame.line(&format!(" {} {attempted}/{total}  ·  {} {passed}  ·  {} {failed}",
+                tr("Tentés", "Attempted"), tr("Validés", "Passed"), tr("À reprendre", "To redo")), Style::Normal);
+        }
+        if total > 0 {
+            frame.gauge_labeled(passed, total, &format!("{passed}/{total} · {} %", passed * 100 / total));
+        } else { frame.newline(); }
+
+        let y = frame.row();
+        let h = rows.saturating_sub(y + 1);
+        let lw = (cols * 11 / 20).clamp(40, cols.saturating_sub(34));
+        let rw = cols - lw;
+        let catalog = self.catalog();
+        let tw = rw.saturating_sub(4);
+
+        if self.catalog_view {
+            frame.panel(0, y, lw, h, &format!("{} · {}", tr("Catalogues", "Catalogs"), data.catalogs.len()), "", true);
+            frame.region(y + 1, 2, lw - 2);
+            let inner = lw.saturating_sub(4);
+            let cat_w = inner.saturating_sub(23).max(8);
+            frame.line(&padded(&format!("   {:<cat_w$} {:<11} {:>7}", tr("Catalogue", "Catalog"), tr("État", "State"), tr("Validés", "Passed")), inner), Style::TableHead);
+            let (start, count) = ui::window(h.saturating_sub(5), self.cursor);
+            for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
+                let (state, dot) = if c.installed {
+                    if c.active { (tr("actif", "active"), ("●", Style::Good)) } else { (tr("installé", "installed"), ("●", Style::Normal)) }
+                } else { (tr("disponible", "available"), ("○", Style::Muted)) };
+                let progress = c.progress.as_ref().map(|p| format!("{}/{}", p.passed, p.total))
+                    .unwrap_or_else(|| if c.installed { "?".into() } else { String::new() });
+                let title_w = cat_w;
+                frame.item(&[
+                    (format!("{} ", dot.0), dot.1),
+                    (format!(" {} ", padded(&c.title, title_w)), Style::Normal),
+                    (format!("{:<11} ", state), Style::Muted),
+                    (format!("{progress:>7}"), Style::Normal),
+                ], Self::push(&mut actions, Intent::Catalog(i)), i == self.cursor, ready);
+            }
+            frame.region(y + h - 3, 2, lw - 2);
+            frame.hline(1, y + h - 4, lw.saturating_sub(2));
+            frame.key_item("e", tr("Ajouter un catalogue externe", "Add an external catalogue"), Self::push(&mut actions, Intent::Request("install_external")), ready, false);
+            frame.key_item("A", tr("Tout mettre à jour", "Update all"), Self::push(&mut actions, Intent::Request("update_all")), ready && data.catalogs.iter().any(|c| c.installed && c.managed), false);
+
+            frame.panel(lw, y, rw, h, tr("Détails", "Details"), "", false);
+            frame.region(y + 1, lw + 2, cols - 2);
+            if let Some(c) = catalog {
+                frame.line(&ui::clip(&c.title, tw), Style::H1);
+                let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } } else { tr("disponible", "available") };
+                frame.line(&format!("{state}{}", c.progress.as_ref().map(|p| format!(" · {} {}/{}", tr("validés", "passed"), p.passed, p.total)).unwrap_or_default()), Style::Muted);
+                frame.newline();
+                if !c.description.trim().is_empty() {
+                    for part in crate::markdown::wrap_plain(&c.description, tw).into_iter().take(4) { frame.line(&part, Style::Normal); }
+                }
+                if !c.repository.is_empty() { frame.line(&ui::clip(&c.repository, tw), Style::Muted); }
+                if let Some(git) = &c.git {
+                    if !c.description.trim().is_empty() || !c.repository.is_empty() { frame.newline(); }
+                    frame.line(&ui::clip(&format!("Git : {}", git.label(fr)), tw), Style::Muted);
+                    frame.line(&ui::clip(&git.check_label(fr), tw), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
+                }
+                frame.newline();
+                let managed = c.installed && c.managed;
+                frame.key_item("i", tr("Installer", "Install"), Self::push(&mut actions, Intent::Request("install")), ready && !c.installed, !c.installed);
+                frame.key_item("a", tr("Activer", "Activate"), Self::push(&mut actions, Intent::Request("use")), ready && managed, false);
+                frame.key_item("U", tr("Vérifier les mises à jour", "Check for updates"), Self::push(&mut actions, Intent::CheckUpdates), ready && managed, false);
+                frame.key_item("u", tr("Mettre à jour", "Update"), Self::push(&mut actions, Intent::Request("update")), ready && managed && data.active_lab.is_none(), false);
+                frame.key_item("d", tr("Retirer", "Remove"), Self::push(&mut actions, Intent::Request("remove")), ready && managed && data.active_lab.is_none(), false);
+            }
+        } else {
+            let matches = self.matches();
+            let filter = match self.filter { 1 => tr("À faire", "New"), 2 => tr("À reprendre", "To redo"),
+                3 => tr("Validés", "Passed"), 4 => "Challenges", _ => tr("Tous", "All") };
+            let position = if matches.is_empty() { String::new() } else { format!("{}/{}", self.cursor.min(matches.len() - 1) + 1, matches.len()) };
+            frame.panel(0, y, lw, h, &format!("Labs · {}", matches.len()), &position, true);
+            frame.region(y + 1, 2, lw - 2);
+            frame.tab(&format!("/ {}{}", if self.query.is_empty() { tr("rechercher", "search") } else { self.query.as_str() }, if self.search { "▏" } else { "" }), Self::push(&mut actions, Intent::Search), self.search, ready);
+            frame.tab(&format!("f {filter}"), Self::push(&mut actions, Intent::Filter), self.filter != 0, ready);
+            frame.end_buttons();
+            let inner = lw.saturating_sub(4);
+            let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.labs[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
+            let title_w = inner.saturating_sub(19 + level_w).max(10);
+            frame.line(&padded(&format!("  {:>8}  {:<title_w$} {:<level_w$} {:>5}", "Score", tr("Titre", "Title"), tr("Niv", "Lvl"), tr("Durée", "Time")), inner), Style::TableHead);
+            let (start, count) = ui::window(h.saturating_sub(5), self.cursor);
+            for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+                let l = &data.labs[*index];
+                let (mark, tone) = match l.state.as_str() {
+                    "passed" => ("✓", Style::Good), "failed" => ("✗", Style::Bad), "new" => ("○", Style::Muted), _ => ("?", Style::Warn),
+                };
+                let running = data.active_lab.as_deref() == Some(l.id.as_str());
+                let (mark, tone) = if running { ("▶", Style::Warn) } else { (mark, tone) };
+                let score = l.best.as_ref().map(|s| format!("{}/{}", s.score, s.max)).unwrap_or_else(|| "—".into());
+                frame.item(&[
+                    (format!("{mark} "), tone),
+                    (format!("{score:>8}  "), tone),
+                    (format!("{} ", padded(&l.title, title_w)), if running { Style::Strong } else { Style::Normal }),
+                    (format!("{} ", padded(&short_level(&l.level, level_w), level_w)), Style::Muted),
+                    (format!("{:>5}", l.duration), Style::Muted),
+                ], Self::push(&mut actions, Intent::Lab(i)), i == self.cursor, ready);
+            }
+            if matches.is_empty() { frame.line(tr("Aucun lab ne correspond.", "No lab matches."), Style::Muted); }
+
+            frame.panel(lw, y, rw, h, tr("Détails", "Details"), "", false);
+            frame.region(y + 1, lw + 2, cols - 2);
+            if let Some(l) = self.selected_lab() {
+                for part in crate::markdown::wrap_plain(&l.title, tw).into_iter().take(2) { frame.line(&part, Style::H1); }
+                let bloc = l.bloc.map_or(String::new(), |b| format!(" · B{b}"));
+                frame.line(&ui::clip(&format!("{} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), tw), Style::Muted);
+                frame.newline();
+                let best = l.best.as_ref().map(|s| format!(" · {}/{}", s.score, s.max)).unwrap_or_default();
+                let (text, style) = match l.state.as_str() {
+                    "passed" => (format!("✓ {}{best}", tr("Validé", "Passed")), Style::Good),
+                    "failed" => (format!("✗ {}{best}", tr("À reprendre", "To redo")), Style::Bad),
+                    "new" => (format!("○ {}", tr("À faire", "To do")), Style::Normal),
+                    _ => (format!("? {}", tr("État inconnu", "Unknown state")), Style::Warn),
+                };
+                frame.line(&text, style);
+                if let Some(s) = &l.best { frame.gauge_labeled(s.score, s.max.max(1), &format!("{}/{}", s.score, s.max)); frame.region(frame.row(), lw + 2, cols - 2); }
+                if !l.skills.is_empty() {
+                    for part in crate::markdown::wrap_plain(&format!("{} : {}", tr("Compétences", "Skills"), l.skills.join(", ")), tw).into_iter().take(2) {
+                        frame.line(&part, Style::Normal);
+                    }
+                }
+                if !l.guide_url.is_empty() {
+                    // The end of the address is what tells guides apart: shorten the middle, copy the whole on click.
+                    let copy = tr("(clic : copier)", "(click: copy)");
+                    let room = tw.saturating_sub(UnicodeWidthStr::width("Guide :  ") + 2 + UnicodeWidthStr::width(copy) + 1);
+                    let label = format!("{} : {}", tr("Guide", "Guide"), short_url(&l.guide_url, room));
+                    frame.button(&label, Self::push(&mut actions, Intent::CopyGuide), Style::Note, ready);
+                    frame.span(copy, Style::Muted);
+                    frame.end_buttons();
+                }
+                let target = if l.targets.is_empty() { String::new() } else { format!(" · {} {}", l.targets.len(), tr("cible(s)", "target(s)")) };
+                frame.line(&ui::clip(&format!("{} : {}{target}", tr("Exécution", "Runtime"), l.runtime), tw), Style::Muted);
+                frame.newline();
+                let can_start = data.active_lab.as_deref() != Some(l.id.as_str()) && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
+                let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
+                frame.key_item("s", tr("Lancer le lab", "Start the lab"), Self::push(&mut actions, Intent::Request("start")), ready && can_start, true);
+                frame.key_item("r", tr("Reprendre", "Resume"), Self::push(&mut actions, Intent::Request("resume")), ready && can_resume, false);
+                frame.key_item("x", tr("Nettoyer", "Clean"), Self::push(&mut actions, Intent::Request("clean")), ready && can_resume, false);
+            }
+        }
+
+        // The account block sits at the bottom of the right panel.
+        let top = y + h.saturating_sub(8);
+        if top > frame.row() + 1 {
+            frame.hline(lw + 1, top, rw.saturating_sub(2));
+            frame.region(top + 1, lw + 2, cols - 2);
+            frame.line(tr("Compte", "Account"), Style::H3);
+            frame.line(&ui::clip(&account_line(fr, &data.account.state, &data.account.portal), tw), Style::Muted);
+            if data.account.state == "unavailable" {
+                frame.line(&ui::clip(tr("Ce catalogue ne déclare aucun portail.", "This catalogue declares no portal."), tw), Style::Warn);
+            }
+            if !data.account.last_sync.is_empty() {
+                frame.line(&ui::clip(&format!("{} : {}", tr("Dernier envoi", "Last send"), data.account.last_sync), tw), Style::Muted);
+            }
+            let available = ready && data.account.state != "unavailable";
+            let session = matches!(data.account.state.as_str(), "local_session" | "expired");
+            frame.key_item("l", tr("Se connecter", "Log in"), Self::push(&mut actions, Intent::Request("login")), available, false);
+            frame.key_item("p", tr("Envoyer mes résultats", "Push my results"), Self::push(&mut actions, Intent::Request("push")), available && session, false);
+            frame.key_item("o", tr("Se déconnecter", "Log out"), Self::push(&mut actions, Intent::Request("logout")), available && session, false);
+        }
+        frame.full_width();
+        frame.hint_bar(&hints::main(tr));
+        self.actions = actions;
+        frame
+    }
+
+    fn push(actions: &mut Vec<Intent>, intent: Intent) -> Control {
+        actions.push(intent);
+        Control::Dashboard(actions.len() - 1)
+    }
+
+    /// Segmented header and tab bar shared by every wide screen (rows 0 and 1).
+    fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, fr: bool,
+              ready: bool, cat_ok: bool, active: Tab) {
+        let cols = frame.width();
+        let tr = ui::translator(fr);
+        // Official icon on the left when there is room: it spans five rows,
+        // the title sits on its second row and the tabs on its third.
+        let logo = frame.height() >= 26 && cols >= 70;
+        let (title_row, tabs_row) = if logo { (1, 2) } else { (0, 1) };
+        let icon = |frame: &mut Frame, i: usize| {
+            if logo { frame.span(crate::brand::ICON[i], Style::H2); }
+        };
+        let offset = if logo { crate::brand::ICON[0].chars().count() } else { 0 };
+        if logo {
+            icon(frame, 0);
+            frame.newline();
+            icon(frame, 1);
+        }
+        // The same band as the stacked layout and the lab reader, beside the logo when it shows.
+        frame.region(title_row, offset, cols);
+        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
+        let (dot, dot_style) = match data.account.state.as_str() {
+            "local_session" => ("●", Style::Good), "expired" => ("●", Style::Warn),
+            "disconnected" => ("○", Style::Muted), _ => ("●", Style::Bad),
+        };
+        let account = format!(" {} ", account_line(fr, &data.account.state, &data.account.portal));
+        let tail = 3 + UnicodeWidthStr::width(account.as_str());
+        frame.region(title_row, cols.saturating_sub(tail), cols);
+        frame.span(&format!(" {dot} "), dot_style);
+        frame.span(&account, Style::Header);
+        if logo { frame.region(tabs_row, 0, cols); icon(frame, 2); }
+        frame.region(tabs_row, offset, cols);
+        frame.tab(tr("1 Catalogues", "1 Catalogs"), Self::push(actions, Intent::Catalogs), active == Tab::Catalogs, ready);
+        frame.tab("2 Labs", Self::push(actions, Intent::Labs), active == Tab::Labs, ready && cat_ok);
+        frame.tab(tr("3 Recherche", "3 Search"), Self::push(actions, Intent::Global), active == Tab::Search, ready);
+        frame.tab(tr("4 Paramètres", "4 Settings"), Self::push(actions, Intent::Admin(AdminView::Settings)), active == Tab::Settings, ready);
+        frame.tab(tr("5 Journaux", "5 Logs"), Self::push(actions, Intent::Admin(AdminView::Logs)), active == Tab::Logs, ready);
+        if logo { frame.full_width(); }
+        frame.end_buttons();
+        if logo {
+            for i in 3..crate::brand::ICON.len() { icon(frame, i); frame.newline(); }
+        }
+    }
+
+    /// The active environment is the one thing to see first: a full-width band under the tabs.
+    fn active_banner(frame: &mut Frame, data: &Snapshot, fr: bool) {
+        let Some(active) = &data.active_lab else { return };
+        let title = data.labs.iter().find(|l| &l.id == active).map_or(active.as_str(), |l| l.title.as_str());
+        let hint = if fr { "r Reprendre · x Nettoyer" } else { "r Resume · x Clean" };
+        let cols = frame.width();
+        frame.region(frame.row(), 0, cols);
+        let label = if fr { " ▶ LAB ACTIF " } else { " ▶ ACTIVE LAB " };
+        frame.span(label, Style::Active);
+        // On a narrow screen the title wins over the reminder of the keys.
+        let used = UnicodeWidthStr::width(label) + 1;
+        let tail = UnicodeWidthStr::width(hint) + 5;
+        let with_hint = cols >= used + UnicodeWidthStr::width(title) + tail;
+        let room = cols.saturating_sub(used + if with_hint { tail } else { 0 });
+        frame.span(&format!(" {}", ui::clip(title, room)), Style::Strong);
+        if with_hint { frame.span(&format!("  ·  {hint}"), Style::Muted); }
+        frame.full_width();
+        frame.newline();
+    }
+
+    /// Notice line under the tabs: loading, missing permission or the last message.
+    fn status_line(&self, frame: &mut Frame, fr: bool) {
+        let tr = ui::translator(fr);
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if !self.allowed {
+            frame.line(tr(" Autorisation nécessaire", " Permission required"), Style::Warn);
+        } else if !self.notice.is_empty() {
+            frame.line(&format!(" {}", self.notice), Style::Muted);
+        } else {
+            frame.newline();
+        }
+    }
+
+    /// What is about to run, in the words of the menus: the action, then the title of
+    /// its lab or catalogue. An identifier shows only when nothing better is known.
+    fn request_summary(&self, req: &Request, fr: bool) -> String {
+        let data = self.data.as_ref();
+        let catalog = data.and_then(|d| d.catalogs.iter().find(|c| c.id == req.catalog))
+            .map_or(req.catalog.as_str(), |c| c.title.as_str());
+        let subject = if matches!(req.action, "start" | "resume" | "clean") {
+            data.and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(req.lab.as_str(), |l| l.title.as_str())
+        } else if req.lab.is_empty() { catalog } else { req.lab.as_str() };
+        let mut parts = vec![action_label(fr, req.action).to_owned()];
+        if !subject.is_empty() { parts.push(subject.to_owned()); }
+        if subject != catalog && !catalog.is_empty() && matches!(req.action, "start" | "resume" | "clean") {
+            parts.push(catalog.to_owned());
+        }
+        parts.join(" · ")
+    }
+
+    /// The warning and context lines of the pending confirmation, shared by both layouts.
+    fn confirm_lines(&self, req: &Request, fr: bool) -> Vec<(String, Style)> {
+        let tr = ui::translator(fr);
+        let mut out: Vec<(String, Style)> = vec![
+            (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
+            (format!(" {}", self.request_summary(req, fr)), Style::Normal),
+        ];
+        if let Some(c) = self.catalog() {
+            out.push((c.repository.clone(), Style::Muted));
+            if matches!(req.action, "login" | "logout" | "push") {
+                if let Some(d) = &self.data { out.push((d.account.portal.clone(), Style::Note)); }
+            }
+        }
+        let warn = |text: &'static str, en: &'static str| (if fr { text } else { en }.to_owned(), Style::Warn);
+        match req.action {
+            "remove" | "clean" => out.push(warn(" Attention : le travail local peut être supprimé.", " Warning: local work may be removed.")),
+            "install" | "install_external" => out.push(warn(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog.")),
+            "show_log" => out.push(warn(" Trace locale potentiellement sensible. Ne pas partager sans relecture.", " Potentially sensitive local trace. Review before sharing.")),
+            "update_all" => out.push(warn(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs.")),
+            _ => {}
+        }
+        let info = |text: &'static str, en: &'static str| (if fr { text } else { en }.to_owned(), Style::Normal);
+        match req.action {
+            "install_external" => out.push(info(" Vous saisirez l’URL HTTPS dans le terminal hôte.", " Enter the HTTPS URL in the host terminal.")),
+            "config_edit" => out.push(info(" Saisissez la nouvelle valeur dans le terminal hôte.", " Enter the new value in the host terminal.")),
+            _ => {}
+        }
+        if self.panes && PANE_ACTIONS.contains(&req.action) {
+            let tab = matches!(req.action, "start" | "resume");
+            out.push((if tab { tr(" Le lab s'ouvre dans un nouvel onglet de cette session (Alt+q : retour ici).", " The lab opens in a new tab of this session (Alt+q: back here).") }
+                else { tr(" La commande s'ouvre dans un panneau à côté de l'espace de formation.", " The command opens in a pane next to the learning workspace.") }.into(), Style::Muted));
+        }
+        out
+    }
+
+    /// Confirmation as a centred panel; the choice stays a key cap menu.
+    fn build_wide_confirm(&mut self, rows: usize, cols: usize) -> Frame {
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
+        let mut actions: Vec<Intent> = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let Some(data) = self.data.as_ref() else { return frame; };
+        let Some(req) = self.confirmation.as_ref() else { return frame; };
+        let cat_ok = self.catalog().is_some_and(|c| c.installed);
+        Self::chrome(&mut frame, &mut actions, data, fr, false, cat_ok,
+            if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
+        frame.newline();
+        let w = (cols.saturating_sub(8)).min(84);
+        let x = (cols - w) / 2;
+        let y = frame.row() + 1;
+        let h = rows.saturating_sub(y + 2).min(if req.action == "start" { 14 } else { 10 });
+        let danger = matches!(req.action, "remove" | "clean");
+        frame.full_width();
+        frame.panel(x, y, w, h, tr("Confirmer", "Confirm"), "", true);
+        frame.region(y + 1, x + 2, x + w - 2);
+        let tw = w.saturating_sub(4);
+        for (i, (text, style)) in self.confirm_lines(req, fr).into_iter().enumerate().skip(1) {
+            if i == 1 { frame.line(&ui::clip(text.trim(), tw), if danger { Style::Warn } else { Style::H1 }); continue; }
+            for part in crate::markdown::wrap_plain(text.trim(), tw) { frame.line(&part, style); }
+        }
+        if req.action == "start" {
+            if let Some(lab) = data.labs.iter().find(|l| l.id == req.lab) {
+                frame.newline();
+                frame.line(&ui::clip(&format!("{} : {}", tr("Exécution", "Runtime"), lab.runtime), tw), Style::Muted);
+                if !lab.targets.is_empty() {
+                    let label = req.target.and_then(|i| lab.targets.get(i))
+                        .map(|t| format!("{} · {}", t.label, t.id))
+                        .unwrap_or_else(|| tr("Choisir une cible", "Choose a target").into());
+                    frame.line(&ui::clip(&label, tw), Style::H2);
+                    if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
+                        frame.line(&ui::clip(&t.hosts.join(", "), tw), Style::Normal);
+                    }
+                    let several = lab.targets.len() > 1;
+                    frame.key_item("↑", tr("Cible précédente", "Previous target"), Self::push(&mut actions, Intent::TargetPrev), several, false);
+                    frame.key_item("↓", tr("Cible suivante", "Next target"), Self::push(&mut actions, Intent::TargetNext), several, false);
+                }
+            }
+        }
+        frame.newline();
+        let can = self.request_target(req).is_some();
+        frame.key_item(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Self::push(&mut actions, Intent::Confirm), can, !danger);
+        frame.key_item("Esc", tr("Annuler", "Cancel"), Self::push(&mut actions, Intent::Cancel), true, danger);
+        frame.full_width();
+        frame.hint_bar(&hints::confirm(tr));
+        self.actions = actions;
+        frame
+    }
+
+    fn build_wide_admin(&mut self, rows: usize, cols: usize, view: AdminView) -> Frame {
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
+        let mut actions: Vec<Intent> = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let ready = self.allowed && !self.pending;
+        let Some(data) = self.data.as_ref() else { return frame; };
+        let cat_ok = self.catalog().is_some_and(|c| c.installed);
+        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok,
+            if view == AdminView::Settings { Tab::Settings } else { Tab::Logs });
+        self.status_line(&mut frame, fr);
+        frame.full_width();
+        let y = frame.row();
+        let h = rows.saturating_sub(y + 1);
+        let lw = (cols * 11 / 20).clamp(40, cols.saturating_sub(34));
+        let rw = cols - lw;
+        let tw = rw.saturating_sub(4);
+        let inner = lw.saturating_sub(4);
+        let (start, count) = ui::window(h.saturating_sub(4), self.admin_cursor);
+
+        if view == AdminView::Settings {
+            let settings = data.admin.settings.as_ref();
+            let n = settings.map_or(0, Vec::len);
+            frame.panel(0, y, lw, h, &format!("{} · {n}", tr("Paramètres", "Settings")), if n == 0 { "" } else { "↑↓" }, true);
+            frame.region(y + 1, 2, lw - 2);
+            let key_w = (inner / 2).max(10);
+            frame.line(&padded(&format!("  {:<key_w$} {}", tr("Clé", "Key"), tr("Valeur · origine", "Value · source")), inner), Style::TableHead);
+            if let Some(list) = settings {
+                for (i, row) in list.iter().enumerate().skip(start).take(count) {
+                    let value = row.value.as_str().map(str::to_owned).unwrap_or_else(|| row.value.to_string());
+                    frame.item(&[
+                        (format!("{} ", if row.source == "default" { "○" } else { "●" }), if row.source == "default" { Style::Muted } else { Style::Good }),
+                        (format!("{} ", padded(&row.key, key_w)), Style::Normal),
+                        (format!("{value} "), Style::Strong),
+                        (format!("[{}]", row.source), Style::Muted),
+                    ], Self::push(&mut actions, Intent::AdminRow(i)), i == self.admin_cursor, ready);
+                }
+            } else {
+                frame.line(tr("Service de configuration indisponible", "Preference service unavailable"), Style::Warn);
+            }
+            frame.panel(lw, y, rw, h, tr("Détails", "Details"), "", false);
+            frame.region(y + 1, lw + 2, cols - 2);
+            if let Some(row) = settings.and_then(|l| l.get(self.admin_cursor)) {
+                frame.line(&ui::clip(&row.key, tw), Style::H1);
+                let value = row.value.as_str().map(str::to_owned).unwrap_or_else(|| row.value.to_string());
+                frame.line(&ui::clip(&format!("{} : {value}", tr("Valeur", "Value")), tw), Style::Strong);
+                frame.line(&ui::clip(&format!("{} : {}", tr("Origine", "Source"), row.source), tw), Style::Muted);
+                frame.line(&ui::clip(&format!("{} : {}", tr("Variable d'environnement", "Environment variable"), row.environment), tw), Style::Muted);
+                frame.newline();
+                frame.key_item(tr("Entrée", "Enter"), tr("Modifier la valeur", "Edit the value"), Self::push(&mut actions, Intent::AdminAction("config_edit")), ready && n > 0, true);
+                frame.key_item("x", tr("Revenir à la valeur par défaut", "Reset to default"), Self::push(&mut actions, Intent::AdminAction("config_reset")), ready && n > 0, false);
+            }
+        } else {
+            let traces = data.admin.traces.as_ref();
+            let n = traces.map_or(0, Vec::len);
+            frame.panel(0, y, lw, h, &format!("{} · {n}", tr("Traces Ansible locales", "Local Ansible traces")), if n == 0 { "" } else { "↑↓" }, true);
+            frame.region(y + 1, 2, lw - 2);
+            let id_w = inner.saturating_sub(2 + 20 + 1 + 9).max(8);
+            frame.line(&padded(&format!("  {:<20} {:>8} {}", tr("Date (UTC)", "Date (UTC)"), tr("Taille", "Size"), tr("Identifiant", "Identifier")), inner), Style::TableHead);
+            if let Some(list) = traces {
+                for (i, row) in list.iter().enumerate().skip(start).take(count) {
+                    frame.item(&[
+                        ("▪ ".to_owned(), Style::Muted),
+                        (format!("{:<20} ", row.modified), Style::Normal),
+                        (format!("{:>8} ", format!("{} o", row.size)), Style::Muted),
+                        (padded(&row.id, id_w), Style::Normal),
+                    ], Self::push(&mut actions, Intent::AdminRow(i)), i == self.admin_cursor, ready);
+                }
+                if list.is_empty() { frame.line(tr("Aucune trace conservée.", "No retained traces."), Style::Muted); }
+            } else {
+                frame.line(tr("Service de journaux indisponible", "Log service unavailable"), Style::Warn);
+            }
+            frame.panel(lw, y, rw, h, tr("Détails", "Details"), "", false);
+            frame.region(y + 1, lw + 2, cols - 2);
+            if let Some(row) = traces.and_then(|l| l.get(self.admin_cursor)) {
+                frame.line(&ui::clip(&row.id, tw), Style::H1);
+                frame.line(&ui::clip(&format!("{} · {} o", row.modified, row.size), tw), Style::Muted);
+                frame.newline();
+                frame.line(tr("Trace locale, potentiellement sensible :", "Local trace, possibly sensitive:"), Style::Warn);
+                frame.line(tr("relisez-la avant de la partager.", "review it before sharing."), Style::Warn);
+                frame.newline();
+            }
+            frame.key_item(tr("Entrée", "Enter"), tr("Lire la trace", "Read the trace"), Self::push(&mut actions, Intent::AdminAction("show_log")), ready && n > 0, true);
+            frame.key_item("d", tr("Diagnostic de l'installation", "Run the installation check"), Self::push(&mut actions, Intent::AdminAction("doctor")), ready, false);
+            frame.key_item("b", tr("Rapport de support", "Support report"), Self::push(&mut actions, Intent::AdminAction("support")), ready, false);
+        }
+        frame.full_width();
+        frame.hint_bar(&hints::admin(tr));
+        self.actions = actions;
+        frame
+    }
+
+    /// Global search: results on the left, the selected lab on the right.
+    fn build_wide_global(&mut self, rows: usize, cols: usize) -> Frame {
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
+        let mut actions: Vec<Intent> = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let ready = self.allowed && !self.pending;
+        let Some(data) = self.data.as_ref() else { return frame; };
+        let cat_ok = self.catalog().is_some_and(|c| c.installed);
+        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok, Tab::Search);
+        self.status_line(&mut frame, fr);
+        frame.full_width();
+        let y = frame.row();
+        let h = rows.saturating_sub(y + 1);
+        let lw = (cols * 11 / 20).clamp(40, cols.saturating_sub(34));
+        let rw = cols - lw;
+        let tw = rw.saturating_sub(4);
+        let inner = lw.saturating_sub(4);
+        let matches = self.global_matches();
+        let position = if matches.is_empty() { String::new() } else { format!("{}/{}", self.global_cursor.min(matches.len() - 1) + 1, matches.len()) };
+        frame.panel(0, y, lw, h, &format!("{} · {}", tr("Résultats", "Results"), matches.len()), &position, true);
+        frame.region(y + 1, 2, lw - 2);
+        frame.tab(&format!("/ {}{}", if self.global_query.is_empty() { tr("rechercher dans les catalogues installés", "search the installed catalogues") } else { self.global_query.as_str() }, if self.search { "▏" } else { "" }),
+            Self::push(&mut actions, Intent::Search), self.search, ready);
+        frame.end_buttons();
+        let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+        if missing > 0 { frame.line(&format!("{} {missing}", tr("Catalogues indisponibles :", "Unavailable catalogues:")), Style::Warn); }
+        let (start, count) = ui::window(h.saturating_sub(5), self.global_cursor);
+        let cat_w = 14usize.min(inner / 3);
+        let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.search_index[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
+        let title_w = inner.saturating_sub(2 + cat_w + 1 + level_w + 1).max(8);
+        for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+            let item = &data.search_index[*index];
+            let (mark, tone) = match item.state.as_str() {
+                "passed" => ("✓", Style::Good), "failed" => ("✗", Style::Bad), "new" => ("○", Style::Muted), _ => ("?", Style::Warn),
+            };
+            frame.item(&[
+                (format!("{mark} "), tone),
+                (format!("{} ", padded(&item.title, title_w)), Style::Normal),
+                (format!("{} ", padded(&item.catalog, cat_w)), Style::Muted),
+                (padded(&short_level(&item.level, level_w), level_w), Style::Muted),
+            ], Self::push(&mut actions, Intent::GlobalHit(i)), i == self.global_cursor, ready);
+        }
+        if matches.is_empty() { frame.line(tr("Aucun lab ne correspond.", "No lab matches."), Style::Muted); }
+
+        frame.panel(lw, y, rw, h, tr("Détails", "Details"), "", false);
+        frame.region(y + 1, lw + 2, cols - 2);
+        if let Some(item) = matches.get(self.global_cursor).and_then(|i| data.search_index.get(*i)) {
+            for part in crate::markdown::wrap_plain(&item.title, tw).into_iter().take(2) { frame.line(&part, Style::H1); }
+            frame.line(&ui::clip(&format!("{} · {} / {} · {}", item.catalog, item.section, item.level, item.kind), tw), Style::Muted);
+            frame.newline();
+            if !item.skills.is_empty() {
+                for part in crate::markdown::wrap_plain(&format!("{} : {}", tr("Compétences", "Skills"), item.skills.join(", ")), tw).into_iter().take(2) {
+                    frame.line(&part, Style::Normal);
+                }
+            }
+            if !item.difficulty.is_empty() { frame.line(&format!("{} : {}", tr("Difficulté", "Difficulty"), item.difficulty), Style::Muted); }
+            frame.newline();
+            frame.key_item(tr("Entrée", "Enter"), tr("Ouvrir ce lab", "Open this lab"), Self::push(&mut actions, Intent::GlobalHit(self.global_cursor)), ready, true);
+        }
+        frame.full_width();
+        frame.hint_bar(&hints::search(tr));
+        self.actions = actions;
+        frame
+    }
+
+    fn build_admin(&mut self, mut frame: Frame, rows: usize, cols: usize, view: AdminView) -> Frame {
+        let mut actions = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let ready = self.allowed && !self.pending;
+        Self::button(&mut actions, &mut frame, tr("1 Retour", "1 Back"), Intent::Catalogs, Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), if view == AdminView::Settings { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), if view == AdminView::Logs { Style::Active } else { Style::Button }, ready);
+        frame.end_buttons();
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if !self.notice.is_empty() { frame.line(&self.notice, Style::Muted); }
+        let (start, count) = ui::window(rows.saturating_sub(frame.row() + 6), self.admin_cursor);
+        if view == AdminView::Settings {
+            frame.line(tr(" Préférences effectives · valeur / provenance", " Effective preferences · value / source"), Style::H2);
+            if let Some(settings) = self.data.as_ref().and_then(|d| d.admin.settings.as_ref()) {
+                for (i, row) in settings.iter().enumerate().skip(start).take(count) {
+                    let value = row.value.as_str().map(str::to_owned).unwrap_or_else(|| row.value.to_string());
+                    let label = ui::clip(&format!("{} = {} [{}]", row.key, value, row.source), cols.saturating_sub(3));
+                    Self::button(&mut actions, &mut frame, &label, Intent::AdminRow(i), if i == self.admin_cursor { Style::Active } else { Style::Button }, ready);
+                    frame.end_buttons();
+                }
+                if let Some(row) = settings.get(self.admin_cursor) {
+                    frame.line(&ui::clip(&format!("Env: {}", row.environment), cols), Style::Muted);
+                }
+            } else { frame.line(tr(" Service de configuration indisponible", " Preference service unavailable"), Style::Warn); }
+            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Modifier", "Edit"), Intent::AdminAction("config_edit"), ready && self.admin_rows() > 0, true);
+            Self::act(&mut actions, &mut frame, "x", tr("Réinitialiser", "Reset"), Intent::AdminAction("config_reset"), ready && self.admin_rows() > 0, false);
+        } else {
+            frame.line(tr(" Traces Ansible locales · date UTC / taille", " Local Ansible traces · UTC date / size"), Style::H2);
+            if let Some(traces) = self.data.as_ref().and_then(|d| d.admin.traces.as_ref()) {
+                for (i, row) in traces.iter().enumerate().skip(start).take(count) {
+                    let label = ui::clip(&format!("{} {} B {}", row.modified, row.size, row.id), cols.saturating_sub(3));
+                    Self::button(&mut actions, &mut frame, &label, Intent::AdminRow(i), if i == self.admin_cursor { Style::Active } else { Style::Button }, ready);
+                    frame.end_buttons();
+                }
+                if traces.is_empty() { frame.line(tr(" Aucune trace conservée", " No retained traces"), Style::Muted); }
+                if let Some(row) = traces.get(self.admin_cursor) { frame.line(&ui::clip(&row.id, cols), Style::Muted); }
+            } else { frame.line(tr(" Service de journaux indisponible", " Log service unavailable"), Style::Warn); }
+            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Lire", "Read"), Intent::AdminAction("show_log"), ready && self.admin_rows() > 0, true);
+            Self::act(&mut actions, &mut frame, "d", tr("Diagnostic", "Doctor"), Intent::AdminAction("doctor"), ready, false);
+            Self::act(&mut actions, &mut frame, "b", tr("Rapport de support", "Support report"), Intent::AdminAction("support"), ready, false);
+        }
+        frame.end_buttons();
+        frame.hint_bar(&hints::admin(tr));
+        self.actions = actions;
+        frame
+    }
+
+    fn build_global(&mut self, mut frame: Frame, rows: usize, cols: usize) -> Frame {
+        let mut actions = Vec::new();
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let ready = self.allowed && !self.pending;
+        Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, Style::Button, ready);
+        Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, Style::Button, ready && self.catalog().is_some_and(|c| c.installed));
+        Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Active, ready);
+        frame.end_buttons();
+        frame.line(tr(" Recherche dans les catalogues installés", " Search installed catalogues"), Style::H1);
+        Self::button(&mut actions, &mut frame, &ui::clip(&format!(" / {}{}", self.global_query,
+            if self.search { "▏" } else { "" }), cols.saturating_sub(4)),
+            Intent::Search, Style::Button, ready);
+        frame.end_buttons();
+        if self.pending {
+            frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
+        } else if let Some(data) = &self.data {
+            let matches = self.global_matches();
+            let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+            frame.line(&format!(" {} {}", matches.len(), tr("résultats", "results")), Style::TableHead);
+            if missing > 0 {
+                frame.line(&format!(" {} {missing}", tr("Catalogues indisponibles :", "Unavailable catalogues:")), Style::Warn);
+            }
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 4), self.global_cursor);
+            for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+                let item = &data.search_index[*index];
+                let mark = match item.state.as_str() { "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?" };
+                let label = ui::clip(&format!("{mark} [{}] {}", item.catalog, item.title), cols.saturating_sub(3));
+                Self::button(&mut actions, &mut frame, &label, Intent::GlobalHit(i),
+                    if i == self.global_cursor { Style::Active } else { Style::Button }, ready);
+                frame.end_buttons();
+            }
+            if matches.is_empty() {
+                frame.line(tr(" Aucun lab correspondant", " No matching labs"), Style::Muted);
+            }
+            if let Some(item) = matches.get(self.global_cursor).and_then(|i| data.search_index.get(*i)) {
+                frame.line(&ui::clip(&format!(" {} / {} · {}", item.section, item.level, item.id), cols), Style::Muted);
+            }
+        } else {
+            frame.line(tr(" Index indisponible : actualiser avec R", " Index unavailable: refresh with R"), Style::Warn);
+        }
+        frame.hint_bar(&hints::search(tr));
+        self.actions = actions;
+        frame
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn render(&mut self, rows: usize, cols: usize) {
+        self.frame = self.build(rows.min(512), cols.min(512));
+        print!("{}", self.frame.ansi());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Demonstration data of the developer preview, also used by the layout tests.
+    fn preview_json() -> String {
+        let lab = |id: &str, title: &str, level: &str, kind: &str, skills: &str, state: &str, best: &str| format!(
+            r#"{{"id":"{id}","title":"{title}","section":"linux","level":"{level}","kind":"{kind}","bloc":1,"skills":[{skills}],"difficulty":"","duration":"30m","runtime":"shell","state":"{state}","best":{best},"guide_allowed":true,"guide_url":"https://exemple.fr/guides/{id}/"}}"#);
+        let labs = [
+            lab("a", "DEMONSTRATION Services systemd", "l1", "lab", r#""systemd","journalctl""#, "passed", r#"{"score":100,"max":100}"#),
+            lab("b", "DEMONSTRATION Permissions et utilisateurs", "l1", "lab", r#""chmod","chown","umask""#, "failed", r#"{"score":40,"max":100}"#),
+            lab("c", "DEMONSTRATION Gestion des paquets", "l1", "lab", r#""apt","dnf""#, "new", "null"),
+            lab("d", "DEMONSTRATION Réseau et pare-feu", "l2", "lab", r#""nftables","ip""#, "new", "null"),
+            lab("e", "DEMONSTRATION Stockage LVM", "l2", "lab", r#""lvm","mkfs""#, "new", "null"),
+            lab("f", "DEMONSTRATION Épreuve : réparer un service", "l2", "challenge", r#""systemd","nginx""#, "passed", r#"{"score":80,"max":100}"#),
+            lab("g", "DEMONSTRATION Durcissement SSH", "l3", "lab", r#""sshd""#, "new", "null"),
+        ].join(",");
+        let json = format!(
+            r#"{{"schema":1,"selected":"{sel}","catalogs":[
+{{"id":"demo","title":"DEMONSTRATION Linux","installed":true,"managed":true,"active":true,"description":"Administration Linux : RHCSA et LFCS, en laboratoires pratiques.","repository":"github.com/exemple/linux-training","progress":{{"total":7,"attempted":3,"passed":2,"failed":1,"unknown":0}},"git":{{"revision":"a1b2c3d","state":"behind","ahead":0,"behind":2,"dirty":false,"checked_at":"2026-12-09 18:00","check_ok":true}}}},
+{{"id":"k8s","title":"DEMONSTRATION Kubernetes","installed":true,"managed":true,"active":false,"description":"Cluster kubeadm et exploitation.","repository":"github.com/exemple/kubernetes-training","progress":{{"total":12,"attempted":0,"passed":0,"failed":0,"unknown":0}}}},
+{{"id":"tf","title":"DEMONSTRATION Terraform","installed":false,"managed":true,"active":false,"description":"Infrastructure as code.","repository":"github.com/exemple/terraform-training"}}],
+"labs":[{labs}],"search_index":[
+{{"catalog":"DEMONSTRATION Linux","id":"a","title":"DEMONSTRATION Services systemd","section":"linux","level":"l1","kind":"lab","skills":["systemd","journalctl"],"difficulty":"débutant","state":"passed"}},
+{{"catalog":"DEMONSTRATION Linux","id":"d","title":"DEMONSTRATION Réseau et pare-feu","section":"linux","level":"l2","kind":"lab","skills":["nftables","ip"],"difficulty":"","state":"new"}},
+{{"catalog":"DEMONSTRATION Kubernetes","id":"k1","title":"DEMONSTRATION Premier déploiement","section":"k8s","level":"l1","kind":"lab","skills":["kubectl"],"difficulty":"","state":"failed"}}],
+"admin":{{"settings":[
+{{"key":"lang","value":"fr","source":"user","environment":"DSOXLAB_LANG"}},
+{{"key":"pager","value":"less -R","source":"default","environment":"DSOXLAB_PAGER"}},
+{{"key":"update_check","value":true,"source":"default","environment":"DSOXLAB_UPDATE_CHECK"}}],
+"traces":[
+{{"id":"ansible-20261209-181500-setup","size":48213,"modified":"2026-12-09 18:15"}},
+{{"id":"ansible-20261209-120300-clean","size":9120,"modified":"2026-12-09 12:03"}}]}},
+"active_lab":"b","resume_lab":"b","account":{{"state":"local_session","portal":"portail.exemple.fr","last_sync":"2026-12-09 18:20 · envoyé · +3"}},"error":null}}"#,
+            sel = "demo");
+        json
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preview(rows: usize, cols: usize, screen: &str) -> String {
+        Self::demo(screen).build(rows, cols).ansi()
+    }
+
+    /// The dashboard filled with demonstration data and put on `screen`: shared by `--preview`
+    /// and the reference-screen test, so both draw exactly the same thing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn demo(screen: &str) -> Self {
+        let catalogs = screen == "catalogs";
+        let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
+        let json = Self::preview_json();
+        d.receive(json.as_bytes());
+        d.catalog_view = catalogs;
+        match screen {
+            "settings" => d.admin_view = Some(AdminView::Settings),
+            "logs" => d.admin_view = Some(AdminView::Logs),
+            "search" => { d.global_view = true; d.global_query = "demo".into(); }
+            "confirm" => d.confirmation = Some(Request { action: "start", catalog: "demo".into(), lab: "d".into(), target: None }),
+            "confirm-clean" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
+            _ => {}
+        }
+        d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn refresh_is_an_action_of_the_bottom_bar_not_a_tab() {
+        for screen in ["dashboard", "catalogs"] {
+            for (rows, cols) in [(36, 120), (22, 70)] {
+                let text = Dashboard::preview(rows, cols, screen);
+                assert!(!text.contains("R Actualiser"), "{screen} {cols}: R is still drawn as a tab or button");
+                let last = text.lines().last().unwrap_or("");
+                assert!(last.contains("Actualiser") && last.contains("q") , "{screen} {cols}: {last}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_dashboard_follows_the_chosen_theme() {
+        let mut dark = Dashboard { lang: "fr".into(), allowed: true, ..Dashboard::default() };
+        let mut light = Dashboard { lang: "fr".into(), allowed: true, theme: Theme::Light, ..Dashboard::default() };
+        assert_ne!(dark.build(24, 100).ansi(), light.build(24, 100).ansi());
+    }
+
+    #[test]
+    fn a_check_date_reads_without_seconds_offset_or_t() {
+        assert_eq!(short_date("2026-12-09T20:30:23+00:00"), "2026-12-09 20:30");
+        assert_eq!(short_date("2026-12-09 18:00"), "2026-12-09 18:00");
+    }
+
+    #[test]
+    fn the_account_line_has_no_dangling_separator_without_a_portal() {
+        assert_eq!(account_line(true, "unavailable", ""), "Portail indisponible");
+        assert_eq!(account_line(true, "unavailable", "  "), "Portail indisponible");
+        assert_eq!(account_line(true, "local_session", "portail.fr"), "Session locale valide · portail.fr");
+    }
+
+    #[test]
+    fn a_long_level_is_shortened_with_an_ellipsis_in_the_labs_table() {
+        let mut d = Dashboard::default();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"Un lab","section":"s","level":"kubernetes-fundamentals","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        let rows: Vec<String> = d.build(30, 110).visible_rows();
+        assert!(rows.iter().any(|r| r.contains("kuber…")), "{rows:?}");
+    }
+
+    #[test]
+    fn search_combines_title_and_skills_without_case() {
+        let mut d = Dashboard::default();
+        d.receive(br#"{"schema":1,"selected":"linux","catalogs":[],"labs":[{"id":"a","title":"Services","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":["systemd"],"difficulty":"","duration":"","state":"new","best":null}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.query = "SERVICES systemd".into();
+        assert_eq!(d.matches(), vec![0]);
+        d.filter = 3;
+        assert!(d.matches().is_empty());
+    }
+    #[test]
+    fn multi_target_start_requires_explicit_choice() {
+        let mut d = Dashboard { allowed: true, ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"demo","catalogs":[{"id":"demo","title":"Linux","installed":true,"managed":true,"active":true,"description":"","repository":"","progress":{"total":1,"attempted":0,"passed":0,"failed":0,"unknown":0}}],"labs":[{"id":"a","title":"Services","section":"linux","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"","state":"new","best":null,"runtime":"vm","targets":[{"id":"ubuntu","label":"Ubuntu","hosts":["host1"]},{"id":"rhel","label":"RHEL","hosts":["host2"]}]}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.catalog_view = false;
+        d.request("start");
+        assert!(d.request_target(d.confirmation.as_ref().unwrap()).is_none());
+        d.change_target(true);
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("ubuntu"));
+        d.change_target(true);
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("rhel"));
+    }
+
+    #[test]
+    fn global_search_scopes_duplicate_lab_ids() {
+        let mut d = Dashboard { allowed: true, global_view: true, ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"a","catalogs":[],"labs":[],"search_index":[{"catalog":"linux","id":"same","title":"Services","section":"linux","level":"l1","kind":"lab","skills":["systemd"],"difficulty":"","state":"new"},{"catalog":"kubernetes","id":"same","title":"Services","section":"network","level":"l1","kind":"lab","skills":["kube-proxy"],"difficulty":"","state":"passed"}],"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.global_query = "services KUBERNETES".into();
+        assert_eq!(d.global_matches(), vec![1]);
+        d.request("push");
+        assert!(d.confirmation.is_none());
+        d.open_global_hit(0);
+        assert_eq!(d.selected, "kubernetes");
+        assert_eq!(d.focus_lab, "same");
+        assert!(d.data.is_none());
+        assert!(!d.global_view);
+    }
+
+    #[test]
+    fn external_install_available_without_catalogues() {
+        let mut d = Dashboard { allowed: true, catalog_view: true, ..Dashboard::default() };
+        d.request("install_external");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(req.catalog, "@external");
+        assert_eq!(req.action, "install_external");
+        assert_eq!(d.request_target(req).as_deref(), Some(""));
+        d.activate(Intent::Cancel);
+        assert!(d.confirmation.is_none());
+    }
+
+    #[test]
+    fn refresh_interval_can_be_disabled() {
+        let map = BTreeMap::from([("refresh_interval".into(), "0".into())]);
+        assert_eq!(Dashboard::from_map(&map).refresh_interval, 0);
+        let map = BTreeMap::from([("refresh_interval".into(), "9999".into())]);
+        assert_eq!(Dashboard::from_map(&map).refresh_interval, 60);
+    }
+
+    #[test]
+    fn refresh_is_deferred_during_search_or_confirmation() {
+        let mut d = Dashboard { allowed: true, ..Dashboard::default() };
+        assert!(d.should_refresh());
+        d.search = true;
+        assert!(!d.should_refresh());
+        d.search = false;
+        d.pending = true;
+        assert!(!d.should_refresh());
+        d.pending = false;
+        d.confirmation = Some(Request { action: "install", catalog: "demo".into(), lab: String::new(), target: None });
+        assert!(!d.should_refresh());
+    }
+
+    #[test]
+    fn admin_actions_use_only_selected_metadata() {
+        let mut d = Dashboard { allowed: true, admin_view: Some(AdminView::Settings), ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"","catalogs":[],"labs":[],"account":{"state":"unavailable","portal":""},"admin":{"settings":[{"key":"ansible.verbosity","value":2,"source":"user","environment":"DSOXLAB_ANSIBLE_VERBOSITY"}],"traces":[]}}"#);
+        d.admin_request("show_log");
+        assert!(d.confirmation.is_none());
+        d.admin_request("config_edit");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(req.lab, "ansible.verbosity");
+        assert_eq!(req.catalog, "@admin");
+        d.activate(Intent::Cancel);
+        assert!(d.confirmation.is_none());
+    }
+
+    #[test]
+    fn invalid_schema_never_becomes_a_catalog() {
+        let mut d = Dashboard::default();
+        d.receive(br#"{"schema":2}"#);
+        assert!(d.data.is_none());
+    }
+    #[test]
+    fn no_action_without_permission() {
+        let mut d = Dashboard::default();
+        d.request("push");
+        assert!(d.confirmation.is_none());
+    }
+
+    #[test]
+    fn confirmed_lab_action_goes_to_a_pane_unless_disabled() {
+        assert!(PANE_ACTIONS.contains(&"start") && PANE_ACTIONS.contains(&"config_edit"));
+        let mut d = Dashboard::default();
+        d.open_pane(br#"{"schema":1,"accepted":false,"reason":"Nettoyez d'abord"}"#);
+        assert_eq!(d.notice, "Nettoyez d'abord");
+        d.open_pane(b"not json");
+        assert!(d.notice.contains("Invalid"));
+        d.open_pane(br#"{"schema":1,"accepted":true,"title":"start lab","argv":["/usr/bin/python3","-c","x","start"]}"#);
+        assert!(d.notice.starts_with("▶ start lab"));
+        let map = BTreeMap::from([("panes".into(), "false".into()), ("pane_mode".into(), "tiled".into())]);
+        let d = Dashboard::from_map(&map);
+        assert!(!d.panes && !d.floating);
+        let d = Dashboard::from_map(&BTreeMap::new());
+        assert!(d.panes && d.floating);
+    }
+
+    #[test]
+    fn a_long_guide_address_keeps_its_end_and_a_click_copies_it() {
+        let url = "https://www.stephane-robert.info/docs/conteneurs/modele-de-travail/lancer-un-conteneur/";
+        let short = short_url(url, 40);
+        assert!(short.chars().count() <= 40 && short.contains('…') && short.ends_with("lancer-un-conteneur"));
+        assert_eq!(short_url("https://exemple.fr/g/", 40), "exemple.fr/g");
+        let mut d = Dashboard::default();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"A","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"1m","runtime":"shell","state":"new","best":null,"guide_allowed":true,"guide_url":"https://www.stephane-robert.info/docs/conteneurs/modele-de-travail/lancer-un-conteneur/"}],"active_lab":null,"resume_lab":null,"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.catalog_view = false;
+        d.allowed = true;
+        d.activate(Intent::CopyGuide);
+        assert!(d.notice.contains("stephane-robert.info/docs/conteneurs/modele-de-travail/lancer-un-conteneur/"));
+    }
+
+    #[test]
+    fn the_logo_shows_on_tall_screens_only() {
+        let tall = Dashboard::preview(36, 120, "dashboard");
+        let short = Dashboard::preview(22, 120, "dashboard");
+        assert!(tall.contains(crate::brand::ICON[0].trim()));
+        assert!(tall.contains(crate::brand::ICON[4].trim()));
+        assert!(!short.contains(crate::brand::ICON[0].trim()));
+    }
+
+    fn preview_rows(rows: usize, cols: usize, screen: &str) -> (Dashboard, Vec<String>) {
+        let mut d = Dashboard { lang: "fr".into(), allowed: true, ..Dashboard::default() };
+        // Same data as the developer preview: lab `b` is active.
+        d.receive(Dashboard::preview_json().as_bytes());
+        match screen {
+            "settings" => d.admin_view = Some(AdminView::Settings),
+            "search" => d.global_view = true,
+            "confirm" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
+            _ => {}
+        }
+        let text = d.build(rows, cols).visible_rows();
+        (d, text)
+    }
+
+    #[test]
+    fn the_stacked_layout_shares_the_header_and_the_active_lab_band() {
+        let (_, wide) = preview_rows(36, 120, "dashboard");
+        let (_, small) = preview_rows(22, 70, "dashboard");
+        for rows in [&wide, &small] {
+            assert!(rows.iter().any(|r| r.contains("⬢ dsoxlab   Espace de formation")), "{rows:?}");
+            // The title of the active lab, never its bare identifier.
+            let band = rows.iter().find(|r| r.contains("LAB ACTIF")).unwrap();
+            assert!(band.contains("DEMONSTRATION Permissions et utilisateurs"), "{band}");
+            assert!(!rows.iter().any(|r| r.contains("Environnement actif")));
+            assert!(rows.last().unwrap().contains(" q  Quitter"));
+        }
+        // Key caps, not tab-like buttons: the cap and its label are two cells apart.
+        assert!(small.iter().any(|r| r.contains(" s  Lancer") && r.contains(" r  Reprendre") && r.contains(" x  Nettoyer")));
+        assert!(small.iter().any(|r| r.contains(" l  Connexion")));
+    }
+
+    #[test]
+    fn every_screen_says_how_to_go_back_and_how_to_quit_in_the_same_words() {
+        for (rows, cols) in [(36, 120), (22, 70)] {
+            for screen in ["settings", "search"] {
+                let (_, text) = preview_rows(rows, cols, screen);
+                let bar = text.last().unwrap();
+                assert!(bar.contains(" Esc  Retour") && bar.contains(" q  Quitter"), "{screen} {cols}: {bar}");
+            }
+            let (_, text) = preview_rows(rows, cols, "confirm");
+            let bar = text.last().unwrap();
+            assert!(bar.contains(" Entrée  Confirmer") && bar.contains(" Esc  Annuler"), "{cols}: {bar}");
+            assert!(!text.iter().any(|r| r.contains('↵') || r.contains("[Entrée]")));
+            // The action and its lab in plain words, never `clean · demo · b`.
+            assert!(text.iter().any(|r| r.contains("Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs")), "{text:?}");
+            assert!(!text.iter().any(|r| r.contains("clean · demo")));
+        }
+    }
+
+    #[test]
+    fn the_last_send_line_and_the_guide_link_carry_no_stray_mark() {
+        let (_, rows) = preview_rows(36, 120, "dashboard");
+        let send = rows.iter().find(|r| r.contains("Dernier envoi")).unwrap();
+        assert!(send.contains("envoyé") && !send.contains("written"));
+        let guide = rows.iter().find(|r| r.contains("Guide :")).unwrap();
+        assert!(!guide.contains('▏') && !guide.contains(" | "));
+        assert!(guide.contains("(clic : copier)"));
+    }
+
+    #[test]
+    fn a_refused_key_explains_itself() {
+        let mut d = Dashboard { allowed: true, lang: "fr".into(), ..Dashboard::default() };
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[],"active_lab":null,"resume_lab":null,"account":{"state":"unavailable","portal":""},"error":null}"#);
+        d.request("login");
+        assert!(d.confirmation.is_none());
+        assert!(d.notice.contains("aucun portail"));
+    }
+}

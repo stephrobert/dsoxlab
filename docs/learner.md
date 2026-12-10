@@ -489,9 +489,31 @@ sent to a portal.
 **Keys of the workspace.** F6 moves the focus between the course column and the
 terminal, F7 and F8 move up and down inside a column, **F9 opens a second
 terminal** (floating, same directory and same SSH connection as the first one;
-`exit` closes it), F10 or Alt+q quits. In the course panel: arrows or `j` `k`
+`exit` closes it; only in a lab started on its own with `--immersive`: in the
+learning workspace, where several labs share one session, F9 is not bound and the
+bottom bar does not offer it, so open a terminal from the lab tab itself). In the course panel: arrows or `j` `k`
 move one line, Page Up/Down, Space and `b` move one screen (minus two lines), the
 wheel moves three lines per notch, Home and End jump to the ends.
+
+**Leaving.** The same three keys mean the same thing on every screen:
+
+| Key | Where | Effect |
+| --- | --- | --- |
+| `q` | learning workspace | quit DSOXLab |
+| Alt+q | in a lab | go back to the learning workspace; the lab stays open in its tab |
+| Alt+w | in a lab opened from the learning workspace | close the tab of this lab |
+| F10 | everywhere | quit DSOXLab |
+| Esc | everywhere | go back one step, close a window, cancel |
+
+A lab started with `--immersive` from the command line has no learning workspace to go
+back to: there, Alt+q quits like F10. The bar at the bottom of the screen always
+says what Alt+q does in the current session.
+
+**Views and actions of a lab.** `1`, `2` and `3` (or Tab) switch between Course,
+Challenge and Results. The other keys are actions, drawn as key caps: `4` checks
+the lab (it runs the verification and grades it), `g` opens the online guide,
+`h` asks for a hint, `?` opens the help. When a page could not be loaded, it says
+so and `R` runs the command again.
 
 **Hints.** Press `h` in the course panel. A window announces the cost of the next
 hint and what you already spent; nothing is charged yet. Press `o` (or `y`) to see

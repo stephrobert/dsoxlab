@@ -3,19 +3,20 @@
 //! serializes trusted cell attributes to ANSI for the Zellij WASM renderer.
 
 use std::fmt::Write;
+use crate::theme::Theme;
 use ratatui::{
     buffer::Buffer,
-    layout::Rect,
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style as RatStyle},
     text::Line,
-    widgets::{Block, BorderType, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget},
+    widgets::{Block, BorderType, Clear, Gauge, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Sparkline, StatefulWidget, Widget},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Toc, Search, Filter,
-    Hint, HintYes, HintNo,
+    Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Search, Filter,
+    Hint, HintYes, HintNo, Targets, Terminal(u32), NativeSelection, Dashboard(usize), Retry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,44 +28,45 @@ pub enum Style {
 }
 
 impl Style {
-    fn rat(self) -> RatStyle {
-        let color = Color::Indexed;
-        let base = RatStyle::default().fg(Color::Reset).bg(Color::Reset);
+    fn rat(self, theme: Theme) -> RatStyle {
+        let fg = |n| theme.color(n, true);
+        let bg = |n| theme.color(n, false);
+        let base = RatStyle::default().fg(theme.foreground()).bg(theme.background());
         match self {
             Self::Normal => base,
-            Self::Header => base.fg(color(231)).bg(color(24)).add_modifier(Modifier::BOLD),
-            Self::Active => base.fg(color(231)).bg(color(25)).add_modifier(Modifier::BOLD),
-            Self::Button => base.fg(color(255)).bg(color(238)),
-            Self::Primary => base.fg(color(231)).bg(color(22)).add_modifier(Modifier::BOLD),
-            Self::Disabled => base.fg(color(250)).bg(color(236)),
+            Self::Header => base.bg(bg(24)).add_modifier(Modifier::BOLD),
+            Self::Active => base.fg(fg(231)).bg(bg(25)).add_modifier(Modifier::BOLD),
+            Self::Button => base.fg(fg(255)).bg(bg(238)),
+            Self::Primary => base.fg(fg(231)).bg(bg(22)).add_modifier(Modifier::BOLD),
+            Self::Disabled => base.fg(fg(250)).bg(bg(236)),
             Self::Muted => base.add_modifier(Modifier::DIM),
-            Self::Good => base.fg(color(40)).add_modifier(Modifier::BOLD),
-            Self::Bad => base.fg(color(203)).add_modifier(Modifier::BOLD),
-            Self::Key => base.fg(color(16)).bg(color(114)).add_modifier(Modifier::BOLD),
-            Self::Hint => base.fg(color(252)).bg(color(238)),
-            Self::Bar => base.fg(color(250)).bg(color(235)),
-            Self::Match => base.fg(color(16)).bg(color(220)).add_modifier(Modifier::BOLD),
-            Self::H1 => base.fg(color(117)).add_modifier(Modifier::BOLD),
-            Self::H2 => base.fg(color(111)).add_modifier(Modifier::BOLD),
-            Self::H3 => base.fg(color(183)).add_modifier(Modifier::BOLD),
+            Self::Good => base.fg(fg(40)).add_modifier(Modifier::BOLD),
+            Self::Bad => base.fg(fg(203)).add_modifier(Modifier::BOLD),
+            Self::Key => base.fg(fg(16)).bg(bg(114)).add_modifier(Modifier::BOLD),
+            Self::Hint => base.fg(fg(252)).bg(bg(238)),
+            Self::Bar => base.fg(fg(250)).bg(bg(235)),
+            Self::Match => base.fg(fg(16)).bg(bg(220)).add_modifier(Modifier::BOLD),
+            Self::H1 => base.fg(fg(117)).add_modifier(Modifier::BOLD),
+            Self::H2 => base.fg(fg(111)).add_modifier(Modifier::BOLD),
+            Self::H3 => base.fg(fg(183)).add_modifier(Modifier::BOLD),
             Self::Strong => base.add_modifier(Modifier::BOLD),
             Self::Em => base.add_modifier(Modifier::ITALIC),
             Self::Strike => base.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM),
-            Self::CodeInline => base.fg(color(223)).bg(color(237)),
-            Self::Code => base.fg(color(252)).bg(color(235)),
-            Self::CodeBar => base.fg(color(75)).bg(color(235)),
-            Self::CodeComment => base.fg(color(102)).bg(color(235)).add_modifier(Modifier::ITALIC),
-            Self::CodeString => base.fg(color(150)).bg(color(235)),
-            Self::CodeNumber => base.fg(color(216)).bg(color(235)),
-            Self::Selected => base.fg(color(231)).bg(color(31)).add_modifier(Modifier::BOLD),
-            Self::Link => base.fg(color(75)).add_modifier(Modifier::UNDERLINED),
-            Self::Quote => base.fg(color(245)),
-            Self::Note => base.fg(color(75)).add_modifier(Modifier::BOLD),
-            Self::Tip => base.fg(color(114)).add_modifier(Modifier::BOLD),
-            Self::Important => base.fg(color(141)).add_modifier(Modifier::BOLD),
-            Self::Warn => base.fg(color(214)).add_modifier(Modifier::BOLD),
-            Self::Danger => base.fg(color(203)).add_modifier(Modifier::BOLD),
-            Self::TableHead => base.fg(color(231)).bg(color(239)).add_modifier(Modifier::BOLD),
+            Self::CodeInline => base.fg(fg(223)).bg(bg(237)),
+            Self::Code => base.fg(fg(252)).bg(bg(235)),
+            Self::CodeBar => base.fg(fg(75)).bg(bg(235)),
+            Self::CodeComment => base.fg(fg(102)).bg(bg(235)).add_modifier(Modifier::ITALIC),
+            Self::CodeString => base.fg(fg(150)).bg(bg(235)),
+            Self::CodeNumber => base.fg(fg(216)).bg(bg(235)),
+            Self::Selected => base.fg(fg(231)).bg(bg(31)).add_modifier(Modifier::BOLD),
+            Self::Link => base.fg(fg(75)).add_modifier(Modifier::UNDERLINED),
+            Self::Quote => base.fg(fg(245)),
+            Self::Note => base.fg(fg(75)).add_modifier(Modifier::BOLD),
+            Self::Tip => base.fg(fg(114)).add_modifier(Modifier::BOLD),
+            Self::Important => base.fg(fg(141)).add_modifier(Modifier::BOLD),
+            Self::Warn => base.fg(fg(214)).add_modifier(Modifier::BOLD),
+            Self::Danger => base.fg(fg(203)).add_modifier(Modifier::BOLD),
+            Self::TableHead => base.bg(bg(239)).add_modifier(Modifier::BOLD),
         }
     }
 }
@@ -82,9 +84,14 @@ pub struct Frame {
     rows: usize,
     cols: usize,
     buffer: Buffer,
+    theme: Theme,
+    hover: Option<(isize, usize)>,
     hits: Vec<Hit>,
     row: usize,
     col: usize,
+    // Region bounds: a new line returns to `margin`, content stops at `limit`.
+    margin: usize,
+    limit: usize,
     // Scrollbar column, first row and height, for click-to-jump.
     bar: Option<(usize, usize, usize)>,
 }
@@ -158,6 +165,19 @@ pub fn strip_terminal(text: &str) -> String {
     out
 }
 
+/// The visible slice of a list: `room` rows are free and the cursor must stay in view. Returns
+/// `(first row to draw, number of rows)`. The list scrolls only when the cursor leaves the slice.
+pub fn window(room: usize, cursor: usize) -> (usize, usize) {
+    let count = room.max(1);
+    (cursor.saturating_sub(count - 1), count)
+}
+
+/// The one way to pick a French or an English text: `let tr = translator(fr);` then
+/// `tr("Choisir", "Choose")`. Every screen used to define this closure itself.
+pub fn translator(fr: bool) -> impl Fn(&'static str, &'static str) -> &'static str + Copy {
+    move |french, english| if fr { french } else { english }
+}
+
 pub fn clip(text: &str, width: usize) -> String {
     let mut used = 0;
     safe_line(text).chars().take_while(|c| {
@@ -172,18 +192,116 @@ impl Default for Frame {
 
 impl Frame {
     pub fn new(rows: usize, cols: usize) -> Self {
+        Self::themed(rows, cols, Theme::Dark, None)
+    }
+
+    pub fn themed(rows: usize, cols: usize, theme: Theme, hover: Option<(isize, usize)>) -> Self {
         // Bound memory use for pathological terminal dimensions.
         let rows = rows.min(512);
         let cols = cols.min(512);
+        let area = Rect::new(0, 0, cols as u16, rows as u16);
+        let mut buffer = Buffer::empty(area);
+        buffer.set_style(area, Style::Normal.rat(theme));
         Self {
-            rows, cols, buffer: Buffer::empty(Rect::new(0, 0, cols as u16, rows as u16)),
-            hits: Vec::new(), row: 0, col: 0, bar: None,
+            rows, cols, buffer, theme, hover,
+            hits: Vec::new(), row: 0, col: 0, margin: 0, limit: cols, bar: None,
         }
+    }
+
+    /// Dialog limited to the reader pane. No underlying hit region survives.
+    /// Returns false when too little room is available for a readable dialog.
+    pub fn confirm_dialog(&mut self, title: &str, lines: &[(String, Style)],
+                          yes: &str, no: &str) -> bool {
+        if self.rows < 10 || self.cols < 32 { return false; }
+        let width = self.cols.saturating_sub(4).min(62) as u16;
+        let inner = width.saturating_sub(4) as usize;
+        let mut text = Vec::new();
+        for (line, style) in lines {
+            for part in crate::markdown::wrap_plain(line, inner) {
+                text.push((part, *style));
+            }
+        }
+        let height = (text.len() + 5).max(7);
+        if height + 2 > self.rows { return false; }
+        if UnicodeWidthStr::width(yes) + UnicodeWidthStr::width(no) + 5 > inner { return false; }
+        let area = Rect::new((self.cols as u16 - width) / 2,
+            ((self.rows - height) / 2) as u16, width, height as u16);
+        let shadow = Rect::new(area.x + 1, area.y + 1, area.width, area.height);
+        Clear.render(shadow, &mut self.buffer);
+        self.buffer.set_style(shadow, Style::Bar.rat(self.theme));
+        Clear.render(area, &mut self.buffer);
+        self.buffer.set_style(area, Style::Normal.rat(self.theme));
+        Block::bordered().border_type(BorderType::Rounded)
+            .border_style(Style::H2.rat(self.theme))
+            .title(Line::styled(format!(" {} ", clip(title, inner)), Style::H2.rat(self.theme)))
+            .render(area, &mut self.buffer);
+        self.hits.clear();
+        self.bar = None;
+        for (i, (line, style)) in text.iter().enumerate() {
+            Paragraph::new(clip(line, inner)).style(style.rat(self.theme))
+                .render(Rect::new(area.x + 2, area.y + 1 + i as u16, inner as u16, 1), &mut self.buffer);
+        }
+        let actions = Layout::default().direction(Direction::Horizontal)
+            .constraints([Constraint::Length((UnicodeWidthStr::width(yes) + 2) as u16),
+                          Constraint::Length(1),
+                          Constraint::Length((UnicodeWidthStr::width(no) + 2) as u16),
+                          Constraint::Min(0)])
+            .split(Rect::new(area.x + 2, area.bottom() - 2, inner as u16, 1));
+        for (rect, label, style, control) in [
+            (actions[0], yes, Style::Primary, Control::HintYes),
+            (actions[2], no, Style::Button, Control::HintNo),
+        ] {
+            Paragraph::new(format!(" {label} ")).style(style.rat(self.theme)).render(rect, &mut self.buffer);
+            self.hits.push(Hit { row: rect.y as usize, start: rect.x as usize,
+                end: rect.right() as usize, control, enabled: true });
+        }
+        true
+    }
+
+    /// Rounded panel at an absolute position. Content goes through `region`.
+    pub fn panel(&mut self, x: usize, y: usize, w: usize, h: usize,
+                 title: &str, right: &str, focused: bool) {
+        if w < 6 || h < 3 || x + w > self.cols || y + h > self.rows { return; }
+        let area = Rect::new(x as u16, y as u16, w as u16, h as u16);
+        let border = if focused { Style::H2 } else { Style::CodeBar };
+        let mut block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(border.rat(self.theme).bg(self.theme.background()))
+            .title(Line::styled(format!(" {} ", clip(title, w.saturating_sub(8))), Style::H2.rat(self.theme)));
+        if !right.is_empty() {
+            block = block.title(Line::styled(format!(" {} ", clip(&safe_line(right), w.saturating_sub(8))),
+                Style::Muted.rat(self.theme)).right_aligned());
+        }
+        block.render(area, &mut self.buffer);
+    }
+
+    /// Horizontal rule inside a panel.
+    pub fn hline(&mut self, x: usize, y: usize, w: usize) {
+        if w == 0 || y >= self.rows || x + w > self.cols { return; }
+        let area = Rect::new(x as u16, y as u16, w as u16, 1);
+        Paragraph::new("─".repeat(w)).style(Style::CodeBar.rat(self.theme)).render(area, &mut self.buffer);
+    }
+
+    /// Write inside the rectangle `[col, right)` starting at `row`: new lines and
+    /// wrapped buttons return to `col`, nothing is painted beyond `right`.
+    pub fn region(&mut self, row: usize, col: usize, right: usize) {
+        self.row = row;
+        self.col = col;
+        self.margin = col;
+        self.limit = right.min(self.cols);
+    }
+
+    /// Leave a region: the whole frame width is writable again.
+    pub fn full_width(&mut self) {
+        self.margin = 0;
+        self.limit = self.cols;
     }
 
     pub fn row(&self) -> usize { self.row }
 
     pub fn width(&self) -> usize { self.cols }
+
+    pub fn height(&self) -> usize { self.rows }
 
     /// Rounded frame from the current row down to the footer row. Returns the
     /// number of inner rows. Content goes through `inner_line`.
@@ -194,10 +312,10 @@ impl Frame {
         let area = Rect::new(0, top as u16, self.cols as u16, height as u16);
         let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(Style::Muted.rat())
-            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), RatStyle::default().add_modifier(Modifier::BOLD)));
+            .border_style(Style::CodeBar.rat(self.theme).bg(self.theme.background()))
+            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), Style::H2.rat(self.theme)));
         if !right.is_empty() {
-            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat()).right_aligned());
+            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat(self.theme)).right_aligned());
         }
         block.render(area, &mut self.buffer);
         self.row = top + 1;
@@ -212,7 +330,7 @@ impl Frame {
         let width = UnicodeWidthStr::width(text.as_str());
         if width > 0 {
             let area = Rect::new(2, self.row as u16, width as u16, 1);
-            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
         }
         self.row += 1;
         self.col = 0;
@@ -229,7 +347,7 @@ impl Frame {
             let width = UnicodeWidthStr::width(text.as_str());
             if width == 0 { continue; }
             let area = Rect::new(col as u16, self.row as u16, width as u16, 1);
-            Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
             col += width;
         }
         self.row += 1;
@@ -249,7 +367,7 @@ impl Frame {
             .end_symbol(None)
             .track_symbol(None)
             .thumb_symbol("┃")
-            .thumb_style(RatStyle::default().fg(Color::Indexed(75)).add_modifier(Modifier::BOLD))
+            .thumb_style(RatStyle::default().fg(self.theme.color(75, true)).add_modifier(Modifier::BOLD))
             .render(area, &mut self.buffer, &mut state);
         self.bar = Some((self.cols - 1, start, height));
     }
@@ -265,7 +383,7 @@ impl Frame {
     pub fn line(&mut self, text: &str, style: Style) {
         if style == Style::Header && self.row < self.rows {
             let area = Rect::new(0, self.row as u16, self.cols as u16, 1);
-            Paragraph::new(clip(text, self.cols)).style(style.rat()).render(area, &mut self.buffer);
+            Paragraph::new(clip(text, self.cols)).style(style.rat(self.theme)).render(area, &mut self.buffer);
         } else {
             self.span(text, style);
         }
@@ -273,38 +391,152 @@ impl Frame {
     }
 
     pub fn span(&mut self, text: &str, style: Style) {
-        if self.row >= self.rows || self.col >= self.cols { return; }
-        let text = clip(text, self.cols - self.col);
+        if self.row >= self.rows || self.col >= self.limit { return; }
+        let text = clip(text, self.limit - self.col);
         let width = UnicodeWidthStr::width(text.as_str());
         if width == 0 { return; }
         let area = Rect::new(self.col as u16, self.row as u16, width as u16, 1);
-        Paragraph::new(text).style(style.rat()).render(area, &mut self.buffer);
+        Paragraph::new(text).style(style.rat(self.theme)).render(area, &mut self.buffer);
         self.col += width;
     }
 
     pub fn newline(&mut self) {
         self.row += 1;
-        self.col = 0;
+        self.col = self.margin;
     }
 
     /// The painted region (including padding) is exactly the clickable region.
     /// A disabled button has geometry but never produces an action.
     pub fn button(&mut self, label: &str, control: Control, style: Style, enabled: bool) {
         if self.cols == 0 { return; }
+        if matches!(style, Style::Button | Style::Active | Style::Primary) {
+            // Same segmented look as the wide layout's tabs.
+            self.tab(label, control, style != Style::Button, enabled);
+            return;
+        }
         let label = format!(" {} ", safe_line(label));
-        let width = UnicodeWidthStr::width(label.as_str()).min(self.cols);
-        if self.col > 0 && self.col + width > self.cols {
+        let width = UnicodeWidthStr::width(label.as_str()).min(self.limit.saturating_sub(self.margin));
+        if self.col > self.margin && self.col + width > self.limit {
             self.newline();
         }
         if self.row >= self.rows { return; }
         let start = self.col;
-        self.span(&label, if enabled { style } else { Style::Disabled });
+        let painted = if enabled { style } else { Style::Disabled };
+        self.span(&label, painted);
+        if enabled && style == Style::Button && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1), painted.rat(self.theme).bg(self.theme.hover()).add_modifier(Modifier::BOLD));
+        }
+        self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
+        // A plain gap: a drawn edge after a link read as a text cursor.
+        self.span(" ", Style::Normal);
+    }
+
+    /// The header every screen shares: the product chip, then where the user is.
+    pub fn brand_bar(&mut self, context: &str) {
+        if self.row >= self.rows { return; }
+        // The band fills the region, not the frame: a logo may sit on its left.
+        let area = Rect::new(self.margin as u16, self.row as u16, self.limit.saturating_sub(self.margin) as u16, 1);
+        Paragraph::new("").style(Style::Header.rat(self.theme)).render(area, &mut self.buffer);
+        self.col = self.margin;
+        self.span(if self.theme == Theme::Classic { " dsoxlab " } else { " ⬢ dsoxlab " }, Style::Active);
+        self.span(&format!("  {} ", safe_line(context)), Style::Header);
+        self.newline();
+    }
+
+    /// One action, drawn the same way everywhere: the key cap of the status
+    /// bar, then its label. Cap and label are one click region. An empty label
+    /// leaves the cap alone (narrow panes).
+    pub fn action(&mut self, key: &str, label: &str, control: Control, enabled: bool, primary: bool) {
+        if self.cols == 0 { return; }
+        let cap = format!(" {} ", safe_line(key));
+        let text = if label.is_empty() { String::new() } else { format!(" {}", safe_line(label)) };
+        let width = UnicodeWidthStr::width(cap.as_str()) + UnicodeWidthStr::width(text.as_str());
+        if self.col > self.margin && self.col + width > self.limit { self.newline(); }
+        if self.row >= self.rows { return; }
+        let start = self.col;
+        self.span(&cap, if enabled { Style::Key } else { Style::Disabled });
+        let label_start = self.col;
+        self.span(&text, if !enabled { Style::Muted } else if primary { Style::Strong } else { Style::Normal });
+        if enabled && self.col > label_start
+            && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(label_start as u16, self.row as u16, (self.col - label_start) as u16, 1),
+                Style::Normal.rat(self.theme).bg(self.theme.hover()));
+        }
         self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
         self.span(" ", Style::Normal);
     }
 
+    /// Cells `action` needs, gap excluded: lets a caller choose labels that fit one row.
+    pub fn action_width(key: &str, label: &str) -> usize {
+        UnicodeWidthStr::width(key) + 2 + if label.is_empty() { 0 } else { UnicodeWidthStr::width(label) + 1 }
+    }
+
+    /// Segment of a tab bar: the active one carries the accent colour, the others
+    /// are dimmed text with no relief. Painted region = clickable region.
+    pub fn tab(&mut self, label: &str, control: Control, active: bool, enabled: bool) {
+        let label = format!(" {} ", safe_line(label));
+        let width = UnicodeWidthStr::width(label.as_str());
+        if self.col > self.margin && self.col + width > self.limit { self.newline(); }
+        if self.row >= self.rows { return; }
+        let start = self.col;
+        let style = if !enabled { Style::Disabled } else if active { Style::Active } else { Style::Normal };
+        self.span(&label, style);
+        if enabled && !active && self.hover.is_some_and(|(r, c)| r == self.row as isize && c >= start && c < self.col) {
+            self.buffer.set_style(Rect::new(start as u16, self.row as u16, (self.col - start) as u16, 1),
+                style.rat(self.theme).bg(self.theme.hover()));
+        }
+        self.hits.push(Hit { row: self.row, start, end: self.col, control, enabled });
+        self.span(" ", Style::Normal);
+    }
+
+    /// A selectable row made of styled spans. The whole row is clickable and a
+    /// selected row is painted as one bar, so only glyphs carry a state colour.
+    pub fn item(&mut self, spans: &[(String, Style)], control: Control, selected: bool, enabled: bool) {
+        if self.row >= self.rows || self.col >= self.limit { return; }
+        let (start, width, row) = (self.col, self.limit - self.col, self.row);
+        let area = Rect::new(start as u16, row as u16, width as u16, 1);
+        let base = if selected { Style::Active } else { Style::Normal };
+        Paragraph::new("").style(base.rat(self.theme)).render(area, &mut self.buffer);
+        let mut col = start;
+        for (text, style) in spans {
+            if col >= start + width { break; }
+            let text = clip(&safe_line(text), start + width - col);
+            let w = UnicodeWidthStr::width(text.as_str());
+            if w == 0 { continue; }
+            let style = if selected { Style::Active } else if enabled { *style } else { Style::Muted };
+            Paragraph::new(text).style(style.rat(self.theme))
+                .render(Rect::new(col as u16, row as u16, w as u16, 1), &mut self.buffer);
+            col += w;
+        }
+        if !selected && enabled && self.hover.is_some_and(|(r, c)| r == row as isize && c >= start && c < start + width) {
+            self.buffer.set_style(area, Style::Normal.rat(self.theme).bg(self.theme.hover()));
+        }
+        self.hits.push(Hit { row, start, end: start + width, control, enabled });
+        self.newline();
+    }
+
+    /// Menu entry: a key cap (the same one the status bar uses) and its label.
+    pub fn key_item(&mut self, key: &str, label: &str, control: Control, enabled: bool, primary: bool) {
+        let cap = if enabled { Style::Key } else { Style::Disabled };
+        let text = if !enabled { Style::Muted } else if primary { Style::Strong } else { Style::Normal };
+        self.item(&[(format!(" {key} "), cap), (format!(" {label}"), text)], control, false, enabled);
+    }
+
+    /// Gauge with a centred label such as `2/7 · 29 %`.
+    pub fn gauge_labeled(&mut self, score: u64, max: u64, label: &str) {
+        if max == 0 || self.row >= self.rows || self.limit <= self.margin { return; }
+        let area = Rect::new(self.margin as u16, self.row as u16, (self.limit - self.margin) as u16, 1);
+        Gauge::default()
+            .ratio(score.min(max) as f64 / max as f64)
+            .label(label.to_owned())
+            .gauge_style(RatStyle::default().fg(self.theme.color(40, true)).bg(self.theme.color(236, false)))
+            .use_unicode(true)
+            .render(area, &mut self.buffer);
+        self.newline();
+    }
+
     pub fn end_buttons(&mut self) {
-        if self.col > 0 { self.newline(); }
+        if self.col > self.margin { self.newline(); }
     }
 
     pub fn click(&self, row: isize, col: usize) -> Option<Control> {
@@ -329,7 +561,7 @@ impl Frame {
         let row = self.rows - 1;
         self.hits.retain(|hit| hit.row != row);
         let area = Rect::new(0, row as u16, self.cols as u16, 1);
-        Paragraph::new("").style(Style::Bar.rat()).render(area, &mut self.buffer);
+        Paragraph::new("").style(Style::Bar.rat(self.theme)).render(area, &mut self.buffer);
         let width = |k: &str, l: &str| UnicodeWidthStr::width(k) + UnicodeWidthStr::width(l) + 4;
         let mut keep = vec![false; items.len()];
         let mut used = 0;
@@ -349,6 +581,18 @@ impl Frame {
         }
     }
 
+    /// Display measured score percentages without implying a new assessment.
+    pub fn score_history(&mut self, values: &[u64]) {
+        if values.is_empty() || self.cols < 12 || self.row + 2 >= self.rows.saturating_sub(5) { return; }
+        let count = values.len().min(self.cols.saturating_sub(4));
+        let area = Rect::new(2, self.row as u16, count as u16, 2);
+        Sparkline::default().data(&values[values.len() - count..]).max(100)
+            .style(Style::Good.rat(self.theme))
+            .render(area, &mut self.buffer);
+        self.row += 2;
+        self.col = 0;
+    }
+
     /// The stock Ratatui Gauge widget is responsible for both geometry and fill.
     pub fn gauge(&mut self, score: u64, max: u64) {
         if max == 0 || self.row >= self.rows || self.cols == 0 { return; }
@@ -357,7 +601,7 @@ impl Frame {
         Gauge::default()
             .ratio(ratio)
             .label("")
-            .gauge_style(RatStyle::default().fg(Color::Indexed(40)).bg(Color::Indexed(236)))
+            .gauge_style(RatStyle::default().fg(self.theme.color(40, true)).bg(self.theme.color(236, false)))
             .use_unicode(true)
             .render(area, &mut self.buffer);
         self.newline();
@@ -428,6 +672,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_list_window_scrolls_only_when_the_cursor_leaves_it() {
+        assert_eq!(window(5, 0), (0, 5));
+        assert_eq!(window(5, 4), (0, 5), "the last visible row does not scroll");
+        assert_eq!(window(5, 5), (1, 5), "one past the end scrolls by one");
+        assert_eq!(window(5, 12), (8, 5));
+        assert_eq!(window(0, 3), (3, 1), "no room still shows the cursor row");
+    }
+
+    #[test]
+    fn the_translator_picks_one_language() {
+        assert_eq!(translator(true)("Choisir", "Choose"), "Choisir");
+        assert_eq!(translator(false)("Choisir", "Choose"), "Choose");
+    }
+
+    #[test]
     fn exact_hitboxes_and_disabled_buttons() {
         let mut f = Frame::new(4, 40);
         f.button("Cours", Control::Course, Style::Active, true);
@@ -459,7 +718,7 @@ mod tests {
 
     #[test]
     fn progress_is_bounded_even_for_large_values() {
-        let mut f = Frame::new(3, 10);
+        let mut f = Frame::themed(3, 10, Theme::Classic, None);
         f.gauge(50, 100);
         assert_eq!(f.row(), 1);
         assert!(f.ansi().contains("\x1b[38;5;40m") || f.ansi().contains("\x1b[48;5;40m"));
@@ -471,13 +730,69 @@ mod tests {
 
     #[test]
     fn button_and_header_are_real_ratatui_cells() {
-        let mut f = Frame::new(3, 24);
+        let mut f = Frame::themed(3, 24, Theme::Classic, None);
         f.line("DSOXLab", Style::Header);
         f.button("Cours", Control::Course, Style::Active, true);
         assert_eq!(f.buffer[(0, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(23, 0)].bg, Color::Indexed(24));
         assert_eq!(f.buffer[(0, 1)].bg, Color::Indexed(25));
         assert_eq!(f.click(1, 2), Some(Control::Course));
+    }
+
+    #[test]
+    fn an_action_is_a_key_cap_then_a_label_and_never_a_tab() {
+        let mut f = Frame::themed(3, 40, Theme::Dark, None);
+        f.action("4", "Valider", Control::Check, true, true);
+        f.action("g", "", Control::Guide, false, false);
+        let key = Style::Key.rat(Theme::Dark);
+        assert_eq!(f.buffer[(1, 0)].bg, key.bg.unwrap());
+        assert_ne!(f.buffer[(5, 0)].bg, Style::Active.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.visible_rows()[0].trim_end(), " 4  Valider  g");
+        // Cap and label are one click region; a disabled action never answers.
+        assert_eq!(f.click(0, 0), Some(Control::Check));
+        assert_eq!(f.click(0, 10), Some(Control::Check));
+        assert_eq!(f.click(0, 11), None);
+        assert_eq!(f.click(0, 13), None);
+        assert_eq!(Frame::action_width("4", "Valider"), 11);
+        assert_eq!(Frame::action_width("?", ""), 3);
+    }
+
+    #[test]
+    fn the_brand_bar_is_the_same_chip_on_a_full_width_band() {
+        let mut f = Frame::themed(2, 40, Theme::Dark, None);
+        f.brand_bar("Espace de formation");
+        let row = &f.visible_rows()[0];
+        assert!(row.starts_with(" ⬢ dsoxlab   Espace de formation"));
+        assert_eq!(f.buffer[(1, 0)].bg, Style::Active.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.buffer[(39, 0)].bg, Style::Header.rat(Theme::Dark).bg.unwrap());
+        assert_eq!(f.row(), 1);
+    }
+
+    #[test]
+    fn a_link_button_leaves_no_drawn_edge_behind() {
+        let mut f = Frame::themed(2, 40, Theme::Dark, None);
+        f.button("Guide : exemple.fr", Control::Guide, Style::Note, true);
+        assert!(!f.visible_rows()[0].contains('▏'));
+    }
+
+    #[test]
+    fn confirm_dialog_replaces_background_actions() {
+        let mut frame = Frame::new(24, 70);
+        frame.button("Check", Control::Check, Style::Primary, true);
+        assert!(frame.confirm_dialog("Hint", &[("Cost: 5 points".into(), Style::Warn)], "Yes", "No"));
+        assert!(frame.click(0, 2).is_none());
+        assert_eq!(frame.hits.len(), 2);
+    }
+
+    #[test]
+    fn hover_styles_only_the_enabled_button_and_preserves_geometry() {
+        let mut f = Frame::themed(4, 40, Theme::Dark, Some((0, 2)));
+        f.button("Cours", Control::Course, Style::Button, true);
+        f.button("Valider", Control::Check, Style::Button, false);
+        assert_eq!(f.buffer[(2, 0)].bg, Theme::Dark.hover());
+        assert_ne!(f.buffer[(10, 0)].bg, Theme::Dark.hover());
+        assert_eq!(f.click(0, 2), Some(Control::Course));
+        assert_eq!(f.click(0, 10), None);
     }
 
     #[test]

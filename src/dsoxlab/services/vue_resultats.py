@@ -66,8 +66,12 @@ def _critere(lab: LabDefinition, brut: dict[str, Any], politique: str) -> dict[s
 
 def projection(root: Path, lab: LabDefinition) -> dict[str, Any]:
     """Le document que lit l'onglet Résultats."""
+    return projection_from_rows(lab, get_results(root, lab_id=lab.id, limit=HISTORIQUE_MAX))
+
+
+def projection_from_rows(lab: LabDefinition, lignes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Apply the same feedback policy to recent attempts, newest first."""
     politique = lab.feedback_policy
-    lignes = get_results(root, lab_id=lab.id, limit=HISTORIQUE_MAX)
     base: dict[str, Any] = {
         "schema": SCHEMA,
         "lab": lab.id,

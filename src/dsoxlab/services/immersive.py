@@ -32,12 +32,70 @@ mouse_hover_tips false
 #: souris, la console garde sa sélection et son clic droit natifs (coller le
 #: presse-papier) ; les boutons du cours ne répondent alors qu'au clavier.
 VARIABLE_SOURIS = "DSOXLAB_IMMERSIVE_MOUSE"
+VARIABLE_THEME = "DSOXLAB_IMMERSIVE_THEME"
+VARIABLE_LAYOUT = "DSOXLAB_IMMERSIVE_LAYOUT"
+VARIABLE_LOGO = "DSOXLAB_IMMERSIVE_LOGO"
+VARIABLE_CLIPBOARD = "DSOXLAB_IMMERSIVE_CLIPBOARD"
+VARIABLE_MULTILINE = "DSOXLAB_IMMERSIVE_MULTILINE_PASTE"
+#: Chemin d'un fichier où écrire la disposition au lieu de lancer Zellij. Posée
+#: par le tableau de bord, qui ouvre alors la disposition dans un onglet de SA
+#: session : aucune session imbriquée, et les labs partagent la même fenêtre.
+VARIABLE_FICHIER_DISPOSITION = "DSOXLAB_IMMERSIVE_LAYOUT_FILE"
+
+
+def disposition_active() -> str:
+    """Initial workspace balance; changes never provision or reset a lab."""
+    value = os.environ.get(VARIABLE_LAYOUT, "").strip().lower()
+    return value if value in {"standard", "reading", "practice", "classic"} else "standard"
+
+
+def chrome_actif() -> bool:
+    """Allow the original two-pane layout, including older local WASM overrides."""
+    return disposition_active() != "classic"
+
+
+def largeur_lecteur() -> str:
+    return {"standard": "50%", "reading": "65%", "practice": "35%", "classic": "45%"}[disposition_active()]
+
+
+def theme_actif() -> str:
+    """Palette of the reader. Keep a classic fallback for limited terminals."""
+    value = os.environ.get(VARIABLE_THEME, "").strip().lower()
+    return value if value in {"dark", "light", "contrast", "classic"} else "dark"
+
+
+def logo_actif() -> bool:
+    return theme_actif() != "classic" and os.environ.get(VARIABLE_LOGO, "").strip().lower() not in {
+        "0", "false", "non", "no", "off",
+    }
+
+
+def commande_presse_papiers() -> str | None:
+    """Only fixed, known commands; OSC 52 stays available for remote clients."""
+    mode = os.environ.get(VARIABLE_CLIPBOARD, "auto").strip().lower()
+    if mode == "osc52" or any(os.environ.get(key) for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+        return None
+    if mode == "auto":
+        if os.environ.get("WSL_DISTRO_NAME") and shutil.which("clip.exe"):
+            return "clip.exe"
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            return "wl-copy"
+        if os.environ.get("DISPLAY") and shutil.which("xclip"):
+            return "xclip -selection clipboard"
+        if sys.platform == "darwin" and shutil.which("pbcopy"):
+            return "pbcopy"
+        return None
+    commands = {"wayland": ("wl-copy", "wl-copy"), "x11": ("xclip", "xclip -selection clipboard"),
+                "mac": ("pbcopy", "pbcopy"), "wsl": ("clip.exe", "clip.exe")}
+    command = commands.get(mode)
+    return command[1] if command and shutil.which(command[0]) else None
 
 
 def souris_active() -> bool:
-    """La souris de Zellij est active, sauf demande contraire de l'utilisateur."""
-    valeur = os.environ.get(VARIABLE_SOURIS, "").strip().lower()
-    return valeur not in {"0", "false", "non", "no", "off"}
+    """La souris de Zellij est active, sauf préférence contraire."""
+    from ..preferences import get
+
+    return get("interface.mouse") is True
 
 
 def console_windows_limitee() -> bool:
@@ -57,29 +115,54 @@ def console_windows_limitee() -> bool:
     return sous_wsl and not os.environ.get("WT_SESSION")
 
 
-def construire_config(spec: SessionSpec, root: Path) -> str:
-    """La configuration Zellij : touches de l'espace, souris, et F9 (nouveau terminal).
+def _touches_du_lab(commande: str, spec: SessionSpec, root: Path) -> str:
+    """Un lab lancé seul : F9 ouvre un second terminal, F10 et Alt+q quittent."""
+    return (
+        f"        bind \"F9\" {{ Run {commande} {{ floating true; "
+        f"cwd {_quote(str(spec.cwd or root))}; name {_quote(_('immersive_nouveau_terminal'))}; }}; }}\n"
+        '        bind "F10" "Alt q" { Quit; }\n'
+    )
 
-    F9 ouvre un terminal flottant avec la MÊME session que le terminal du lab :
-    le même répertoire et, pour un lab VM, la même connexion SSH. Il est
-    flottant pour ne pas défaire la disposition : il se ferme avec `exit`.
+
+#: L'espace de formation : plusieurs labs partagent la session, chacun dans son onglet.
+#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab, F10
+#: quitte Zellij. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
+_TOUCHES_DE_L_ESPACE = (
+    '        bind "F10" { Quit; }\n'
+    '        bind "Alt q" "F2" { GoToTab 1; }\n'
+    '        bind "Alt w" { CloseTab; }\n'
+)
+
+
+def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) -> str:
+    """La configuration Zellij : touches de l'espace, souris, et selon le profil F9 ou les onglets.
+
+    Deux profils, qui ne diffèrent que par la fin de `keybinds`. Le profil par défaut est un lab
+    lancé seul : F9 ouvre un terminal flottant avec la MÊME session que le terminal du lab (le
+    même répertoire et, pour un lab VM, la même connexion SSH), il se ferme avec `exit`. Le
+    profil `espace` est celui de la session de l'espace de formation. Il est construit ici,
+    et non en réécrivant le texte du premier : un remplacement de chaîne qui ne trouve plus sa
+    cible ne dit rien, et Alt+q quitterait Zellij sans qu'aucun test le voie.
     """
     argv = spec.command
     if spec.env:
         argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
     commande = " ".join(_quote(a) for a in argv)
+    clipboard = commande_presse_papiers()
     return (
         f"mouse_mode {'true' if souris_active() else 'false'}\n"
         + _CONFIG_TETE
+        + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"
         "    normal {\n"
+        '        bind "F3" { Resize "Decrease"; }\n'
+        '        bind "F4" { Resize "Increase"; }\n'
+        '        bind "F5" { ToggleFocusFullscreen; }\n'
         '        bind "F6" { SwitchFocus; }\n'
         '        bind "F7" { MoveFocus "Up"; }\n'
         '        bind "F8" { MoveFocus "Down"; }\n'
-        f"        bind \"F9\" {{ Run {commande} {{ floating true; "
-        f"cwd {_quote(str(spec.cwd or root))}; name {_quote(_('immersive_nouveau_terminal'))}; }}; }}\n"
-        '        bind "F10" "Alt q" { Quit; }\n'
-        "    }\n}\n"
+        + (_TOUCHES_DE_L_ESPACE if espace else _touches_du_lab(commande, spec, root))
+        + "    }\n}\n"
     )
 
 
@@ -88,7 +171,9 @@ def verifier() -> str:
     executable = shutil.which("zellij")
     if executable is None:
         raise RuntimeError(_("immersive_missing"))
-    if os.environ.get("ZELLIJ"):
+    # Nested sessions stay refused, except for the dashboard: it asked for the
+    # layout in a file, and opens it as a tab of its own session.
+    if os.environ.get("ZELLIJ") and not os.environ.get(VARIABLE_FICHIER_DISPOSITION):
         raise RuntimeError(_("immersive_nested"))
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise RuntimeError(_("immersive_tty"))
@@ -152,22 +237,58 @@ def _pane(name: str, argv: list[str], cwd: Path, flags: str = "") -> str:
     )
 
 
+def _dans_un_tableau_de_bord() -> bool:
+    """Le lab s'ouvre dans un onglet du tableau de bord : Alt+q y revient au lieu de quitter."""
+    return bool(os.environ.get(VARIABLE_FICHIER_DISPOSITION))
+
+
+def _titre_affichable(title: str) -> str:
+    """Le titre du lab, pour l'affichage seul : sans caractère de contrôle, et borné."""
+    return "".join(c if ord(c) >= 32 and ord(c) != 127 else " " for c in title).strip()[:120]
+
+
 def _plugin_pane(
     plugin: Path, root: Path, lab_id: str, target: str | None, *, draft: bool,
+    global_chrome: bool = False, title: str = "",
 ) -> str:
     fields = {
         "python": sys.executable,
         "root": str(root),
         "lab": lab_id,
+        "lab_title": _titre_affichable(title),
+        "tabs": "true" if _dans_un_tableau_de_bord() else "false",
         "target": target or "",
         "lang": langue_a_transmettre(),
         "draft": "true" if draft else "false",
+        "theme": theme_actif(),
+        "global_chrome": "true" if global_chrome else "false",
+        "multiline_paste": "true" if os.environ.get(VARIABLE_MULTILINE) == "1" else "false",
     }
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
     return (
         # Sans cadre : le titre du cadre affichait l'adresse du plugin, et le
         # plugin dessine déjà son propre en-tête.
-        'pane size="45%" borderless=true {\n'
+        f'pane size="{largeur_lecteur() if global_chrome else "45%"}" borderless=true {{\n'
+        f"    plugin location={_quote('file:' + str(plugin))} {{\n"
+        + config + "    }\n}\n"
+    )
+
+
+def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None, title: str = "") -> str:
+    """A passive full-width pane; no interpreter or repository access supplied."""
+    fields = {
+        "tabs": "true" if _dans_un_tableau_de_bord() else "false",
+        "role": role,
+        "lab": lab_id,
+        "lab_title": _titre_affichable(title),
+        "target": target or "",
+        "lang": langue_a_transmettre(),
+        "theme": theme_actif(),
+    }
+    config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
+    height = 5 if role == "header" and logo_actif() else 1
+    return (
+        f'pane size={height} borderless=true {{\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
         + config + "    }\n}\n"
     )
@@ -201,15 +322,30 @@ def construire_layout(
     plugin: Path | None = None,
     additional: tuple[tuple[str, SessionSpec], ...] = (),
     primary_name: str | None = None,
+    title: str = "",
 ) -> str:
-    """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles."""
+    """Un terminal de travail et les hôtes du lab, sans toucher aux autres cibles.
+
+    `title` est le titre du lab : l'en-tête l'affiche à la place de l'identifiant,
+    comme le fait le tableau de bord. Les commandes, elles, gardent `lab_id`.
+    """
     terminal = _terminaux(root, spec, additional, primary_name=primary_name)
     if plugin is not None:
-        return (
-            'layout {\n    pane split_direction="vertical" {\n'
-            + _plugin_pane(plugin, root, lab_id, target, draft=draft)
-            + terminal + "    }\n}\n"
-        )
+        chrome = chrome_actif()
+        reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome, title=title)
+        if chrome:
+            # A one-row bar above the terminal: the paste button lives next to where the text lands.
+            terminal = (
+                'pane split_direction="horizontal" {\n'
+                + _chrome_pane(plugin, "pastebar", lab_id, target, title) + terminal + "}\n"
+            )
+        body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
+        if chrome:
+            return (
+                "layout {\n" + _chrome_pane(plugin, "header", lab_id, target, title)
+                + body + _chrome_pane(plugin, "footer", lab_id, target, title) + "}\n"
+            )
+        return "layout {\n" + body + "}\n"
     cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
     options = ["--lab-home", str(root)]
     course = [*cli, "course", lab_id, *options]
@@ -262,10 +398,18 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
         layout = construire_layout(
             root, lab.id, selected, spec, draft=lab.is_draft,
             plugin=plugin_experimental(), additional=extra, primary_name=name,
+            title=lab.title,
         )
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 
+    cible = os.environ.get(VARIABLE_FICHIER_DISPOSITION)
+    if cible:
+        # Tableau de bord : on écrit la disposition, il l'ouvre dans un onglet.
+        fichier = Path(cible)
+        fichier.write_text(layout, encoding="utf-8")
+        fichier.chmod(0o600)
+        return
     with tempfile.TemporaryDirectory(prefix="dsoxlab-zellij-") as directory:
         config = Path(directory) / "config.kdl"
         disposition = Path(directory) / "layout.kdl"
