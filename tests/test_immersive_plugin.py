@@ -164,7 +164,7 @@ def test_reader_gets_the_lab_title_and_knows_where_alt_q_leads(
         tmp_path, "demo", None, spec, plugin=plugin, title="Services\tsystemd \"vite\"\n",
     )
     # Header, reader, paste bar and footer: the same title, without control characters.
-    assert alone.count('title "Services systemd \\"vite\\""') == 4
+    assert alone.count('lab_title "Services systemd \\"vite\\""') == 4
     assert alone.count('tabs "false"') == 4
     assert 'tabs "true"' not in alone
     # The identifier stays what the commands use.
@@ -172,7 +172,7 @@ def test_reader_gets_the_lab_title_and_knows_where_alt_q_leads(
     monkeypatch.setenv(immersive.VARIABLE_FICHIER_DISPOSITION, str(tmp_path / "layout.kdl"))
     in_dashboard = immersive.construire_layout(tmp_path, "demo", None, spec, plugin=plugin)
     assert in_dashboard.count('tabs "true"') == 4
-    assert in_dashboard.count('title ""') == 4
+    assert in_dashboard.count('lab_title ""') == 4
 
 
 @pytest.mark.parametrize("lang", ["fr", "en"])
@@ -184,3 +184,45 @@ def test_terminal_names_promise_only_what_every_session_does(lang: str) -> None:
     for key in ("immersive_terminal", "immersive_local_terminal", "immersive_console_wsl"):
         assert "Alt+q" not in strings[key], key
         assert "F10" in strings[key], key
+
+
+# Zellij retire ces clés de la configuration d'un plugin avant de la lui donner
+# (zellij-utils 0.44.3, `PluginUserConfiguration::new`). Une clé de cette liste
+# n'arrive jamais : le titre du lab a ainsi disparu de l'en-tête sans un mot.
+_CLES_RESERVEES_ZELLIJ = frozenset({
+    "hold_on_close", "hold_on_start", "cwd", "name", "direction", "floating",
+    "move_to_focused_tab", "launch_new", "payload", "skip_cache", "title",
+    "in_place", "skip_plugin_cache",
+})
+
+
+def _cles_des_plugins(layout: str) -> set[str]:
+    """Les clés de configuration posées dans les blocs `plugin location=… { … }`."""
+    cles: set[str] = set()
+    dedans = False
+    for ligne in layout.splitlines():
+        brut = ligne.strip()
+        if brut.startswith("plugin location="):
+            dedans = True
+        elif dedans and brut == "}":
+            dedans = False
+        elif dedans and brut:
+            cles.add(brut.split(" ", 1)[0])
+    return cles
+
+
+def test_no_plugin_setting_uses_a_word_zellij_reserves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Aucune clé passée au plugin n'est un mot que Zellij retire en silence."""
+    from dsoxlab.services import workspace
+
+    monkeypatch.delenv(immersive.VARIABLE_FICHIER_DISPOSITION, raising=False)
+    plugin = tmp_path / "plugin.wasm"
+    lab = immersive.construire_layout(
+        tmp_path, "demo", None, SessionSpec(command=["bash"]), plugin=plugin, title="Un titre",
+    )
+    tableau = workspace._layout(plugin, tmp_path / "boite", "", "")
+    cles = _cles_des_plugins(lab) | _cles_des_plugins(tableau)
+    assert {"role", "lab", "lab_title"} <= cles, cles
+    assert not cles & _CLES_RESERVEES_ZELLIJ, sorted(cles & _CLES_RESERVEES_ZELLIJ)

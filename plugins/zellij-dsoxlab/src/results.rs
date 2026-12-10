@@ -266,7 +266,7 @@ impl Config {
             python: get("python"),
             root: get("root"),
             lab: get("lab"),
-            title: ui::safe_line(&get("title")),
+            title: ui::safe_line(&get("lab_title")),
             target: get("target"),
             lang: get("lang"),
             draft: get("draft") == "true",
