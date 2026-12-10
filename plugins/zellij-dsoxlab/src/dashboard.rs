@@ -3,9 +3,33 @@
 use std::{collections::BTreeMap, path::Path};
 use serde::Deserialize;
 use unicode_width::UnicodeWidthStr;
-use crate::{Key, ui::{self, Control, Frame, Style}};
+use crate::{Key, theme::Theme, ui::{self, Control, Frame, Style}};
 #[cfg(target_arch = "wasm32")]
 use zellij_tile::prelude::*;
+
+/// The bottom key bars, one per kind of screen. The wide and the compact layout of a screen draw the
+/// same bar: each used to carry its own copy, and the copies drifted (a refresh key missing here, a
+/// different wording there). The third number is the priority: the highest is dropped first when the
+/// bar does not fit.
+mod hints {
+    pub type Bar = Vec<(&'static str, &'static str, u8)>;
+
+    pub fn main(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("R", tr("Actualiser", "Refresh"), 3), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn admin(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn search(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]
+    }
+
+    pub fn confirm(tr: impl Fn(&'static str, &'static str) -> &'static str) -> Bar {
+        vec![(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 struct Catalog {
@@ -258,6 +282,7 @@ pub struct Dashboard {
     panes: bool,
     floating: bool,
     lang: String,
+    theme: Theme,
     selected: String,
     focus_lab: String,
     data: Option<Snapshot>,
@@ -287,7 +312,7 @@ impl Dashboard {
         let get = |key: &str| map.get(key).cloned().unwrap_or_default();
         Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
             panes: get("panes") != "false", floating: get("pane_mode") != "tiled",
-            selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), notice: get("notice"),
+            selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), theme: Theme::parse(&get("theme")), notice: get("notice"),
             catalog_view: get("view") != "labs",
             admin_view: match get("view").as_str() { "settings" => Some(AdminView::Settings), "logs" => Some(AdminView::Logs), _ => None },
             refresh_interval: get("refresh_interval").parse::<u32>().ok().filter(|v| *v <= 3600).unwrap_or(60),
@@ -479,7 +504,7 @@ impl Dashboard {
         } else {
             // A key that does nothing looks broken: say why.
             let fr = self.fr();
-            let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+            let tr = ui::translator(fr);
             let reason = match action {
                 "login" | "logout" | "push" if data.account.state == "unavailable" =>
                     tr("Ce catalogue ne déclare aucun portail : rien où se connecter ni où envoyer.",
@@ -825,11 +850,135 @@ impl Dashboard {
         frame.action(key, label, Self::push(actions, action), enabled, primary);
     }
 
+    fn compact_confirm(&self, frame: &mut Frame, actions: &mut Vec<Intent>, cols: usize) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let Some(req) = &self.confirmation else { return };
+        for (text, style) in self.confirm_lines(req, fr) {
+            frame.line(&ui::clip(&text, cols), style);
+        }
+        if req.action == "start" {
+            if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
+                frame.line(&format!(" {} : {}", tr("Exécution", "Runtime"), lab.runtime), Style::Muted);
+                if !lab.targets.is_empty() {
+                    let label = req.target.and_then(|i| lab.targets.get(i))
+                        .map(|t| format!("{} · {}", t.label, t.id))
+                        .unwrap_or_else(|| tr("Choisir une cible", "Choose a target").into());
+                    frame.line(&ui::clip(&label, cols), Style::H2);
+                    if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
+                        frame.line(&ui::clip(&t.hosts.join(", "), cols), Style::Normal);
+                    }
+                    Self::act(actions, frame, "↑", tr("Précédente", "Previous"), Intent::TargetPrev, lab.targets.len() > 1, false);
+                    Self::act(actions, frame, "↓", tr("Suivante", "Next"), Intent::TargetNext, lab.targets.len() > 1, false);
+                    frame.end_buttons();
+                }
+            }
+        }
+        frame.newline();
+        Self::act(actions, frame, tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Intent::Confirm, self.request_target(req).is_some(), true);
+        Self::act(actions, frame, "Esc", tr("Annuler", "Cancel"), Intent::Cancel, true, false);
+        frame.hint_bar(&hints::confirm(tr));
+    }
+
+    fn compact_catalogs(&self, frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, rows: usize, cols: usize, ready: bool) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let catalog = self.catalog();
+            frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
+            let known: Vec<&Progress> = data.catalogs.iter().filter_map(|c| c.progress.as_ref()).collect();
+            let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
+            if !known.is_empty() {
+                let totals = known.iter().fold(Progress::default(), |mut acc, p| {
+                    acc.total += p.total; acc.passed += p.passed; acc.attempted += p.attempted;
+                    acc.failed += p.failed; acc.unknown += p.unknown; acc
+                });
+                frame.line(&format!(" {} {}/{} · {} {} · {} {}", tr("Validés", "Passed"),
+                    totals.passed, totals.total, tr("Tentés", "Attempted"), totals.attempted,
+                    tr("À reprendre", "To redo"), totals.failed), Style::Normal);
+                frame.gauge(totals.passed, totals.total);
+            }
+            if missing > 0 {
+                frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
+            }
+            // Fixed room for actions, account and footer.
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 14), self.cursor);
+            for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
+                let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
+                    else { tr("disponible", "available") };
+                let progress = c.progress.as_ref().map(|p| format!(" {}/{}", p.passed, p.total)).unwrap_or_else(|| if c.installed { " ?".into() } else { String::new() });
+                let dot = if c.installed { ("● ", if c.active { Style::Good } else { Style::Normal }) } else { ("○ ", Style::Muted) };
+                let tail = format!(" {state}{progress}");
+                let title_w = cols.saturating_sub(2 + 2 + UnicodeWidthStr::width(tail.as_str())).max(6);
+                frame.item(&[(dot.0.to_owned(), dot.1), (padded(&c.title, title_w), Style::Normal), (tail, Style::Muted)],
+                    Self::push(actions, Intent::Catalog(i)), i == self.cursor, ready);
+            }
+            if let Some(c) = catalog {
+                frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
+                if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
+                if let Some(git) = &c.git {
+                    frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
+                    frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
+                }
+                Self::act(actions, frame, "U", tr("Vérifier", "Check"), Intent::CheckUpdates, ready && c.installed && c.managed, false);
+                Self::act(actions, frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
+                Self::act(actions, frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                Self::act(actions, frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
+                Self::act(actions, frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                frame.end_buttons();
+            }
+    }
+
+    fn compact_labs(&self, frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, rows: usize, cols: usize, ready: bool) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let catalog = self.catalog();
+            let title = catalog.map(|c| c.title.as_str()).unwrap_or("");
+            frame.line(&format!(" {title}"), Style::H1);
+            let total = data.labs.len();
+            let passed = data.labs.iter().filter(|l| l.state == "passed").count();
+            let failed = data.labs.iter().filter(|l| l.state == "failed").count();
+            let attempted = data.labs.iter().filter(|l| l.state != "new").count();
+            if data.error.is_none() {
+                frame.line(&format!(" {} {attempted}/{total} · {} {passed} · {} {failed}",
+                    tr("Tentés", "Attempted"), tr("Validés", "Passed"), tr("À reprendre", "To redo")), Style::Normal);
+                frame.gauge(passed as u64, total as u64);
+            }
+            let filter = match self.filter { 1 => tr("À faire", "New"), 2 => tr("À reprendre", "To redo"),
+                3 => tr("Validés", "Passed"), 4 => "Challenges", _ => tr("Tous", "All") };
+            Self::button(actions, frame, &format!(" / {}{}", self.query, if self.search { "▏" } else { "" }), Intent::Search, Style::Button, ready);
+            Self::button(actions, frame, &format!("f {filter}"), Intent::Filter, Style::Button, ready);
+            frame.end_buttons();
+            let matches = self.matches();
+            frame.line(&format!(" {} {} · {}", matches.len(), tr("labs", "labs"), tr("Titre / état / score", "Title / state / score")), Style::TableHead);
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 10), self.cursor);
+            for (i, index) in matches.iter().enumerate().skip(start).take(count) {
+                let l = &data.labs[*index];
+                let state = match l.state.as_str() {
+                    "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?"
+                };
+                let score = l.best.as_ref().map(|s| format!("{}/{}", s.score, s.max)).unwrap_or_else(|| "—".into());
+                let tone = match l.state.as_str() { "passed" => Style::Good, "failed" => Style::Bad, "new" => Style::Muted, _ => Style::Warn };
+                let title_w = cols.saturating_sub(2 + 2 + 8 + 2).max(6);
+                frame.item(&[(format!("{state} "), tone), (format!("{score:>8}  "), tone), (padded(&l.title, title_w), Style::Normal)],
+                    Self::push(actions, Intent::Lab(i)), i == self.cursor, ready);
+            }
+            if let Some(l) = self.selected_lab() {
+                let bloc = l.bloc.map_or(String::new(), |b| format!(" · B{b}"));
+                frame.line(&format!(" {} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), Style::Muted);
+                let can_start = data.active_lab.as_deref() != Some(l.id.as_str()) && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
+                let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
+                Self::act(actions, frame, "s", tr("Lancer", "Start"), Intent::Request("start"), ready && can_start, true);
+                Self::act(actions, frame, "r", tr("Reprendre", "Resume"), Intent::Request("resume"), ready && can_resume, false);
+                Self::act(actions, frame, "x", tr("Nettoyer", "Clean"), Intent::Request("clean"), ready && can_resume, false);
+                frame.end_buttons();
+            }
+    }
+
     pub fn build(&mut self, rows: usize, cols: usize) -> Frame {
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
         let mut actions = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         frame.brand_bar(tr("Espace de formation", "Learning workspace"));
         if rows < 16 || cols < 32 {
             frame.line(tr(" Agrandir le terminal", " Enlarge the terminal"), Style::Warn);
@@ -842,31 +991,8 @@ impl Dashboard {
         if wide && self.global_view { return self.build_wide_global(rows, cols); }
         if wide { if let Some(view) = self.admin_view { return self.build_wide_admin(rows, cols, view); } }
         if self.global_view { return self.build_global(frame, rows, cols); }
-        if let Some(req) = &self.confirmation {
-            for (text, style) in self.confirm_lines(req, fr) {
-                frame.line(&ui::clip(&text, cols), style);
-            }
-            if req.action == "start" {
-                if let Some(lab) = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)) {
-                    frame.line(&format!(" {} : {}", tr("Exécution", "Runtime"), lab.runtime), Style::Muted);
-                    if !lab.targets.is_empty() {
-                        let label = req.target.and_then(|i| lab.targets.get(i))
-                            .map(|t| format!("{} · {}", t.label, t.id))
-                            .unwrap_or_else(|| tr("Choisir une cible", "Choose a target").into());
-                        frame.line(&ui::clip(&label, cols), Style::H2);
-                        if let Some(t) = req.target.and_then(|i| lab.targets.get(i)) {
-                            frame.line(&ui::clip(&t.hosts.join(", "), cols), Style::Normal);
-                        }
-                        Self::act(&mut actions, &mut frame, "↑", tr("Précédente", "Previous"), Intent::TargetPrev, lab.targets.len() > 1, false);
-                        Self::act(&mut actions, &mut frame, "↓", tr("Suivante", "Next"), Intent::TargetNext, lab.targets.len() > 1, false);
-                        frame.end_buttons();
-                    }
-                }
-            }
-            frame.newline();
-            Self::act(&mut actions, &mut frame, tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Intent::Confirm, self.request_target(req).is_some(), true);
-            Self::act(&mut actions, &mut frame, "Esc", tr("Annuler", "Cancel"), Intent::Cancel, true, false);
-            frame.hint_bar(&[(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]);
+        if self.confirmation.is_some() {
+            self.compact_confirm(&mut frame, &mut actions, cols);
             self.actions = actions;
             return frame;
         }
@@ -878,7 +1004,6 @@ impl Dashboard {
         Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, if self.catalog_view { Style::Active } else { Style::Button }, ready);
         Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, if !self.catalog_view { Style::Active } else { Style::Button }, ready && self.catalog().is_some_and(|c| c.installed));
         Self::button(&mut actions, &mut frame, tr("3 Recherche", "3 Search"), Intent::Global, Style::Button, ready);
-        Self::button(&mut actions, &mut frame, tr("R Actualiser", "R Refresh"), Intent::Refresh, Style::Button, ready);
         frame.end_buttons();
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
@@ -902,100 +1027,12 @@ impl Dashboard {
             }
             let catalog = self.catalog();
             if self.catalog_view {
-                frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
-                let known: Vec<&Progress> = data.catalogs.iter().filter_map(|c| c.progress.as_ref()).collect();
-                let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
-                if !known.is_empty() {
-                    let totals = known.iter().fold(Progress::default(), |mut acc, p| {
-                        acc.total += p.total; acc.passed += p.passed; acc.attempted += p.attempted;
-                        acc.failed += p.failed; acc.unknown += p.unknown; acc
-                    });
-                    frame.line(&format!(" {} {}/{} · {} {} · {} {}", tr("Validés", "Passed"),
-                        totals.passed, totals.total, tr("Tentés", "Attempted"), totals.attempted,
-                        tr("À reprendre", "To redo"), totals.failed), Style::Normal);
-                    frame.gauge(totals.passed, totals.total);
-                }
-                if missing > 0 {
-                    frame.line(&format!(" {} {missing}", tr("Catalogues non mesurés :", "Unavailable catalogs:")), Style::Warn);
-                }
-                // Fixed room for actions, account and footer.
-                let count = rows.saturating_sub(frame.row() + 14).max(1);
-                let start = self.cursor.saturating_sub(count - 1);
-                for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
-                    let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } }
-                        else { tr("disponible", "available") };
-                    let progress = c.progress.as_ref().map(|p| format!(" {}/{}", p.passed, p.total)).unwrap_or_else(|| if c.installed { " ?".into() } else { String::new() });
-                    let dot = if c.installed { ("● ", if c.active { Style::Good } else { Style::Normal }) } else { ("○ ", Style::Muted) };
-                    let tail = format!(" {state}{progress}");
-                    let title_w = cols.saturating_sub(2 + 2 + UnicodeWidthStr::width(tail.as_str())).max(6);
-                    frame.item(&[(dot.0.to_owned(), dot.1), (padded(&c.title, title_w), Style::Normal), (tail, Style::Muted)],
-                        Self::push(&mut actions, Intent::Catalog(i)), i == self.cursor, ready);
-                }
-                if let Some(c) = catalog {
-                    frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
-                    if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
-                    if let Some(git) = &c.git {
-                        frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
-                        frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
-                    }
-                    Self::act(&mut actions, &mut frame, "U", tr("Vérifier", "Check"), Intent::CheckUpdates, ready && c.installed && c.managed, false);
-                    Self::act(&mut actions, &mut frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
-                    Self::act(&mut actions, &mut frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
-                    Self::act(&mut actions, &mut frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
-                    Self::act(&mut actions, &mut frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
-                    frame.end_buttons();
-                }
+                self.compact_catalogs(&mut frame, &mut actions, data, rows, cols, ready);
             } else {
-                let title = catalog.map(|c| c.title.as_str()).unwrap_or("");
-                frame.line(&format!(" {title}"), Style::H1);
-                let total = data.labs.len();
-                let passed = data.labs.iter().filter(|l| l.state == "passed").count();
-                let failed = data.labs.iter().filter(|l| l.state == "failed").count();
-                let attempted = data.labs.iter().filter(|l| l.state != "new").count();
-                if data.error.is_none() {
-                    frame.line(&format!(" {} {attempted}/{total} · {} {passed} · {} {failed}",
-                        tr("Tentés", "Attempted"), tr("Validés", "Passed"), tr("À reprendre", "To redo")), Style::Normal);
-                    frame.gauge(passed as u64, total as u64);
-                }
-                let filter = match self.filter { 1 => tr("À faire", "New"), 2 => tr("À reprendre", "To redo"),
-                    3 => tr("Validés", "Passed"), 4 => "Challenges", _ => tr("Tous", "All") };
-                Self::button(&mut actions, &mut frame, &format!(" / {}{}", self.query, if self.search { "▏" } else { "" }), Intent::Search, Style::Button, ready);
-                Self::button(&mut actions, &mut frame, &format!("f {filter}"), Intent::Filter, Style::Button, ready);
-                frame.end_buttons();
-                let matches = self.matches();
-                frame.line(&format!(" {} {} · {}", matches.len(), tr("labs", "labs"), tr("Titre / état / score", "Title / state / score")), Style::TableHead);
-                let count = rows.saturating_sub(frame.row() + 10).max(1);
-                let start = self.cursor.saturating_sub(count - 1);
-                for (i, index) in matches.iter().enumerate().skip(start).take(count) {
-                    let l = &data.labs[*index];
-                    let state = match l.state.as_str() {
-                        "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?"
-                    };
-                    let score = l.best.as_ref().map(|s| format!("{}/{}", s.score, s.max)).unwrap_or_else(|| "—".into());
-                    let tone = match l.state.as_str() { "passed" => Style::Good, "failed" => Style::Bad, "new" => Style::Muted, _ => Style::Warn };
-                    let title_w = cols.saturating_sub(2 + 2 + 8 + 2).max(6);
-                    frame.item(&[(format!("{state} "), tone), (format!("{score:>8}  "), tone), (padded(&l.title, title_w), Style::Normal)],
-                        Self::push(&mut actions, Intent::Lab(i)), i == self.cursor, ready);
-                }
-                if let Some(l) = self.selected_lab() {
-                    let bloc = l.bloc.map_or(String::new(), |b| format!(" · B{b}"));
-                    frame.line(&format!(" {} / {}{} · {} · {}", l.section, l.level, bloc, l.kind, l.duration), Style::Muted);
-                    let can_start = data.active_lab.as_deref() != Some(l.id.as_str()) && data.error.is_none() && (l.runtime == "shell" || !l.targets.is_empty());
-                    let can_resume = data.resume_lab.as_deref() == Some(l.id.as_str());
-                    Self::act(&mut actions, &mut frame, "s", tr("Lancer", "Start"), Intent::Request("start"), ready && can_start, true);
-                    Self::act(&mut actions, &mut frame, "r", tr("Reprendre", "Resume"), Intent::Request("resume"), ready && can_resume, false);
-                    Self::act(&mut actions, &mut frame, "x", tr("Nettoyer", "Clean"), Intent::Request("clean"), ready && can_resume, false);
-                    frame.end_buttons();
-                }
+                self.compact_labs(&mut frame, &mut actions, data, rows, cols, ready);
             }
             if frame.row() < rows.saturating_sub(2) {
-                let account = match data.account.state.as_str() {
-                    "local_session" => tr("Session locale valide", "Local session valid"),
-                    "expired" => tr("Session à renouveler", "Session needs refresh"),
-                    "disconnected" => tr("Non connecté", "Not connected"),
-                    _ => tr("Portail indisponible", "Portal unavailable"),
-                };
-                frame.line(&if data.account.portal.trim().is_empty() { format!(" {account}") } else { format!(" {} · {}", account, data.account.portal) }, Style::Muted);
+                frame.line(&format!(" {}", account_line(fr, &data.account.state, &data.account.portal)), Style::Muted);
                 let available = ready && data.account.state != "unavailable" && data.error.is_none();
                 Self::act(&mut actions, &mut frame, "l", tr("Connexion", "Login"), Intent::Request("login"), available, false);
                 Self::act(&mut actions, &mut frame, "p", tr("Envoyer", "Push"), Intent::Request("push"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
@@ -1003,7 +1040,7 @@ impl Dashboard {
                 frame.end_buttons();
             }
         }
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::main(tr));
         self.actions = actions;
         frame
     }
@@ -1013,10 +1050,10 @@ impl Dashboard {
     /// list on the left and the details of the selection on the right. Same
     /// intents and hit regions as the stacked layout.
     fn build_wide(&mut self, rows: usize, cols: usize) -> Frame {
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
         let mut actions: Vec<Intent> = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
@@ -1056,8 +1093,7 @@ impl Dashboard {
             let inner = lw.saturating_sub(4);
             let cat_w = inner.saturating_sub(23).max(8);
             frame.line(&padded(&format!("   {:<cat_w$} {:<11} {:>7}", tr("Catalogue", "Catalog"), tr("État", "State"), tr("Validés", "Passed")), inner), Style::TableHead);
-            let count = h.saturating_sub(5).max(1);
-            let start = self.cursor.saturating_sub(count - 1);
+            let (start, count) = ui::window(h.saturating_sub(5), self.cursor);
             for (i, c) in data.catalogs.iter().enumerate().skip(start).take(count) {
                 let (state, dot) = if c.installed {
                     if c.active { (tr("actif", "active"), ("●", Style::Good)) } else { (tr("installé", "installed"), ("●", Style::Normal)) }
@@ -1115,8 +1151,7 @@ impl Dashboard {
             let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.labs[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
             let title_w = inner.saturating_sub(19 + level_w).max(10);
             frame.line(&padded(&format!("  {:>8}  {:<title_w$} {:<level_w$} {:>5}", "Score", tr("Titre", "Title"), tr("Niv", "Lvl"), tr("Durée", "Time")), inner), Style::TableHead);
-            let count = h.saturating_sub(5).max(1);
-            let start = self.cursor.saturating_sub(count - 1);
+            let (start, count) = ui::window(h.saturating_sub(5), self.cursor);
             for (i, index) in matches.iter().enumerate().skip(start).take(count) {
                 let l = &data.labs[*index];
                 let (mark, tone) = match l.state.as_str() {
@@ -1196,7 +1231,7 @@ impl Dashboard {
             frame.key_item("o", tr("Se déconnecter", "Log out"), Self::push(&mut actions, Intent::Request("logout")), available && session, false);
         }
         frame.full_width();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::main(tr));
         self.actions = actions;
         frame
     }
@@ -1210,7 +1245,7 @@ impl Dashboard {
     fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, fr: bool,
               ready: bool, cat_ok: bool, active: Tab) {
         let cols = frame.width();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         // Official icon on the left when there is room: it spans five rows,
         // the title sits on its second row and the tabs on its third.
         let logo = frame.height() >= 26 && cols >= 70;
@@ -1243,7 +1278,6 @@ impl Dashboard {
         frame.tab(tr("3 Recherche", "3 Search"), Self::push(actions, Intent::Global), active == Tab::Search, ready);
         frame.tab(tr("4 Paramètres", "4 Settings"), Self::push(actions, Intent::Admin(AdminView::Settings)), active == Tab::Settings, ready);
         frame.tab(tr("5 Journaux", "5 Logs"), Self::push(actions, Intent::Admin(AdminView::Logs)), active == Tab::Logs, ready);
-        frame.tab(tr("R Actualiser", "R Refresh"), Self::push(actions, Intent::Refresh), false, ready);
         if logo { frame.full_width(); }
         frame.end_buttons();
         if logo {
@@ -1273,7 +1307,7 @@ impl Dashboard {
 
     /// Notice line under the tabs: loading, missing permission or the last message.
     fn status_line(&self, frame: &mut Frame, fr: bool) {
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         if self.pending {
             frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
         } else if !self.allowed {
@@ -1304,7 +1338,7 @@ impl Dashboard {
 
     /// The warning and context lines of the pending confirmation, shared by both layouts.
     fn confirm_lines(&self, req: &Request, fr: bool) -> Vec<(String, Style)> {
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let mut out: Vec<(String, Style)> = vec![
             (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
             (format!(" {}", self.request_summary(req, fr)), Style::Normal),
@@ -1339,10 +1373,10 @@ impl Dashboard {
 
     /// Confirmation as a centred panel; the choice stays a key cap menu.
     fn build_wide_confirm(&mut self, rows: usize, cols: usize) -> Frame {
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
         let mut actions: Vec<Intent> = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let Some(data) = self.data.as_ref() else { return frame; };
         let Some(req) = self.confirmation.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
@@ -1385,16 +1419,16 @@ impl Dashboard {
         frame.key_item(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), Self::push(&mut actions, Intent::Confirm), can, !danger);
         frame.key_item("Esc", tr("Annuler", "Cancel"), Self::push(&mut actions, Intent::Cancel), true, danger);
         frame.full_width();
-        frame.hint_bar(&[(tr("Entrée", "Enter"), tr("Confirmer", "Confirm"), 1), ("Esc", tr("Annuler", "Cancel"), 0)]);
+        frame.hint_bar(&hints::confirm(tr));
         self.actions = actions;
         frame
     }
 
     fn build_wide_admin(&mut self, rows: usize, cols: usize, view: AdminView) -> Frame {
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
         let mut actions: Vec<Intent> = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
@@ -1408,8 +1442,7 @@ impl Dashboard {
         let rw = cols - lw;
         let tw = rw.saturating_sub(4);
         let inner = lw.saturating_sub(4);
-        let count = h.saturating_sub(4).max(1);
-        let start = self.admin_cursor.saturating_sub(count - 1);
+        let (start, count) = ui::window(h.saturating_sub(4), self.admin_cursor);
 
         if view == AdminView::Settings {
             let settings = data.admin.settings.as_ref();
@@ -1478,17 +1511,17 @@ impl Dashboard {
             frame.key_item("b", tr("Rapport de support", "Support report"), Self::push(&mut actions, Intent::AdminAction("support")), ready, false);
         }
         frame.full_width();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::admin(tr));
         self.actions = actions;
         frame
     }
 
     /// Global search: results on the left, the selected lab on the right.
     fn build_wide_global(&mut self, rows: usize, cols: usize) -> Frame {
-        let mut frame = Frame::new(rows, cols);
+        let mut frame = Frame::themed(rows, cols, self.theme, None);
         let mut actions: Vec<Intent> = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
@@ -1510,8 +1543,7 @@ impl Dashboard {
         frame.end_buttons();
         let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
         if missing > 0 { frame.line(&format!("{} {missing}", tr("Catalogues indisponibles :", "Unavailable catalogues:")), Style::Warn); }
-        let count = h.saturating_sub(5).max(1);
-        let start = self.global_cursor.saturating_sub(count - 1);
+        let (start, count) = ui::window(h.saturating_sub(5), self.global_cursor);
         let cat_w = 14usize.min(inner / 3);
         let level_w = matches.iter().map(|i| UnicodeWidthStr::width(data.search_index[*i].level.as_str())).max().unwrap_or(3).clamp(3, 6);
         let title_w = inner.saturating_sub(2 + cat_w + 1 + level_w + 1).max(8);
@@ -1545,7 +1577,7 @@ impl Dashboard {
             frame.key_item(tr("Entrée", "Enter"), tr("Ouvrir ce lab", "Open this lab"), Self::push(&mut actions, Intent::GlobalHit(self.global_cursor)), ready, true);
         }
         frame.full_width();
-        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::search(tr));
         self.actions = actions;
         frame
     }
@@ -1553,7 +1585,7 @@ impl Dashboard {
     fn build_admin(&mut self, mut frame: Frame, rows: usize, cols: usize, view: AdminView) -> Frame {
         let mut actions = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let ready = self.allowed && !self.pending;
         Self::button(&mut actions, &mut frame, tr("1 Retour", "1 Back"), Intent::Catalogs, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), if view == AdminView::Settings { Style::Active } else { Style::Button }, ready);
@@ -1562,8 +1594,7 @@ impl Dashboard {
         if self.pending {
             frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
         } else if !self.notice.is_empty() { frame.line(&self.notice, Style::Muted); }
-        let count = rows.saturating_sub(frame.row() + 6).max(1);
-        let start = self.admin_cursor.saturating_sub(count - 1);
+        let (start, count) = ui::window(rows.saturating_sub(frame.row() + 6), self.admin_cursor);
         if view == AdminView::Settings {
             frame.line(tr(" Préférences effectives · valeur / provenance", " Effective preferences · value / source"), Style::H2);
             if let Some(settings) = self.data.as_ref().and_then(|d| d.admin.settings.as_ref()) {
@@ -1595,7 +1626,7 @@ impl Dashboard {
             Self::act(&mut actions, &mut frame, "b", tr("Rapport de support", "Support report"), Intent::AdminAction("support"), ready, false);
         }
         frame.end_buttons();
-        frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("R", tr("Actualiser", "Refresh"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::admin(tr));
         self.actions = actions;
         frame
     }
@@ -1603,7 +1634,7 @@ impl Dashboard {
     fn build_global(&mut self, mut frame: Frame, rows: usize, cols: usize) -> Frame {
         let mut actions = Vec::new();
         let fr = self.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let ready = self.allowed && !self.pending;
         Self::button(&mut actions, &mut frame, tr("1 Catalogues", "1 Catalogs"), Intent::Catalogs, Style::Button, ready);
         Self::button(&mut actions, &mut frame, "2 Labs", Intent::Labs, Style::Button, ready && self.catalog().is_some_and(|c| c.installed));
@@ -1623,8 +1654,7 @@ impl Dashboard {
             if missing > 0 {
                 frame.line(&format!(" {} {missing}", tr("Catalogues indisponibles :", "Unavailable catalogues:")), Style::Warn);
             }
-            let count = rows.saturating_sub(frame.row() + 4).max(1);
-            let start = self.global_cursor.saturating_sub(count - 1);
+            let (start, count) = ui::window(rows.saturating_sub(frame.row() + 4), self.global_cursor);
             for (i, index) in matches.iter().enumerate().skip(start).take(count) {
                 let item = &data.search_index[*index];
                 let mark = match item.state.as_str() { "passed" => "✓", "failed" => "✗", "new" => "○", _ => "?" };
@@ -1642,7 +1672,7 @@ impl Dashboard {
         } else {
             frame.line(tr(" Index indisponible : actualiser avec R", " Index unavailable: refresh with R"), Style::Warn);
         }
-        frame.hint_bar(&[("/", tr("Rechercher", "Search"), 1), (tr("Entrée", "Enter"), tr("Ouvrir", "Open"), 2), ("Esc", tr("Retour", "Back"), 0), ("q", tr("Quitter", "Quit"), 0)]);
+        frame.hint_bar(&hints::search(tr));
         self.actions = actions;
         frame
     }
@@ -1690,6 +1720,13 @@ impl Dashboard {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(rows: usize, cols: usize, screen: &str) -> String {
+        Self::demo(screen).build(rows, cols).ansi()
+    }
+
+    /// The dashboard filled with demonstration data and put on `screen`: shared by `--preview`
+    /// and the reference-screen test, so both draw exactly the same thing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn demo(screen: &str) -> Self {
         let catalogs = screen == "catalogs";
         let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
         let json = Self::preview_json();
@@ -1703,13 +1740,32 @@ impl Dashboard {
             "confirm-clean" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
             _ => {}
         }
-        d.build(rows, cols).ansi()
+        d
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refresh_is_an_action_of_the_bottom_bar_not_a_tab() {
+        for screen in ["dashboard", "catalogs"] {
+            for (rows, cols) in [(36, 120), (22, 70)] {
+                let text = Dashboard::preview(rows, cols, screen);
+                assert!(!text.contains("R Actualiser"), "{screen} {cols}: R is still drawn as a tab or button");
+                let last = text.lines().last().unwrap_or("");
+                assert!(last.contains("Actualiser") && last.contains("q") , "{screen} {cols}: {last}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_dashboard_follows_the_chosen_theme() {
+        let mut dark = Dashboard { lang: "fr".into(), allowed: true, ..Dashboard::default() };
+        let mut light = Dashboard { lang: "fr".into(), allowed: true, theme: Theme::Light, ..Dashboard::default() };
+        assert_ne!(dark.build(24, 100).ansi(), light.build(24, 100).ansi());
+    }
+
     #[test]
     fn a_check_date_reads_without_seconds_offset_or_t() {
         assert_eq!(short_date("2026-12-09T20:30:23+00:00"), "2026-12-09 20:30");

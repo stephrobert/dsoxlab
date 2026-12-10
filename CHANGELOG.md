@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The plugin code is shared and split, with no change to what is drawn.** One
+  translator, one list window and one theme path replace their copies;
+  `main.rs` goes from 3151 to about 1500 lines (results and tests in their own
+  files) and the stacked dashboard layout is cut into named parts. A reference
+  test compares 2296 lines of screens, so any visual change now fails it.
+- **`ardoise` is no longer listed among the official catalogues.** It stays in
+  the manifest as a draft: `dsoxlab catalog list` and the README table do not
+  show it, and the manifest check stays green.
+- **F9 is no longer advertised where it does nothing.** In the learning workspace
+  the session is shared by several labs, so F9 (a terminal for one lab) is unbound;
+  the footer and the help offered it anyway. Both now show it only in a lab started
+  on its own.
+- **Refresh is an action, not a tab.** `R Actualiser` left the row of views; it
+  sits in the bottom bar of the main screens, next to the keys it belongs with.
+- **The learning workspace follows the chosen theme.** It was always dark while the
+  lab tabs followed `DSOXLAB_IMMERSIVE_THEME`.
+- **The delivery test plays the missing commands**: `config show/get/set/reset`,
+  `logs list/show` (also on a real Ansible trace after a provision) and `tui`
+  (refused out of a terminal; the screens themselves are checked in a real Zellij).
+
 - **One look for the Zellij workspace, learning workspace and lab reader alike.** Both
   screens now carry the same header (the `dsoxlab` chip, then where you are) and
   draw every action as a key cap followed by its label. In a lab, `1` `2` `3`

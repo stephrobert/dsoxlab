@@ -454,7 +454,10 @@ def _layout(
               "refresh_interval": str(refresh_interval()),
               "panes": "false" if os.environ.get("DSOXLAB_WORKSPACE_PANES") == "0" else "true",
               "pane_mode": "tiled" if os.environ.get("DSOXLAB_PANE_MODE") == "tiled" else "floating",
-              "lang": langue_a_transmettre()}
+              "lang": langue_a_transmettre(),
+              # Le même thème que celui des onglets de lab : sans lui, le tableau de bord
+              # restait sombre quand le lecteur suivait le thème choisi.
+              "theme": immersive.theme_actif()}
     config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
     return ("layout {\n    pane borderless=true focus=true {\n"
             f"        plugin location={immersive._quote('file:' + str(plugin))} {{\n"
@@ -488,12 +491,7 @@ def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
         mailbox = home / "request.json"
         layout, config = home / "layout.kdl", home / "config.kdl"
         layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
-        cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd())
-        cfg = "\n".join(line for line in cfg.splitlines() if 'bind "F9"' not in line) + "\n"
-        # Labs open as tabs of this session: Alt+q and F2 go back to the dashboard, Alt+w closes
-        # a lab tab, F10 quits Zellij (the dashboard quits on `q`).
-        cfg = cfg.replace('        bind "F10" "Alt q" { Quit; }\n',
-                          '        bind "F10" { Quit; }\n        bind "Alt q" "F2" { GoToTab 1; }\n        bind "Alt w" { CloseTab; }\n', 1)
+        cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd(), espace=True)
         config.write_text(cfg, encoding="utf-8")
         result = subprocess.run([executable, "--config", str(config), "--layout", str(layout)],
                                 env=env, check=False)

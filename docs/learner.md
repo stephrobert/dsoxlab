@@ -489,7 +489,9 @@ sent to a portal.
 **Keys of the workspace.** F6 moves the focus between the course column and the
 terminal, F7 and F8 move up and down inside a column, **F9 opens a second
 terminal** (floating, same directory and same SSH connection as the first one;
-`exit` closes it). In the course panel: arrows or `j` `k`
+`exit` closes it; only in a lab started on its own with `--immersive`: in the
+learning workspace, where several labs share one session, F9 is not bound and the
+bottom bar does not offer it, so open a terminal from the lab tab itself). In the course panel: arrows or `j` `k`
 move one line, Page Up/Down, Space and `b` move one screen (minus two lines), the
 wheel moves three lines per notch, Home and End jump to the ends.
 

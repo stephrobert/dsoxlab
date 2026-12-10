@@ -500,7 +500,10 @@ envoyés au portail automatiquement.
 **Touches de l'espace.** F6 passe le focus de la colonne du cours au terminal,
 F7 et F8 se déplacent vers le haut et le bas dans une colonne, **F9 ouvre un second
 terminal** (flottant, même répertoire et même connexion SSH que le premier ;
-`exit` le ferme). Dans le panneau du cours : les flèches ou
+`exit` le ferme ; seulement dans un lab lancé seul avec `--immersive` : dans
+l'espace de formation, où plusieurs labs partagent une session, F9 n'est pas liée
+et la barre du bas ne la propose pas, ouvrez un terminal depuis l'onglet du lab).
+Dans le panneau du cours : les flèches ou
 `j` `k` avancent d'une ligne, Page Up/Down, Espace et `b` d'un écran (moins deux
 lignes), la molette de trois lignes par cran, Début et Fin vont aux extrémités.
 

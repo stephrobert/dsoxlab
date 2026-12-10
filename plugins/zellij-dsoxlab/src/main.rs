@@ -4,6 +4,8 @@ mod theme;
 mod brand;
 use theme::Theme;
 mod dashboard;
+mod results;
+use results::*;
 use markdown::DocLine;
 use ui::{strip_terminal, Control, Frame, Style};
 
@@ -182,600 +184,6 @@ fn code_text(lines: &[String], from: usize, to: usize, lang: &str) -> String {
         .collect::<Vec<_>>().join("\n")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum State {
-    Satisfied,
-    Unsatisfied,
-    NotEvaluated,
-    Skipped,
-}
-
-impl State {
-    // Engine states are satisfied, unsatisfied, not_evaluated and skipped.
-    // The first two historical names are still read.
-    fn parse(raw: &str) -> Self {
-        match raw {
-            "satisfied" | "passed" => Self::Satisfied,
-            "unsatisfied" | "failed" => Self::Unsatisfied,
-            "skipped" => Self::Skipped,
-            _ => Self::NotEvaluated,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct CriterionView {
-    label: String,
-    state: State,
-    observation: Option<String>,
-    cleanup_failed: bool,
-}
-
-#[derive(Deserialize)]
-struct HistoryDoc {
-    schema: u64,
-    state: String,
-    #[serde(default)]
-    policy: String,
-    #[serde(default)]
-    attempts: Vec<AttemptDoc>,
-    best: Option<ScoreDoc>,
-    last: Option<LastDoc>,
-}
-
-#[derive(Deserialize)]
-struct AttemptDoc {
-    #[serde(default)]
-    at: String,
-    score: u64,
-    max: u64,
-    passed: u64,
-    total: u64,
-}
-
-#[derive(Deserialize)]
-struct ScoreDoc {
-    score: u64,
-    max: u64,
-}
-
-#[derive(Deserialize)]
-struct LastDoc {
-    status: Option<String>,
-    score: Option<u64>,
-    max: Option<u64>,
-    passed: Option<u64>,
-    total: Option<u64>,
-    verdict: Option<bool>,
-    criteria: Option<Vec<HistoryCriterion>>,
-}
-
-#[derive(Deserialize)]
-struct HistoryCriterion {
-    label: String,
-    state: String,
-    mention: Option<String>,
-    observation: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum HistoryState {
-    None,
-    Withheld,
-    Measured,
-}
-
-#[derive(Clone, Debug)]
-struct History {
-    state: HistoryState,
-    // Newest first: (date, score, max, passed, total).
-    attempts: Vec<(String, u64, u64, u64, u64)>,
-    best: Option<(u64, u64)>,
-    last: Option<ResultView>,
-    verdict: Option<bool>,
-    exam: bool,
-}
-
-/// Read the engine's filtered view. Anything unexpected is refused as a whole.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct HintDetails {
-    position: u64,
-    total: u64,
-    cost: u64,
-    spent: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum HintPopup {
-    /// The cost is announced; nothing is charged until the learner says yes.
-    Asking(HintDetails),
-    /// The learner said yes: the engine is charging and reading the hint.
-    Working,
-    Revealed(HintDetails, String),
-    Message(String),
-}
-
-#[derive(Deserialize)]
-struct HintDoc {
-    schema: u64,
-    state: String,
-    #[serde(default)]
-    position: u64,
-    #[serde(default)]
-    total: u64,
-    #[serde(default)]
-    cost: u64,
-    #[serde(default)]
-    spent: u64,
-    text: Option<String>,
-}
-
-/// What the learner sees once the engine has answered. A failed command, a
-/// document of another version or an answer that does not match the question
-/// all say so: nothing is shown as a hint that the engine did not charge.
-fn receive_hint(action: Action, code: Option<i32>, stdout: &[u8], fr: bool) -> HintPopup {
-    let failure = if fr {
-        "Indice indisponible : la commande a échoué. Consultez la CLI DSOXLab sur l’hôte."
-    } else {
-        "Hint unavailable: the command failed. Consult the DSOXLab CLI on the host."
-    };
-    let Some(doc) = serde_json::from_slice::<HintDoc>(stdout).ok()
-        .filter(|d| code == Some(0) && d.schema == 1 && stdout.len() <= 64 * 1024)
-    else { return HintPopup::Message(failure.into()) };
-    let details = HintDetails { position: doc.position, total: doc.total, cost: doc.cost, spent: doc.spent };
-    match (doc.state.as_str(), action) {
-        ("available", Action::Hint) => HintPopup::Asking(details),
-        ("revealed", Action::HintReveal) => match doc.text.map(|t| clean(&t)).filter(|t| !t.trim().is_empty()) {
-            Some(text) => HintPopup::Revealed(details, text),
-            None => HintPopup::Message(failure.into()),
-        },
-        ("all_used", _) => HintPopup::Message(if fr {
-            format!("Tous les indices de ce lab ont été utilisés ({}).", doc.total)
-        } else {
-            format!("Every hint of this lab has been used ({}).", doc.total)
-        }),
-        ("none", _) => HintPopup::Message(
-            if fr { "Ce lab n'a pas d'indice." } else { "This lab has no hint." }.into()),
-        ("not_exercise", _) => HintPopup::Message(
-            if fr { "Ce lab ne note personne : il n'y a pas d'indice à demander." }
-            else { "This lab grades nobody: there is no hint to ask for." }.into()),
-        _ => HintPopup::Message(failure.into()),
-    }
-}
-
-fn parse_history(bytes: &[u8], fr: bool) -> Option<History> {
-    let doc: HistoryDoc = serde_json::from_slice(bytes).ok()?;
-    if doc.schema != 1 { return None; }
-    let exam = doc.policy == "verdict";
-    let state = match doc.state.as_str() {
-        "none" => HistoryState::None,
-        "withheld" => HistoryState::Withheld,
-        "measured" => HistoryState::Measured,
-        _ => return None,
-    };
-    if state == HistoryState::Withheld {
-        // Nothing but the verdict, whatever else the document carries.
-        let verdict = doc.last.and_then(|l| l.verdict);
-        return Some(History { state, attempts: vec![], best: None, last: None, verdict, exam: true });
-    }
-    let last = doc.last.and_then(|l| {
-        let status = l.status?;
-        let criteria = l.criteria.unwrap_or_default().into_iter().map(|k| CriterionView {
-            label: ui::safe_line(&k.label),
-            state: State::parse(&k.state),
-            observation: k.observation.map(|o| clean(&o)).filter(|o| !o.trim().is_empty()),
-            cleanup_failed: k.mention.as_deref() == Some("teardown_error"),
-        }).collect();
-        Some(ResultView {
-            verdict: verdict_text(&status, fr)?.to_owned(),
-            passed_status: status == "passed",
-            passed: l.passed?, total: l.total?, score: l.score?, max_score: l.max?, criteria,
-        })
-    });
-    Some(History {
-        state,
-        attempts: doc.attempts.into_iter()
-            .map(|a| (ui::safe_line(&a.at), a.score, a.max, a.passed, a.total)).collect(),
-        best: doc.best.map(|b| (b.score, b.max)),
-        last, verdict: None, exam,
-    })
-}
-
-fn spark(values: &[u64]) -> String {
-    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    values.iter().map(|v| BARS[((*v).min(100) as usize * 7 + 50) / 100]).collect()
-}
-
-fn history_lines(history: &History, width: usize, fr: bool) -> Vec<DocLine> {
-    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-    let mut lines: Vec<DocLine> = vec![Vec::new(), vec![(tr("Historique", "History").to_owned(), Style::H3)]];
-    let Some(first) = history.attempts.first() else { return lines };
-    let last = format!("{}/{}", first.1, first.2);
-    let best = history.best.map_or(String::new(), |(s, m)| format!(" · {} {s}/{m}", tr("meilleur", "best")));
-    lines.push(vec![(format!("{} {last}{best} · {} {}", tr("dernier", "last"), history.attempts.len(),
-        tr("tentative(s)", "attempt(s)")), Style::Normal)]);
-    // Oldest to newest, as a curve; scales differ, so percentages.
-    let percents: Vec<u64> = history.attempts.iter().rev()
-        .map(|a| if a.2 == 0 { 0 } else { a.1.min(a.2) * 100 / a.2 }).collect();
-    lines.push(vec![(spark(&percents), Style::Good), (format!("  {}", tr("ancien → récent", "old → recent")), Style::Muted)]);
-    for (at, score, max, passed, total) in history.attempts.iter().take(8) {
-        let date: String = at.chars().take(16).collect::<String>().replace('T', " ");
-        let row = format!("{date}  {score}/{max}  {passed}/{total} tests");
-        lines.push(vec![(markdown::wrap_plain(&row, width).into_iter().next().unwrap_or_default(), Style::Muted)]);
-    }
-    lines
-}
-
-#[derive(Clone, Debug)]
-struct ResultView {
-    verdict: String,
-    passed_status: bool,
-    passed: u64,
-    total: u64,
-    score: u64,
-    max_score: u64,
-    criteria: Vec<CriterionView>,
-}
-
-#[derive(Default)]
-struct Config {
-    // Passive chrome panes use the same binary but never request permissions.
-    role: String,
-    global_chrome: bool,
-    tabs: bool,
-    multiline_paste: bool,
-    python: String,
-    root: String,
-    lab: String,
-    // Human title of the lab, for display only: commands keep using `lab`.
-    title: String,
-    target: String,
-    lang: String,
-    draft: bool,
-    theme: Theme,
-}
-
-impl Config {
-    fn from_map(map: &BTreeMap<String, String>) -> Self {
-        let get = |key: &str| map.get(key).cloned().unwrap_or_default();
-        Self {
-            role: get("role"),
-            global_chrome: get("global_chrome") == "true",
-            tabs: get("tabs") == "true",
-            multiline_paste: get("multiline_paste") == "true",
-            python: get("python"),
-            root: get("root"),
-            lab: get("lab"),
-            title: ui::safe_line(&get("title")),
-            target: get("target"),
-            lang: get("lang"),
-            draft: get("draft") == "true",
-            theme: Theme::parse(&get("theme")),
-        }
-    }
-
-    fn valid(&self) -> bool {
-        PathBuf::from(&self.python).is_absolute()
-            && PathBuf::from(&self.root).is_absolute()
-            && !self.lab.is_empty()
-            && !self.lab.starts_with('-')
-            && !self.target.starts_with('-')
-    }
-
-    fn fr(&self) -> bool {
-        self.lang == "fr"
-    }
-
-    /// What the header shows: the title of the lab, its identifier when no title was given.
-    fn lab_name(&self) -> &str {
-        if self.title.trim().is_empty() { &self.lab } else { self.title.trim() }
-    }
-
-    /// The words of the shared header: `lab · target`.
-    fn context(&self) -> String {
-        let target = if self.target.is_empty() { "local" } else { &self.target };
-        format!("{} · {target}", self.lab_name())
-    }
-
-    fn argv(&self, action: Action) -> Vec<String> {
-        let mut args = vec![
-            self.python.clone(), "-c".into(),
-            "from dsoxlab.cli import main; main()".into(),
-            action.command().into(), self.lab.clone(),
-            "--lab-home".into(), self.root.clone(),
-        ];
-        if matches!(action, Action::Hint | Action::HintReveal) {
-            // `--info` only announces the cost: the engine charges on the second call.
-            args.push("--json".into());
-            if action == Action::Hint { args.push("--info".into()); }
-            return args;
-        }
-        if action == Action::History {
-            // The filtered view: the engine applies the exam policy, never us.
-            return vec![
-                self.python.clone(), "-c".into(), "from dsoxlab.cli import main; main()".into(),
-                "scores".into(), "--lab".into(), self.lab.clone(), "--ui".into(),
-                "--lab-home".into(), self.root.clone(),
-            ];
-        }
-        if action == Action::Guide {
-            // The engine validates the catalogue URL and opens it on the host.
-            args.push("--open".into());
-        } else if action == Action::Check {
-            args.push("--json".into());
-            if !self.target.is_empty() {
-                args.extend(["--target".into(), self.target.clone()]);
-            }
-        } else {
-            // A document (Markdown source + sections): this plugin lays it out itself.
-            args.push("--json".into());
-            args.push("--no-pager".into());
-            match action {
-                Action::Prev => args.push("--prev".into()),
-                Action::Next => args.push("--next".into()),
-                _ => {}
-            }
-            if action != Action::Challenge && self.draft {
-                args.push("--drafts".into());
-            }
-        }
-        args
-    }
-}
-
-#[derive(Deserialize)]
-struct Report {
-    check: Check,
-}
-
-#[derive(Deserialize)]
-struct Check {
-    status: String,
-    passed: u64,
-    total: u64,
-    score: u64,
-    max_score: u64,
-    // Mandatory: never assume detailed feedback is allowed.
-    output_withheld: bool,
-    #[serde(default)]
-    criteria: Option<Vec<Criterion>>,
-}
-
-#[derive(Deserialize)]
-struct Criterion {
-    id: String,
-    state: String,
-    #[serde(default)]
-    mention: Option<String>,
-    #[serde(default)]
-    observation: Option<String>,
-}
-
-fn clean(text: &str) -> String {
-    // No terminal escape sequence (nor its payload), CR, or other control
-    // from child output.
-    strip_terminal(text).replace('\t', "    ")
-}
-
-fn humanize(id: &str) -> String {
-    let spaced = ui::safe_line(id).replace(['_', '-'], " ");
-    let mut chars = spaced.trim().chars();
-    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
-}
-
-fn verdict_text(status: &str, fr: bool) -> Option<&'static str> {
-    Some(match (status, fr) {
-        ("passed", true) => "Validation réussie",
-        ("passed", false) => "Validation passed",
-        ("failed", true) => "Validation non réussie",
-        ("failed", false) => "Validation failed",
-        ("not_measured", true) => "Aucune mesure",
-        ("not_measured", false) => "Not measured",
-        _ => return None,
-    })
-}
-
-/// Structured dashboard data. `None` when the policy withholds details or
-/// nothing was measured: those cases show the verdict text only.
-fn result_view(bytes: &[u8], fr: bool) -> Option<ResultView> {
-    let c = serde_json::from_slice::<Report>(bytes).ok()?.check;
-    if c.output_withheld || !matches!(c.status.as_str(), "passed" | "failed") { return None; }
-    let criteria = c.criteria.unwrap_or_default().into_iter().map(|k| CriterionView {
-        label: humanize(&k.id),
-        state: State::parse(&k.state),
-        observation: k.observation.map(|o| clean(&o)).filter(|o| !o.trim().is_empty()),
-        cleanup_failed: k.mention.as_deref() == Some("teardown_error"),
-    }).collect();
-    Some(ResultView {
-        verdict: verdict_text(&c.status, fr)?.to_owned(),
-        passed_status: c.status == "passed",
-        passed: c.passed, total: c.total,
-        score: c.score.min(c.max_score), max_score: c.max_score,
-        criteria,
-    })
-}
-
-/// "2/3 criteria met", from the engine's states; nothing when none were recorded.
-fn criteria_summary(view: &ResultView, fr: bool) -> Option<String> {
-    let total = view.criteria.len();
-    if total == 0 { return None; }
-    let met = view.criteria.iter().filter(|k| k.state == State::Satisfied).count();
-    Some(if fr { format!("{met}/{total} critères satisfaits") } else { format!("{met}/{total} criteria met") })
-}
-
-fn result_lines(view: &ResultView, width: usize, fr: bool) -> Vec<DocLine> {
-    result_lines_filtered(view, width, fr, 0)
-}
-
-/// `filter`: 0 every criterion, 1 those to redo (not satisfied or not evaluated), 2 not evaluated only.
-fn result_lines_filtered(view: &ResultView, width: usize, fr: bool, filter: u8) -> Vec<DocLine> {
-    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-    let mut lines: Vec<DocLine> = Vec::new();
-    lines.push(vec![(view.verdict.clone(), if view.passed_status { Style::Good } else { Style::Warn })]);
-    lines.push(vec![(format!("{}/{} tests · {}/{} {}", view.passed, view.total, view.score,
-        view.max_score, tr("points", "points")), Style::Normal)]);
-    lines.push(Vec::new());
-    if view.criteria.is_empty() { return lines; }
-    lines.push(vec![(tr("Critères", "Criteria").to_owned(), Style::H3)]);
-    if filter > 0 {
-        let name = if filter == 1 { tr("à reprendre", "to redo") } else { tr("non évalués", "not evaluated") };
-        lines.push(vec![(format!("{} {name}  (f)", tr("Filtre :", "Filter:")), Style::Muted)]);
-    }
-    for k in view.criteria.iter().filter(|k| match filter {
-        1 => matches!(k.state, State::Unsatisfied | State::NotEvaluated),
-        2 => k.state == State::NotEvaluated,
-        _ => true,
-    }) {
-        let (icon, style) = match k.state {
-            State::Satisfied => ("✓", Style::Good),
-            State::Unsatisfied => ("✗", Style::Bad),
-            State::NotEvaluated => ("!", Style::Warn),
-            State::Skipped => ("—", Style::Muted),
-        };
-        let mut line: DocLine = vec![(format!("{icon} "), style), (k.label.clone(), Style::Normal)];
-        if k.state == State::NotEvaluated {
-            line.push((format!("  ({})", tr("non évalué", "not evaluated")), Style::Warn));
-        }
-        if k.cleanup_failed {
-            line.push((format!("  ⚠ {}", tr("nettoyage en échec", "cleanup failed")), Style::Warn));
-        }
-        lines.push(line);
-        if let Some(note) = &k.observation {
-            if matches!(k.state, State::Unsatisfied | State::NotEvaluated) {
-                for (i, part) in markdown::wrap_plain(note, width.saturating_sub(5)).into_iter().enumerate() {
-                    let lead = if i == 0 { "  ↳ " } else { "    " };
-                    lines.push(vec![(lead.to_owned(), Style::Muted), (part, Style::Muted)]);
-                }
-            }
-        }
-    }
-    lines.push(Vec::new());
-    lines.push(vec![(tr("✓ réussi   ✗ à reprendre   ! non évalué   — sauté",
-        "✓ passed   ✗ to redo   ! not evaluated   — skipped").to_owned(), Style::Muted)]);
-    if view.criteria.iter().any(|k| k.state == State::NotEvaluated) {
-        for part in markdown::wrap_plain(tr(
-            "Un critère non évalué n'est pas une erreur de votre travail : un prérequis a empêché le contrôle. Relancez la validation.",
-            "A criterion that was not evaluated is not a mistake in your work: a prerequisite stopped the check. Run the check again."), width) {
-            lines.push(vec![(part, Style::Muted)]);
-        }
-    }
-    lines
-}
-
-fn check_summary(bytes: &[u8], fr: bool) -> Option<String> {
-    let report: Report = serde_json::from_slice(bytes).ok()?;
-    let c = report.check;
-    let verdict = verdict_text(&c.status, fr)?;
-    if c.output_withheld || c.status == "not_measured" {
-        return Some(verdict.to_owned());
-    }
-    let mut result = format!("{verdict}\n\n{}/{} tests\n{}/{} points\n", c.passed, c.total, c.score, c.max_score);
-    for criterion in c.criteria.unwrap_or_default() {
-        let label = criterion.mention.as_deref().filter(|s| !s.is_empty()).unwrap_or(&criterion.id);
-        result.push_str(&format!("\n[{}] {}", clean(&criterion.state), clean(label)));
-    }
-    Some(result)
-}
-
-fn visible_score(bytes: &[u8]) -> Option<(u64, u64)> {
-    let c = serde_json::from_slice::<Report>(bytes).ok()?.check;
-    if c.output_withheld || !matches!(c.status.as_str(), "passed" | "failed") || c.max_score == 0 {
-        return None;
-    }
-    Some((c.score.min(c.max_score), c.max_score))
-}
-
-fn wrap(text: &str, width: usize) -> Vec<String> {
-    let width = width.max(1);
-    let mut result = Vec::new();
-    for line in text.split('\n') {
-        // Keep the indentation of continuation lines, break between words.
-        let indent: String = line.chars().take_while(|c| *c == ' ').collect();
-        let indent_width = indent.chars().count().min(width / 2);
-        let indent = " ".repeat(indent_width);
-        let mut current = String::new();
-        let mut used = 0usize;
-        let mut first = true;
-        for word in line.trim_start_matches(' ').split(' ') {
-            let w: usize = word.chars().map(|c| c.width().unwrap_or(0)).sum();
-            let lead = if first { indent_width } else { indent_width };
-            if current.is_empty() {
-                current.push_str(&indent);
-                used = lead;
-            } else if used + 1 + w <= width {
-                current.push(' ');
-                used += 1;
-            } else {
-                result.push(std::mem::take(&mut current));
-                current.push_str(&indent);
-                used = indent_width;
-            }
-            first = false;
-            if used + w <= width {
-                current.push_str(word);
-                used += w;
-                continue;
-            }
-            // A single word wider than the line: split by characters.
-            for c in word.chars() {
-                let size = c.width().unwrap_or(0);
-                if size > width { continue; }
-                if used + size > width {
-                    result.push(std::mem::take(&mut current));
-                    current.push_str(&indent);
-                    used = indent_width;
-                }
-                current.push(c);
-                used += size;
-            }
-        }
-        result.push(current.trim_end().to_owned());
-    }
-    result
-}
-
-/// How to leave, in the same words on every screen: Alt+q goes back to the
-/// dashboard when the session has one, F10 quits. Without a dashboard there is
-/// nowhere to go back to, so Alt+q quits.
-fn leave_hints(tabs: bool, fr: bool) -> Vec<(&'static str, &'static str, u8)> {
-    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-    if tabs {
-        vec![("Alt+q", tr("Espace de formation", "Learning workspace"), 0), ("F10", tr("Quitter", "Quit"), 0)]
-    } else {
-        vec![("Alt+q", tr("Quitter", "Quit"), 0)]
-    }
-}
-
-/// What the page says when its command failed: what happened, then what to do.
-fn failure_text(action: Action, code: Option<i32>, lab: &str, fr: bool) -> String {
-    let command = match action {
-        Action::Check => "check",
-        Action::Challenge => "challenge",
-        _ => "course",
-    };
-    let code = code.map_or(String::new(), |c| format!(" (code {c})"));
-    let lab = ui::safe_line(lab);
-    if fr {
-        format!("La commande n'a pas abouti{code}.\n\nR : réessayer.\n\nSi l'erreur revient, lancez dans le terminal :\n    dsoxlab {command} {lab}")
-    } else {
-        format!("The command did not complete{code}.\n\nR: try again.\n\nIf the error comes back, run in the terminal:\n    dsoxlab {command} {lab}")
-    }
-}
-
-/// What the user reads after asking for the online guide. The engine prints
-/// the validated URL first; a third line means no browser could be opened.
-fn guide_toast(code: Option<i32>, stdout: &[u8], fr: bool) -> String {
-    let text = clean(&String::from_utf8_lossy(stdout));
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let url = lines.first().filter(|u| u.starts_with("https://") || u.starts_with("http://"));
-    match (code, url) {
-        (Some(0), Some(url)) if lines.len() >= 3 => format!(
-            "{} {url}", if fr { "Navigateur indisponible, copiez l'adresse :" } else { "No browser, copy the address:" }),
-        (Some(0), Some(url)) => format!("{} {url}", if fr { "Guide ouvert :" } else { "Guide opened:" }),
-        _ => if fr { "Guide indisponible : aucune adresse valide pour ce lab." }
-             else { "Guide unavailable: no valid address for this lab." }.to_owned(),
-    }
-}
 
 #[derive(Default)]
 struct Ui {
@@ -880,29 +288,42 @@ fn main() {
         print!("{}", dashboard::Dashboard::preview(rows, cols, screen));
         return;
     }
-    let view = match args.get(4).map(String::as_str) {
+    let from_file = args.get(5).and_then(|path| std::fs::read_to_string(path).ok());
+    let name = args.get(4).map(String::as_str).unwrap_or("");
+    let theme = Theme::parse(&std::env::var("DSOXLAB_IMMERSIVE_THEME").unwrap_or_default());
+    let lang = std::env::var("DSOXLAB_PREVIEW_LANG").unwrap_or_else(|_| "fr".into());
+    let mut demo = demo_reader(name, theme, std::env::var("DSOXLAB_PREVIEW_CHROME").is_ok(), std::env::var("DSOXLAB_PREVIEW_TABS").is_ok(), &lang, from_file.as_deref());
+    print!("{}", demo.build_frame(rows, cols).ansi());
+}
+
+
+
+/// The reader as a learner sees it, with demonstration content: shared by `--preview` and the
+/// reference-screen test, so both draw exactly the same thing.
+#[cfg(not(target_arch = "wasm32"))]
+fn demo_reader(name: &str, theme: Theme, chrome: bool, tabs: bool, lang: &str, from_file: Option<&str>) -> Ui {
+    let view = match Some(name) {
         Some("results") => View::Results,
         Some("course") => View::Course,
         Some("challenge") => View::Challenge,
         _ => View::Course,
     };
     let mut demo = Ui {
-        config: Config { role: args.get(4).filter(|v| matches!(v.as_str(), "header" | "footer" | "pastebar")).cloned().unwrap_or_default(), theme: Theme::parse(&std::env::var("DSOXLAB_IMMERSIVE_THEME").unwrap_or_default()), lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
+        config: Config { role: Some(name).filter(|v| matches!(*v, "header" | "footer" | "pastebar")).map(str::to_string).unwrap_or_default(), theme, lab: "linux-systemd-demo".into(), target: "ubuntu".into(),
             title: "DEMONSTRATION Services systemd".into(),
             // A valid configuration, so the preview shows the actions as a learner sees them.
             python: "/usr/bin/python3".into(), root: "/".into(),
             // The layout a lab really gets: chrome panes around the reader, inside a dashboard session.
-            global_chrome: std::env::var("DSOXLAB_PREVIEW_CHROME").is_ok(),
-            tabs: std::env::var("DSOXLAB_PREVIEW_TABS").is_ok(),
-            lang: std::env::var("DSOXLAB_PREVIEW_LANG").unwrap_or_else(|_| "fr".into()), ..Config::default() },
+            global_chrome: chrome,
+            tabs,
+            lang: lang.into(), ..Config::default() },
         allowed: true, selected: view, score: (view == View::Results).then_some((60, 100)), ..Ui::default()
     };
     let course = "# DEMONSTRATION · Les services systemd\n\nUn **service** est une unité que `systemd` démarre, surveille et redémarre.\n\n## Afficher le statut\n\n```bash\nsystemctl status nginx   # état détaillé\njournalctl -u nginx -n 20\n```\n\n> [!WARNING]\n> Ne désactivez jamais `sshd` sur une machine distante.\n\n| Commande | Effet |\n|---|---|\n| `enable` | démarre au boot |\n| `disable` | ne démarre plus au boot |\n\n- Étape 1 : lire l'état\n  - actif ou inactif\n- Étape 2 : corriger\n";
     let challenge = "# DEMONSTRATION · Réparer le service nginx\n\n**Mission.** Diagnostiquer la panne, corriger la configuration et vérifier la persistance.\n\n1. Diagnostiquer la panne.\n2. Corriger la configuration.\n3. Vérifier la persistance après redémarrage.\n";
     // Developer preview of a real document: --preview ROWS COLS course FILE.md
-    let from_file = args.get(5).and_then(|path| std::fs::read_to_string(path).ok());
     let text = match view {
-        _ if from_file.is_some() => from_file.as_deref().unwrap_or(""),
+        _ if from_file.is_some() => from_file.unwrap_or(""),
         View::Challenge => challenge,
         View::Course => course,
         View::Results => "",
@@ -920,13 +341,12 @@ fn main() {
         ],
     });
     demo.pages.insert(view, Page { text: text.into(), loaded: true, markdown: view != View::Results, result, ..Page::default() });
-    if args.get(4).map(String::as_str) == Some("failed") {
+    if Some(name) == Some("failed") {
         let text = failure_text(Action::Course, Some(2), &demo.config.lab, demo.config.fr());
         demo.pages.insert(View::Course, Page { text, loaded: true, failed: true, ..Page::default() });
     }
-    print!("{}", demo.build_frame(rows, cols).ansi());
+    demo
 }
-
 
 impl Ui {
     fn page(&mut self) -> &mut Page {
@@ -1422,7 +842,7 @@ impl Ui {
     }
 
     fn hint_view(&self, frame: &mut Frame, cols: usize, fr: bool) {
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+        let tr = ui::translator(fr);
         let Some(popup) = &self.hint else { return };
         let mut lines: Vec<(String, Style)> = Vec::new();
         let title = match popup {
@@ -1502,61 +922,50 @@ impl Ui {
         self.build_reader(rows.min(512), cols.min(512))
     }
 
-    fn build_reader(&mut self, rows: usize, cols: usize) -> Frame {
-        let hover = self.hover;
-        let mut frame = Frame::themed(rows, cols, self.config.theme, hover);
-        if rows == 0 || cols == 0 { return frame; }
+    fn pastebar_frame(&self, mut frame: Frame) -> Frame {
         let fr = self.config.fr();
-        let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
-        // Full-width passive bars are separate real Zellij panes.
-        // They do not execute actions, grade or show cached results.
-        if self.config.role == "pastebar" {
-            frame.action("v", tr("Coller le code copié dans ce terminal", "Paste the copied code into this terminal"),
-                Control::Paste, true, false);
-            return frame;
-        }
-        if self.config.role == "header" {
-            // Same chip and same band as the dashboard: one application, two screens.
-            let context = self.config.context();
-            if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
-                let offset = brand::ICON[0].chars().count();
-                for (i, glyphs) in brand::ICON.iter().enumerate() {
-                    frame.span(glyphs, Style::H2);
-                    if i == 1 {
-                        frame.region(1, offset, cols);
-                        frame.brand_bar(&format!("Lab  ▸  {context}"));
-                        frame.region(2, 0, cols);
-                    } else { frame.newline(); }
-                }
-            } else {
-                frame.brand_bar(&format!("Lab  ▸  {context}"));
-            }
-            return frame;
-        }
-        if self.config.role == "footer" {
-            frame.hint_bar(&[
-                ("F5", tr("Plein écran", "Fullscreen"), 1),
-                ("F6", tr("Changer de panneau", "Switch pane"), 0),
-                ("F7/F8", tr("Haut/bas", "Up/down"), 3),
-                ("F9", tr("Terminal +", "Terminal +"), 2),
-            ].into_iter().chain(leave_hints(self.config.tabs, fr)).collect::<Vec<_>>().as_slice());
-            return frame;
-        }
-        if rows < 16 || cols < 24 {
-            frame.brand_bar("Lab");
-            frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
-            frame.line("1 / 2 / 3 / 4", Style::Normal);
-            return frame;
-        }
-        if !self.config.global_chrome {
-            frame.brand_bar(&format!("Lab  ▸  {}", self.config.context()));
-        }
+        let tr = ui::translator(fr);
+        frame.action("v", tr("Coller le code copié dans ce terminal", "Paste the copied code into this terminal"),
+            Control::Paste, true, false);
+        frame
+    }
 
-        if self.hint.is_some() {
-            self.hint_view(&mut frame, cols, fr);
-            return frame;
+    fn header_frame(&self, mut frame: Frame, rows: usize, cols: usize) -> Frame {
+        // Same chip and same band as the dashboard: one application, two screens.
+        let context = self.config.context();
+        if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
+            let offset = brand::ICON[0].chars().count();
+            for (i, glyphs) in brand::ICON.iter().enumerate() {
+                frame.span(glyphs, Style::H2);
+                if i == 1 {
+                    frame.region(1, offset, cols);
+                    frame.brand_bar(&format!("Lab  ▸  {context}"));
+                    frame.region(2, 0, cols);
+                } else { frame.newline(); }
+            }
+        } else {
+            frame.brand_bar(&format!("Lab  ▸  {context}"));
         }
-        if self.targets_open {
+        frame
+    }
+
+    fn footer_frame(&self, mut frame: Frame) -> Frame {
+        let fr = self.config.fr();
+        let tr = ui::translator(fr);
+        // F9 opens a terminal bound to ONE lab: the shared session of the learning
+        // workspace has no such lab, so the key is unbound there and not advertised.
+        let new_terminal = (!self.config.tabs).then(|| ("F9", tr("Terminal +", "Terminal +"), 2));
+        frame.hint_bar(&[
+            ("F5", tr("Plein écran", "Fullscreen"), 1),
+            ("F6", tr("Changer de panneau", "Switch pane"), 0),
+            ("F7/F8", tr("Haut/bas", "Up/down"), 3),
+        ].into_iter().chain(new_terminal).chain(leave_hints(self.config.tabs, fr)).collect::<Vec<_>>().as_slice());
+        frame
+    }
+
+    fn targets_view(&mut self, frame: &mut Frame, rows: usize, cols: usize) {
+        let fr = self.config.fr();
+        let tr = ui::translator(fr);
             frame.action("Esc", tr("Fermer", "Close"), Control::Targets, true, false);
             frame.end_buttons();
             frame.line(tr(" Terminal destinataire", " Destination terminal"), Style::H2);
@@ -1570,9 +979,11 @@ impl Ui {
                 frame.end_buttons();
             }
             frame.hint_bar(&[("↑↓", tr("Choisir", "Choose"), 1), ("Entrée", tr("Sélectionner", "Select"), 0), ("Esc", tr("Fermer", "Close"), 0)]);
-            return frame;
-        }
-        if self.help_open {
+    }
+
+    fn help_view(&mut self, frame: &mut Frame, cols: usize) {
+        let fr = self.config.fr();
+        let tr = ui::translator(fr);
             frame.action("Esc", tr("Fermer", "Close"), Control::CloseHelp, true, false);
             frame.end_buttons();
             let inner = frame.boxed(tr("Aide", "Help"), "");
@@ -1611,15 +1022,15 @@ impl Ui {
                     tr("h  demander un indice (coûte des points, confirmation)", "h  ask for a hint (costs points, asks first)"),
                     tr("g  ouvrir le guide web (sur l'hôte)", "g  open the web guide (on the host)"),
                 ]),
-                (tr("Session", "Session"), vec![
-                    tr("F5  plein écran / retour · F6  colonne", "F5  fullscreen / restore · F6  column"),
-                    tr("F7 / F8  panneau haut / bas", "F7 / F8  pane up / down"),
-                    tr("F9  nouveau terminal (flottant)", "F9  new terminal (floating)"),
-                    if self.config.tabs { tr("Alt+q  revenir à l'espace de formation · Alt+w  fermer ce lab", "Alt+q  back to the learning workspace · Alt+w  close this lab") }
-                    else { tr("Alt+q  quitter (aucun espace de formation dans cette session)", "Alt+q  quit (no learning workspace in this session)") },
-                    tr("F10  quitter DSOXLab", "F10  quit DSOXLab"),
-                    tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys."),
-                ]),
+                (tr("Session", "Session"), [
+                    Some(tr("F5  plein écran / retour · F6  colonne", "F5  fullscreen / restore · F6  column")),
+                    Some(tr("F7 / F8  panneau haut / bas", "F7 / F8  pane up / down")),
+                    (!self.config.tabs).then(|| tr("F9  nouveau terminal (flottant)", "F9  new terminal (floating)")),
+                    Some(if self.config.tabs { tr("Alt+q  revenir à l'espace de formation · Alt+w  fermer ce lab", "Alt+q  back to the learning workspace · Alt+w  close this lab") }
+                    else { tr("Alt+q  quitter (aucun espace de formation dans cette session)", "Alt+q  quit (no learning workspace in this session)") }),
+                    Some(tr("F10  quitter DSOXLab", "F10  quit DSOXLab")),
+                    Some(tr("Dans le terminal SSH, vim garde ses touches.", "In the SSH terminal, vim keeps its keys.")),
+                ].into_iter().flatten().collect::<Vec<_>>()),
             ] {
                 lines.push((title.to_owned(), Style::Active));
                 for item in items {
@@ -1629,8 +1040,35 @@ impl Ui {
             }
             for (line, style) in lines.iter().take(inner) { frame.inner_line(line, *style); }
             frame.hint_bar(&[("Esc", tr("Fermer", "Close"), 0)]);
+    }
+
+    fn build_reader(&mut self, rows: usize, cols: usize) -> Frame {
+        let hover = self.hover;
+        let mut frame = Frame::themed(rows, cols, self.config.theme, hover);
+        if rows == 0 || cols == 0 { return frame; }
+        let fr = self.config.fr();
+        let tr = ui::translator(fr);
+        // Full-width passive bars are separate real Zellij panes.
+        // They do not execute actions, grade or show cached results.
+        if self.config.role == "pastebar" { return self.pastebar_frame(frame); }
+        if self.config.role == "header" { return self.header_frame(frame, rows, cols); }
+        if self.config.role == "footer" { return self.footer_frame(frame); }
+        if rows < 16 || cols < 24 {
+            frame.brand_bar("Lab");
+            frame.line(tr("Agrandir le panneau", "Enlarge the pane"), Style::Muted);
+            frame.line("1 / 2 / 3 / 4", Style::Normal);
             return frame;
         }
+        if !self.config.global_chrome {
+            frame.brand_bar(&format!("Lab  ▸  {}", self.config.context()));
+        }
+
+        if self.hint.is_some() {
+            self.hint_view(&mut frame, cols, fr);
+            return frame;
+        }
+        if self.targets_open { self.targets_view(&mut frame, rows, cols); return frame; }
+        if self.help_open { self.help_view(&mut frame, cols); return frame; }
 
         // Views are tabs (1 2 3). Actions are key caps, the same as on the dashboard.
         // Labels shrink step by step until the whole row fits the pane.
@@ -2060,1040 +1498,7 @@ impl ZellijPlugin for Ui {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn verdict_never_exposes_details() {
-        let json = br#"{"check":{"status":"failed","passed":2,"total":3,"score":66,"max_score":100,"output_withheld":true,"criteria":[{"id":"secret","state":"failed"}]}}"#;
-        assert_eq!(check_summary(json, false).unwrap(), "Validation failed");
-    }
-
-    #[test]
-    fn missing_policy_is_rejected() {
-        let json = br#"{"check":{"status":"passed","passed":1,"total":1,"score":100,"max_score":100}}"#;
-        assert!(check_summary(json, false).is_none());
-    }
-
-    #[test]
-    fn no_measurement_is_not_a_score() {
-        let json = br#"{"check":{"status":"not_measured","passed":0,"total":0,"score":0,"max_score":100,"output_withheld":false}}"#;
-        assert_eq!(check_summary(json, false).unwrap(), "Not measured");
-    }
-
-    #[test]
-    fn normal_check_uses_structured_criteria() {
-        let json = br#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":false,"criteria":[{"id":"service","state":"failed"}],"output":"raw secret"} }"#;
-        let text = check_summary(json, false).unwrap();
-        assert!(text.contains("50/100 points"));
-        assert!(text.contains("[failed] service"));
-        assert!(!text.contains("raw secret"));
-    }
-
-    #[test]
-    fn command_arguments_are_not_shell_code() {
-        let config = Config { python: "/venv/bin/python".into(), root: "/some path".into(),
-            lab: "lab".into(), target: "x; touch /tmp/no".into(), ..Config::default() };
-        let argv = config.argv(Action::Check);
-        assert_eq!(argv.last().unwrap(), "x; touch /tmp/no");
-        assert!(argv.contains(&"--json".to_owned()));
-        assert!(!argv.contains(&"--no-pager".to_owned()));
-    }
-
-    #[test]
-    fn opening_results_never_reserves_a_check() {
-        let mut ui = Ui::default();
-        ui.select(View::Results);
-        assert!(ui.pending.is_empty());
-    }
-
-    fn ready_ui() -> Ui {
-        Ui { allowed: true, config: Config {
-            python: "/usr/bin/python".into(), root: "/catalog".into(),
-            lab: "lab".into(), target: "vm".into(), ..Config::default()
-        }, ..Ui::default() }
-    }
-
-    #[test]
-    fn check_and_course_can_complete_independently() {
-        let mut ui = ready_ui();
-        let check = ui.reserve(Action::Check).unwrap();
-        assert!(ui.reserve(Action::Check).is_none());
-        let course = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), br#"{"schema":1,"kind":"course","markdown":"chapter"}"#, &BTreeMap::from([("request_id".into(), course.to_string())]));
-        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":true}}"#,
-            &BTreeMap::from([("request_id".into(), check.to_string())]));
-        assert_eq!(ui.selected, View::Course);
-        assert_eq!(ui.pages[&View::Course].text, "chapter");
-        assert_eq!(ui.pages[&View::Results].text, "Validation failed");
-        assert!(ui.pending.is_empty());
-    }
-
-    #[test]
-    fn navigation_preserves_cached_page_and_scroll() {
-        let mut ui = ready_ui();
-        ui.pages.insert(View::Course, Page { text: "course".into(), scroll: 4, loaded: true, ..Page::default() });
-        ui.select(View::Course);
-        ui.select(View::Results);
-        ui.select(View::Course);
-        assert_eq!(ui.page().scroll, 4);
-        assert!(ui.pending.is_empty());
-    }
-
-    #[test]
-    fn shell_check_has_no_target() {
-        let config = Config { python: "/usr/bin/python".into(), root: "/catalog".into(),
-            lab: "local-lab".into(), ..Config::default() };
-        assert!(config.valid());
-        assert!(!config.argv(Action::Check).contains(&"--target".into()));
-    }
-
-    #[test]
-    fn score_policy_never_leaks_exam_details() {
-        let json = br#"{"check":{"status":"passed","passed":2,"total":2,"score":100,"max_score":100,"output_withheld":true}}"#;
-        assert_eq!(visible_score(json), None);
-        let json = br#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":false}}"#;
-        assert_eq!(visible_score(json), Some((50, 100)));
-    }
-
-    #[test]
-    fn resize_rebuilds_hitboxes_and_disables_check_while_pending() {
-        let mut ui = ready_ui();
-        let wide = ui.build_frame(30, 50);
-        assert!(wide.visible_rows().iter().any(|l| l.contains(" 4 ")));
-        assert!(ui.build_frame(30, 80).visible_rows().iter().any(|l| l.contains(" 4  Check")));
-        let id = ui.reserve(Action::Check).unwrap();
-        let narrow = ui.build_frame(22, 24);
-        assert!((0..22).all(|row| (0..24).all(|col| narrow.click(row, col) != Some(Control::Check))));
-        ui.pending.remove(&id);
-        let enabled = ui.build_frame(22, 24);
-        assert!((0..22).any(|row| (0..24).any(|col| enabled.click(row, col) == Some(Control::Check))));
-    }
-
-    #[test]
-    fn small_frame_has_no_invisible_buttons() {
-        let mut ui = ready_ui();
-        let frame = ui.build_frame(8, 15);
-        assert!(frame.visible_rows().iter().any(|r| r.contains("Enlarge")));
-        assert!((0..8).all(|row| (0..15).all(|col| frame.click(row, col).is_none())));
-    }
-
-    #[test]
-    fn result_frame_does_not_invent_a_score() {
-        let mut ui = ready_ui();
-        ui.selected = View::Results;
-        ui.history = parse_history(br#"{"schema":1,"lab":"l","policy":"full","state":"none","attempts":[],"best":null,"last":null}"#, false);
-        let frame = ui.build_frame(24, 42);
-        assert!(!frame.visible_rows().iter().any(|r| r.contains("pts")));
-        assert!(frame.visible_rows().iter().any(|r| r.contains("No attempt")));
-    }
-
-    #[test]
-    fn terminal_controls_and_wide_chars() {
-        assert!(!clean("\x1b[31m\rhello").contains('\x1b'));
-        assert_eq!(wrap("界abc", 3), vec!["界a", "bc"]);
-    }
-}
+mod reference;
 
 #[cfg(test)]
-mod dashboard_tests {
-    use super::*;
-
-    pub const REPORT: &[u8] = br#"{"check":{"status":"failed","passed":3,"total":5,"score":60,"max_score":100,"output_withheld":false,"criteria":[
-        {"id":"hook_execution","state":"satisfied","mention":null,"observation":null},
-        {"id":"blocage-action","state":"satisfied","mention":"teardown_error"},
-        {"id":"error_handling","state":"unsatisfied","observation":"Exit code 2 expected\u001b]8;;http://x\u0007."},
-        {"id":"result_transfer","state":"not_evaluated"},
-        {"id":"journal","state":"skipped"}]}}"#;
-
-    fn rows(lines: &[DocLine]) -> Vec<String> {
-        lines.iter().map(|l| l.iter().map(|(t, _)| t.as_str()).collect()).collect()
-    }
-
-    #[test]
-    fn engine_states_are_mapped_not_guessed() {
-        assert_eq!(State::parse("satisfied"), State::Satisfied);
-        assert_eq!(State::parse("unsatisfied"), State::Unsatisfied);
-        assert_eq!(State::parse("not_evaluated"), State::NotEvaluated);
-        assert_eq!(State::parse("skipped"), State::Skipped);
-        // Anything unknown is "not evaluated", never a pass.
-        assert_eq!(State::parse("whatever"), State::NotEvaluated);
-    }
-
-    #[test]
-    fn dashboard_shows_each_state_with_a_symbol_and_a_colour() {
-        let view = result_view(REPORT, false).unwrap();
-        let lines = result_lines(&view, 60, false);
-        let text = rows(&lines);
-        assert!(text.contains(&"✓ Hook execution".to_owned()));
-        assert!(text.iter().any(|r| r.starts_with("✗ Error handling")));
-        assert!(text.iter().any(|r| r.starts_with("! Result transfer") && r.contains("not evaluated")));
-        assert!(text.iter().any(|r| r.starts_with("— Journal")));
-        let style_of = |prefix: &str| lines.iter().find(|l| l.first().is_some_and(|s| s.0.starts_with(prefix))).unwrap()[0].1;
-        assert_eq!(style_of("✓"), Style::Good);
-        assert_eq!(style_of("✗"), Style::Bad);
-        assert_eq!(style_of("!"), Style::Warn);
-        assert_eq!(style_of("—"), Style::Muted);
-    }
-
-    #[test]
-    fn teardown_error_is_a_side_note_not_a_label() {
-        let text = rows(&result_lines(&result_view(REPORT, true).unwrap(), 60, true));
-        let line = text.iter().find(|r| r.contains("Blocage action")).unwrap();
-        assert!(line.starts_with('✓'), "the check itself passed: {line}");
-        assert!(line.contains("nettoyage en échec"));
-        assert!(!text.iter().any(|r| r.contains("teardown_error")));
-    }
-
-    #[test]
-    fn observation_is_shown_under_failures_and_stripped_of_terminal_codes() {
-        let text = rows(&result_lines(&result_view(REPORT, false).unwrap(), 60, false));
-        let at = text.iter().position(|r| r.starts_with("✗")).unwrap();
-        assert!(text[at + 1].starts_with("  ↳ Exit code 2 expected"));
-        assert!(!text.join("\n").contains("http://x"));
-    }
-
-    #[test]
-    fn withheld_or_unmeasured_checks_have_no_dashboard() {
-        let exam = br#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":true,"criteria":[{"id":"secret","state":"unsatisfied"}]}}"#;
-        assert!(result_view(exam, false).is_none());
-        let none = br#"{"check":{"status":"not_measured","passed":0,"total":0,"score":0,"max_score":100,"output_withheld":false}}"#;
-        assert!(result_view(none, false).is_none());
-    }
-
-    #[test]
-    fn a_not_evaluated_criterion_is_explained_as_not_the_learner_s_fault() {
-        let text = rows(&result_lines(&result_view(REPORT, false).unwrap(), 60, false)).join(" ");
-        assert!(text.split_whitespace().collect::<Vec<_>>().join(" ").contains("not a mistake in your work"));
-    }
-
-    #[test]
-    fn course_and_challenge_ask_for_raw_markdown_and_check_does_not() {
-        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() };
-        assert!(config.argv(Action::Course).contains(&"--json".to_owned()));
-        assert!(config.argv(Action::Challenge).contains(&"--json".to_owned()));
-        assert!(!config.argv(Action::Check).contains(&"--raw".to_owned()) && config.argv(Action::Check).contains(&"--json".to_owned()));
-    }
-
-    #[test]
-    fn guide_runs_the_engine_helper_without_building_a_shell_command() {
-        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), target: "t".into(), ..Config::default() };
-        let argv = config.argv(Action::Guide);
-        assert_eq!(&argv[3..5], ["guide", "l"]);
-        assert!(argv.contains(&"--open".to_owned()));
-        assert!(!argv.iter().any(|a| a == "--target" || a == "--json"));
-    }
-
-    #[test]
-    fn guide_feedback_names_the_url_or_the_missing_browser() {
-        let ok = b"https://www.stephane-robert.info/docs/x/\nOuverture du guide\n";
-        assert_eq!(guide_toast(Some(0), ok, true), "Guide ouvert : https://www.stephane-robert.info/docs/x/");
-        let headless = b"https://www.stephane-robert.info/docs/x/\nOpening\nNo browser\n";
-        assert!(guide_toast(Some(0), headless, false).starts_with("No browser, copy the address: https://"));
-        // A refused URL (no scheme) is never echoed back.
-        assert!(!guide_toast(Some(1), b"javascript:alert(1)", false).contains("javascript"));
-        assert!(guide_toast(Some(0), b"ftp://x\n", true).starts_with("Guide indisponible"));
-    }
-
-    #[test]
-    fn guide_is_not_offered_once_the_engine_withheld_details() {
-        let mut ui = Ui { allowed: true, config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() }, ..Ui::default() };
-        assert!(ui.guide_enabled());
-        let id = ui.reserve(Action::Check).unwrap();
-        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":true}}"#,
-            &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(ui.restricted);
-        assert!(!ui.guide_enabled());
-        let frame = ui.build_frame(24, 80);
-        assert!((0..24).all(|r| (0..80).all(|c| frame.click(r, c) != Some(Control::Guide))));
-        ui.activate(Control::Guide);
-        assert!(ui.pending.is_empty());
-    }
-
-    #[test]
-    fn opening_the_guide_never_changes_the_visible_tab() {
-        let mut ui = Ui { allowed: true, selected: View::Results, config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() }, ..Ui::default() };
-        let id = ui.reserve(Action::Guide).unwrap();
-        assert_eq!(ui.selected, View::Results);
-        assert!(ui.reserve(Action::Guide).is_none());
-        ui.finish(Some(0), b"https://www.stephane-robert.info/x/\nOpening\n", &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(ui.toast.contains("https://www.stephane-robert.info/x/"));
-        assert_eq!(ui.selected, View::Results);
-    }
-
-    #[test]
-    fn course_markdown_is_laid_out_at_render_time_for_any_width() {
-        let mut ui = Ui::default();
-        ui.pages.insert(View::Course, Page {
-            text: "# Titre\n\nUn paragraphe assez long pour devoir passer à la ligne dans un petit panneau.\n".into(),
-            loaded: true, markdown: true, ..Page::default() });
-        for cols in [24usize, 40, 100] {
-            let rows = ui.build_frame(30, cols).visible_rows();
-            assert!(rows.iter().any(|r| r.contains("Titre")), "{cols}");
-            assert!(rows.iter().all(|r| unicode_width::UnicodeWidthStr::width(r.as_str()) <= cols));
-        }
-    }
-
-    #[test]
-    fn stray_osc_payload_from_the_cli_never_reaches_the_page() {
-        assert_eq!(clean("a\x1b]8;;https://evil.test\x1b\\b\x1b]8;;\x1b\\"), "ab");
-    }
-}
-
-#[cfg(test)]
-mod history_tests {
-    use super::*;
-
-    const MEASURED: &str = r#"{"schema":1,"lab":"l","policy":"first-line","exam_passing_score":null,"state":"measured",
-      "attempts":[{"at":"2026-12-09T08:39:06+01:00","score":60,"max":100,"passed":3,"total":5,"hints_used":1},
-                  {"at":"2026-12-08T10:00:00+01:00","score":80,"max":100,"passed":4,"total":5,"hints_used":0}],
-      "best":{"score":80,"max":100},
-      "last":{"status":"failed","score":60,"max":100,"passed":3,"total":5,"verdict":null,
-        "criteria":[{"id":"a","label":"Service actif","state":"satisfied","mention":null,"observation":null},
-                    {"id":"b","label":"Persistance","state":"unsatisfied","mention":null,"observation":"Ne démarre pas au boot."}]}}"#;
-
-    fn ui() -> Ui {
-        Ui { allowed: true, selected: View::Results,
-             config: Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() },
-             ..Ui::default() }
-    }
-
-    fn history_response(ui: &mut Ui, code: i32, body: &[u8]) {
-        let id = ui.reserve(Action::History).unwrap();
-        ui.finish(Some(code), body, &BTreeMap::from([("request_id".into(), id.to_string())]));
-    }
-
-    #[test]
-    fn history_argv_reads_the_filtered_view_and_never_runs_a_check() {
-        let config = Config { python: "/p".into(), root: "/r".into(), lab: "demo".into(), ..Config::default() };
-        let argv = config.argv(Action::History);
-        assert_eq!(&argv[3..8], ["scores", "--lab", "demo", "--ui", "--lab-home"]);
-        assert!(!argv.contains(&"check".to_owned()));
-    }
-
-    #[test]
-    fn opening_results_shows_the_last_attempt_without_any_check() {
-        let mut ui = ui();
-        history_response(&mut ui, 0, MEASURED.as_bytes());
-        assert!(ui.pending.is_empty());
-        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
-        assert!(rows.contains("Validation failed"), "{rows}");
-        assert!(rows.contains("✓ Service actif") && rows.contains("✗ Persistance"));
-        assert!(rows.contains("↳ Ne démarre pas au boot."));
-        assert!(rows.contains("best 80/100") && rows.contains("2 attempt(s)"));
-        assert!(rows.contains("60/100 pts"), "the gauge shows the recorded score");
-    }
-
-    #[test]
-    fn history_shows_a_curve_and_the_dates() {
-        let mut ui = ui();
-        history_response(&mut ui, 0, MEASURED.as_bytes());
-        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
-        assert!(rows.contains("2026-12-09 08:39 60/100 3/5 tests"), "{rows}");
-        assert!(rows.contains("▇▅"), "{rows}");
-    }
-
-    #[test]
-    fn exam_history_shows_the_verdict_and_nothing_else() {
-        let mut ui = ui();
-        // A misbehaving engine that sends too much: the plugin drops it anyway.
-        history_response(&mut ui, 0, br#"{"schema":1,"lab":"l","policy":"verdict","state":"withheld",
-            "attempts":[{"at":"x","score":99,"max":100,"passed":5,"total":5}],"best":{"score":99,"max":100},
-            "last":{"verdict":true,"score":99,"criteria":[{"label":"Secret","state":"satisfied"}]}}"#);
-        assert!(ui.restricted, "no outside resource during an exam");
-        let rows = ui.build_frame(30, 70).visible_rows().join("\n");
-        assert!(rows.contains("only the verdict") && rows.contains("Last verdict: passed"));
-        for forbidden in ["99", "Secret", "attempt", "History"] {
-            assert!(!rows.contains(forbidden), "{forbidden}: {rows}");
-        }
-        assert!(ui.score.is_none());
-    }
-
-    #[test]
-    fn no_attempt_is_not_a_zero_score() {
-        let mut ui = ui();
-        history_response(&mut ui, 0, br#"{"schema":1,"lab":"l","policy":"full","state":"none","attempts":[],"best":null,"last":null}"#);
-        let rows = ui.build_frame(30, 60).visible_rows().join("\n");
-        assert!(rows.contains("No attempt yet") && !rows.contains("0/100"));
-        assert!(ui.score.is_none());
-    }
-
-    #[test]
-    fn a_failed_read_is_said_and_keeps_the_previous_view() {
-        let mut ui = ui();
-        history_response(&mut ui, 0, MEASURED.as_bytes());
-        history_response(&mut ui, 1, b"boom");
-        assert!(ui.history_failed && ui.history.is_some());
-        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
-        assert!(rows.contains("history not refreshed") && rows.contains("✗ Persistance"));
-        // Never read at all: unavailable, not "no attempt".
-        let mut fresh = self::ui();
-        history_response(&mut fresh, 1, b"boom");
-        let rows = fresh.build_frame(30, 60).visible_rows().join("\n");
-        assert!(rows.contains("History unavailable") && !rows.contains("No attempt"));
-    }
-
-    #[test]
-    fn unknown_schema_or_state_is_refused() {
-        assert!(parse_history(br#"{"schema":2,"state":"none"}"#, false).is_none());
-        assert!(parse_history(br#"{"schema":1,"state":"strange"}"#, false).is_none());
-        assert!(parse_history(b"not json", false).is_none());
-    }
-
-    #[test]
-    fn a_check_triggers_a_history_reload_but_a_transport_failure_does_not() {
-        let mut ui = ui();
-        let id = ui.reserve(Action::Check).unwrap();
-        ui.finish(Some(1), br#"{"check":{"status":"failed","passed":0,"total":1,"score":0,"max_score":100,"output_withheld":false}}"#,
-            &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(ui.reload_history);
-        ui.reload_history = false;
-        let id = ui.reserve(Action::Check).unwrap();
-        ui.finish(Some(127), b"", &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(!ui.reload_history);
-    }
-
-    #[test]
-    fn a_fresh_check_wins_over_the_recorded_view() {
-        let mut ui = ui();
-        history_response(&mut ui, 0, MEASURED.as_bytes());
-        let id = ui.reserve(Action::Check).unwrap();
-        ui.finish(Some(0), br#"{"check":{"status":"passed","passed":5,"total":5,"score":100,"max_score":100,"output_withheld":false,
-            "criteria":[{"id":"only_one","state":"satisfied"}]}}"#, &BTreeMap::from([("request_id".into(), id.to_string())]));
-        let rows = ui.build_frame(40, 70).visible_rows().join("\n");
-        assert!(rows.contains("Validation passed") && rows.contains("Only one"));
-        assert!(!rows.contains("Persistance"));
-    }
-}
-
-#[cfg(test)]
-mod layout_tests {
-    use super::*;
-
-    #[test]
-    fn passive_chrome_fits_a_single_terminal_row() {
-        let mut ui = Ui::default();
-        ui.config.role = "header".into();
-        ui.config.lab = "linux-demo".into();
-        let frame = ui.build_frame(1, 80);
-        assert!(frame.visible_rows()[0].contains("linux-demo"));
-        assert!(frame.click(0, 0).is_none());
-        let large = ui.build_frame(5, 80).visible_rows();
-        assert!(large[0].contains(brand::ICON[0].trim()));
-        // Same chip as the dashboard, beside the logo, and the title when the host gave one.
-        assert!(large[1].contains("⬢ dsoxlab") && large[1].contains("linux-demo"));
-        assert!(large[2].starts_with(brand::ICON[2]));
-        ui.config.title = "Services systemd".into();
-        let titled = ui.build_frame(1, 80).visible_rows();
-        assert!(titled[0].contains("⬢ dsoxlab") && titled[0].contains("Services systemd · local"));
-        assert!(!titled[0].contains("linux-demo"));
-        ui.config.role = "footer".into();
-        let frame = ui.build_frame(1, 80);
-        assert!(frame.visible_rows()[0].contains("F6"));
-        assert!(frame.click(0, 0).is_none());
-    }
-
-    #[test]
-    fn course_is_the_default_view_and_first_button() {
-        let mut ui = Ui::default();
-        assert_eq!(ui.selected, View::Course);
-        let frame = ui.build_frame(30, 70);
-        let rows = frame.visible_rows();
-        let tabs = rows.iter().find(|r| r.contains("1 Course")).unwrap();
-        assert!(tabs.find("1 Course").unwrap() < tabs.find("2 Challenge").unwrap());
-        assert!(tabs.find("2 Challenge").unwrap() < tabs.find("3 Results").unwrap());
-    }
-
-    fn french_reader() -> Ui {
-        Ui { allowed: true, config: Config {
-            python: "/usr/bin/python".into(), root: "/catalog".into(), lab: "lab-a".into(),
-            lang: "fr".into(), global_chrome: true, ..Config::default() }, ..Ui::default() }
-    }
-
-    fn rendered(ui: &mut Ui, rows: usize, cols: usize) -> (Frame, Vec<String>) {
-        let frame = ui.build_frame(rows, cols);
-        let text = frame.visible_rows();
-        (frame, text)
-    }
-
-    #[test]
-    fn check_is_a_key_cap_action_and_never_looks_like_a_tab() {
-        let mut ui = french_reader();
-        let (frame, rows) = rendered(&mut ui, 30, 90);
-        let at = rows.iter().position(|r| r.contains("1 Cours")).unwrap();
-        let col = rows[at].chars().position(|c| c == '4').unwrap();
-        let ansi = frame.ansi();
-        let lines: Vec<&str> = ansi.split("\r\n").collect();
-        // The colours in force where `needle` starts.
-        let sgr = |line: &str, needle: &str| {
-            let end = line.find(needle).unwrap();
-            line[line[..end].rfind("\x1b[0m").unwrap()..end].to_owned()
-        };
-        // Same cap as the status bar keys, and not the colours of the active tab.
-        assert_eq!(sgr(lines[at], " 4 "), sgr(lines[29], " Tab "));
-        assert_ne!(sgr(lines[at], " 4 "), sgr(lines[at], " 1 Cours "));
-        assert_eq!(sgr(lines[at], " g "), sgr(lines[at], " 4 "));
-        assert_eq!(frame.click(at as isize, col), Some(Control::Check));
-        assert!(rows[at].contains("Valider") && !rows[at].contains("▶ 4"));
-    }
-
-    #[test]
-    fn the_action_row_fits_one_line_at_75_columns_and_degrades_by_steps() {
-        let mut ui = french_reader();
-        for cols in [120, 75, 60, 46, 30, 24] {
-            let (frame, rows) = rendered(&mut ui, 30, cols);
-            // From 46 columns up, row 0 holds the views and every action; the box starts on row 1.
-            let lines = if cols >= 46 { 1 } else if cols >= 30 { 2 } else { 3 };
-            assert!(rows[lines].starts_with('╭'), "{cols}: {:?}", &rows[..3]);
-            for control in [Control::Course, Control::Challenge, Control::Results, Control::Check,
-                            Control::Guide, Control::Hint, Control::Help] {
-                assert!((0..lines as isize).any(|r| (0..cols).any(|c| frame.click(r, c) == Some(control))),
-                    "{cols}: {control:?}");
-            }
-        }
-        let (_, rows) = rendered(&mut ui, 30, 75);
-        assert!(rows[0].contains("3 Résultats") && rows[0].contains("Valider") && rows[0].contains("Indice"));
-        let (_, rows) = rendered(&mut ui, 30, 30);
-        assert!(rows[0].contains("2 Défi") && !rows[0].contains("Valider"));
-        // Without the surrounding chrome the paste action joins the row, still on one line.
-        ui.config.global_chrome = false;
-        let (frame, rows) = rendered(&mut ui, 30, 75);
-        assert!(rows[2].starts_with('╭'), "{:?}", &rows[..3]);
-        assert!((0..75).any(|c| frame.click(1, c) == Some(Control::Help)));
-    }
-
-    #[test]
-    fn leaving_uses_the_same_words_everywhere() {
-        let mut ui = Ui::default();
-        ui.config.lang = "fr".into();
-        // No dashboard in the session: Alt+q quits, and says so.
-        let (_, rows) = rendered(&mut ui, 30, 100);
-        assert!(rows.last().unwrap().contains(" Alt+q  Quitter"));
-        // With a dashboard: Alt+q goes back to it, F10 quits.
-        ui.config.tabs = true;
-        let (_, rows) = rendered(&mut ui, 30, 100);
-        let bar = rows.last().unwrap();
-        assert!(bar.contains(" Alt+q  Espace de formation") && bar.contains(" F10  Quitter"));
-        ui.config.role = "footer".into();
-        let (_, rows) = rendered(&mut ui, 1, 120);
-        assert!(rows[0].contains(" Alt+q  Espace de formation") && rows[0].contains(" F10  Quitter"));
-        ui.config.role.clear();
-        ui.help_open = true;
-        let (_, rows) = rendered(&mut ui, 60, 100);
-        assert!(rows.iter().any(|r| r.contains("Alt+q  revenir à l'espace de formation")));
-        assert!(rows.iter().any(|r| r.contains("F10  quitter")));
-    }
-
-    #[test]
-    fn a_failed_page_names_a_gesture_and_r_runs_the_command_again() {
-        let mut ui = Ui { allowed: true, config: Config {
-            python: "/usr/bin/python".into(), root: "/catalog".into(), lab: "lab-a".into(),
-            lang: "fr".into(), ..Config::default() }, ..Ui::default() };
-        let id = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(2), b"", &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(ui.pages[&View::Course].failed);
-        assert_eq!(ui.retry_action(), Some(Action::Course));
-        let (_, rows) = rendered(&mut ui, 30, 80);
-        let text = rows.join("\n");
-        assert!(text.contains("(code 2)") && text.contains("R : réessayer"));
-        assert!(text.contains("dsoxlab course lab-a"));
-        assert!(rows.last().unwrap().contains(" R  Réessayer"));
-        // A page that loaded offers no retry, and R does nothing.
-        let id = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), br#"{"schema":1,"markdown":"ok"}"#, &BTreeMap::from([("request_id".into(), id.to_string())]));
-        assert!(!ui.pages[&View::Course].failed);
-        assert_eq!(ui.retry_action(), None);
-        let (_, rows) = rendered(&mut ui, 30, 80);
-        assert!(!rows.last().unwrap().contains("Réessayer"));
-        ui.activate(Control::Retry);
-        assert!(ui.pending.is_empty());
-    }
-
-    #[test]
-    fn the_reader_header_is_the_dashboard_chip_with_the_lab_title() {
-        let mut ui = Ui::default();
-        ui.config.lab = "linux-demo".into();
-        ui.config.title = "Services systemd".into();
-        ui.config.target = "ubuntu".into();
-        let (_, rows) = rendered(&mut ui, 30, 80);
-        assert!(rows[0].starts_with(" ⬢ dsoxlab "));
-        assert!(rows[0].contains("Services systemd · ubuntu"));
-        // The paste bar is an action like the others, not a full-width blue band.
-        ui.config.role = "pastebar".into();
-        let (frame, rows) = rendered(&mut ui, 1, 80);
-        assert!(rows[0].starts_with(" v  "));
-        assert_eq!(frame.click(0, 20), Some(Control::Paste));
-    }
-
-    #[test]
-    fn words_are_not_cut_and_indent_is_kept() {
-        let lines = wrap("un exemple de phrase assez longue\n    commande indentée qui dépasse", 16);
-        assert!(lines.iter().all(|l| l.chars().count() <= 16));
-        assert_eq!(lines[0], "un exemple de");
-        let at = lines.iter().position(|l| l.contains("commande")).unwrap();
-        assert!(lines[at..].iter().all(|l| l.starts_with("    ")));
-    }
-
-    #[test]
-    fn text_is_laid_out_inside_the_box() {
-        let mut ui = Ui::default();
-        ui.pages.insert(View::Course, Page { text: "ligne 1\nligne 2".into(), loaded: true, ..Page::default() });
-        let rows = ui.build_frame(24, 40).visible_rows();
-        assert!(rows.iter().any(|r| r.starts_with("╭")));
-        assert!(rows.iter().any(|r| r.starts_with("│ ligne 1")));
-        assert!(rows.last().unwrap().contains("Alt+q"));
-    }
-
-    #[test]
-    fn long_document_gets_a_scrollbar_and_percent() {
-        let mut ui = Ui::default();
-        let text = (1..=200).map(|i| format!("ligne {i}")).collect::<Vec<_>>().join("\n");
-        ui.pages.insert(View::Course, Page { text, loaded: true, ..Page::default() });
-        let frame = ui.build_frame(30, 60);
-        assert!(frame.visible_rows().iter().any(|r| r.contains("0%")));
-        assert!(frame.bar_fraction(10, 59).is_some());
-    }
-}
-
-#[cfg(test)]
-mod copy_tests {
-    use super::*;
-
-    const COURSE: &str = "# T\n\nTexte.\n\n```bash\n$ docker run hello\n\tindent\nls -l\n```\n\nFin.\n";
-
-    fn reading(sections: &str) -> Ui {
-        let json = format!(r#"{{"schema":1,"kind":"course","markdown":{},"sections":[],"section":{sections}}}"#,
-            serde_json::to_string(COURSE).unwrap());
-        let mut ui = Ui { allowed: true, config: Config {
-            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
-        }, ..Ui::default() };
-        let id = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
-        ui.frame = ui.build_frame(30, 80);
-        ui
-    }
-
-    fn row_of(ui: &Ui, line: usize) -> isize { (ui.body_top + line) as isize }
-
-    fn code_lines(ui: &Ui) -> Vec<usize> {
-        ui.refs.iter().filter(|(_, r)| r.line.is_some()).map(|(i, _)| *i).collect()
-    }
-
-    #[test]
-    fn non_shell_code_keeps_its_literal_dollar_prefix() {
-        let lines = vec!["$ value".to_owned()];
-        assert_eq!(code_text(&lines, 0, 0, "bash"), "value");
-        assert_eq!(code_text(&lines, 0, 0, "text"), "$ value");
-        assert_eq!(code_text(&lines, 0, 0, ""), "$ value");
-    }
-
-    #[test]
-    fn terminal_chooser_works_without_a_mouse() {
-        let mut ui = Ui::default();
-        ui.terminals = vec![(3, "host1".into()), (9, "host2".into())];
-        ui.terminal = Some(3);
-        ui.activate(Control::Targets);
-        assert!(ui.target_key(Key::Down));
-        assert!(ui.target_key(Key::Enter));
-        assert_eq!(ui.terminal, Some(9));
-        assert!(!ui.targets_open);
-    }
-
-    #[test]
-    fn json_document_is_read_and_a_wrong_schema_is_refused() {
-        assert_eq!(parse_doc(br#"{"schema":1,"markdown":"x"}"#).unwrap().markdown, "x");
-        assert!(parse_doc(br#"{"schema":2,"markdown":"x"}"#).is_none());
-        assert!(parse_doc(b"# not json").is_none());
-    }
-
-    #[test]
-    fn a_click_copies_one_line_without_its_prompt() {
-        let mut ui = reading("null");
-        let first = code_lines(&ui)[0];
-        assert!(ui.click_code(row_of(&ui, first), 3));
-        assert_eq!(ui.copied, "docker run hello");
-        assert!(ui.copy_note.starts_with("Copied: 1 line"));
-    }
-
-    #[test]
-    fn a_drag_copies_several_lines_in_order_whatever_the_direction() {
-        let mut ui = reading("null");
-        let lines = code_lines(&ui);
-        assert_eq!(lines.len(), 3);
-        // Drag upwards: from the last line to the first.
-        assert!(ui.click_code(row_of(&ui, lines[2]), 3));
-        ui.drag_to(row_of(&ui, lines[0]));
-        ui.end_drag();
-        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
-        assert_eq!(ui.sel, Some((0, 0, 2)));
-    }
-
-    #[test]
-    fn clicking_the_frame_of_a_block_copies_it_all() {
-        let mut ui = reading("null");
-        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
-        assert!(ui.click_code(row_of(&ui, top), 3));
-        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
-    }
-
-    #[test]
-    fn a_click_on_prose_copies_nothing() {
-        let mut ui = reading("null");
-        assert!(!ui.click_code(row_of(&ui, 0), 3));
-        assert!(ui.copied.is_empty());
-    }
-
-    #[test]
-    fn a_drag_never_leaves_its_block() {
-        let mut ui = reading("null");
-        let lines = code_lines(&ui);
-        ui.click_code(row_of(&ui, lines[0]), 3);
-        ui.drag_to(row_of(&ui, 0));
-        assert_eq!(ui.sel, Some((0, 0, 0)));
-    }
-
-    #[test]
-    fn section_buttons_follow_the_position() {
-        let ui = reading(r#"{"id":"a","title":"Racines","position":2,"total":3}"#);
-        assert!(ui.can_go(-1) && ui.can_go(1));
-        let last = reading(r#"{"id":"a","title":"Fin","position":3,"total":3}"#);
-        assert!(last.can_go(-1) && !last.can_go(1));
-        let mut ui = ui;
-        let id = ui.reserve(Action::Next).unwrap();
-        assert!(ui.config.argv(Action::Next).contains(&"--next".to_owned()));
-        assert!(ui.config.argv(Action::Prev).contains(&"--prev".to_owned()));
-        assert_eq!(ui.pending[&id], Action::Next);
-    }
-
-    #[test]
-    fn a_click_on_inline_code_copies_that_span_only() {
-        let json = r#"{"schema":1,"kind":"course","markdown":"Lancez `kubectl get nodes` puis `ls -l` ici.","section":null}"#;
-        let mut ui = Ui { allowed: true, config: Config {
-            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
-        }, ..Ui::default() };
-        let id = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
-        ui.frame = ui.build_frame(30, 80);
-        let spans = ui.inlines.get(&0).unwrap().clone();
-        assert_eq!(spans.len(), 2);
-        let row = ui.body_top as isize;
-        // Plain text between the two spans copies nothing.
-        assert!(!ui.click_code(row, 3));
-        assert!(ui.click_code(row, spans[1].0));
-        assert_eq!(ui.copied, "ls -l");
-        assert!(ui.click_code(row, spans[0].0 + 2));
-        assert_eq!(ui.copied, "kubectl get nodes");
-        // Highlight lands on the clicked span after a rebuild.
-        ui.frame = ui.build_frame(30, 80);
-        assert_eq!(ui.inline_sel, Some((0, spans[0].0)));
-    }
-
-    #[test]
-    fn each_code_block_shows_copy_and_paste_buttons() {
-        let mut ui = reading("null");
-        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
-        let chips = ui.chips.get(&top).expect("buttons on the top border").clone();
-        assert_eq!(chips.len(), 2);
-        assert!(chips[0].2.contains("copy") && chips[1].2.contains("paste"));
-        // Copy button: copies, never pastes.
-        ui.terminal = Some(7);
-        assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
-        assert_eq!(ui.copied, "docker run hello\n\tindent\nls -l");
-        assert!(ui.pasted.is_empty());
-        // A multiline block containing a tab must go via the clipboard.
-        assert!(ui.click_code(row_of(&ui, top), chips[1].0 + 1));
-        assert!(ui.pasted.is_empty());
-        assert!(ui.copy_note.starts_with("Copy requested"));
-    }
-
-    #[test]
-    fn french_copy_never_pastes_when_the_copy_chip_is_clicked() {
-        let mut ui = reading("null");
-        ui.config.lang = "fr".into();
-        ui.frame = ui.build_frame(30, 80);
-        let top = *ui.refs.iter().find(|(_, r)| r.line.is_none()).unwrap().0;
-        let chips = ui.chips.get(&top).unwrap().clone();
-        ui.terminal = Some(7);
-        assert!(chips[0].2.contains("copier"));
-        assert!(chips[1].2.contains("coller"));
-        assert!(ui.click_code(row_of(&ui, top), chips[0].0 + 1));
-        assert!(ui.pasted.is_empty());
-    }
-
-    #[test]
-    fn paste_without_a_terminal_does_nothing_and_a_single_line_is_sent_bare() {
-        let mut ui = reading("null");
-        ui.copied = "ls".into();
-        ui.paste();
-        assert!(ui.pasted.is_empty());
-        assert_eq!(paste_payload("ls -l", false).as_deref(), Some("ls -l"));
-        assert_eq!(paste_payload("a\nb", false), None);
-        assert_eq!(paste_payload("a\nb", true).as_deref(), Some("\x1b[200~a\nb\x1b[201~"));
-        assert_eq!(paste_payload("a\rb", true), None);
-        assert_eq!(paste_payload("a\tb", true), None);
-        assert_eq!(paste_payload("\x1b[201~", true), None);
-    }
-
-    #[test]
-    fn the_terminal_is_the_focused_selectable_one_of_the_tab() {
-        // (id, plugin, focused, selectable, suppressed)
-        assert_eq!(choose_terminal(&[(1, true, true, true, false), (4, false, false, true, false)], None), Some(4));
-        assert_eq!(choose_terminal(&[(1, true, false, true, false), (4, false, false, true, false), (5, false, true, true, false)], None), Some(5));
-        assert_eq!(choose_terminal(&[(4, false, true, true, true), (6, false, false, true, false)], None), Some(6));
-        assert_eq!(choose_terminal(&[(1, true, true, true, false)], None), None);
-        let panes = [(4, false, false, true, false), (5, false, false, true, false)];
-        assert_eq!(choose_terminal(&panes, Some(5)), Some(5));
-        assert_eq!(choose_terminal(&panes, None), None);
-        assert_eq!(choose_terminal(&panes, Some(9)), None);
-    }
-
-    const LONG: &str = "# Titre\n\nIntro sur Kubernetes.\n\n## Les nœuds\n\nUn nœud est une machine. kubernetes encore.\n\n### Détail\n\nFin.\n";
-
-    fn reading_text(markdown: &str) -> Ui {
-        let json = format!(r#"{{"schema":1,"kind":"course","markdown":{},"section":null}}"#,
-            serde_json::to_string(markdown).unwrap());
-        let mut ui = Ui { allowed: true, config: Config {
-            python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default()
-        }, ..Ui::default() };
-        let id = ui.reserve(Action::Course).unwrap();
-        ui.finish(Some(0), json.as_bytes(), &BTreeMap::from([("request_id".into(), id.to_string())]));
-        ui.frame = ui.build_frame(30, 80);
-        ui
-    }
-
-    #[test]
-    fn search_counts_matches_ignoring_case_and_jumps() {
-        let mut ui = reading_text(LONG);
-        ui.activate(Control::Search);
-        for c in "kubernetes".chars() { assert!(ui.search_key(Key::Char(c))); }
-        ui.frame = ui.build_frame(30, 80);
-        assert_eq!(ui.match_lines.len(), 2);
-        assert!(ui.search_key(Key::Enter));
-        assert_eq!(ui.match_idx, 1);
-        assert!(ui.search_key(Key::Enter));
-        assert_eq!(ui.match_idx, 0);
-        assert!(ui.search_key(Key::Esc));
-        assert!(ui.query.is_none() && ui.match_lines.is_empty());
-    }
-
-    #[test]
-    fn highlight_splits_spans_without_losing_text() {
-        let line: DocLine = vec![("un nœud ".into(), Style::Normal), ("Kubernetes".into(), Style::Strong)];
-        let text: String = line.iter().map(|(t, _)| t.as_str()).collect();
-        let r = find_all(&text, "nœud");
-        assert_eq!(r.len(), 1);
-        let out = highlight(&line, &r);
-        assert_eq!(out.iter().map(|(t, _)| t.as_str()).collect::<String>(), text);
-        assert!(out.iter().any(|(t, s)| t == "nœud" && *s == Style::Match));
-        assert!(find_all("abc", "").is_empty());
-    }
-
-    #[test]
-    fn results_filter_keeps_only_what_to_redo_or_not_evaluated() {
-        let view = result_view(br#"{"check":{"status":"failed","passed":1,"total":4,"score":25,"max_score":100,"output_withheld":false,"criteria":[
-            {"id":"ok","state":"satisfied"},{"id":"ko","state":"unsatisfied","observation":"x"},
-            {"id":"ne","state":"not_evaluated"},{"id":"sk","state":"skipped"}]}}"#, false).unwrap();
-        let text = |f| dashboard_text(&result_lines_filtered(&view, 60, false, f));
-        let all = text(0);
-        assert!(all.contains("Ok") && all.contains("Ko") && all.contains("Sk"));
-        let redo = text(1);
-        assert!(!redo.contains("✓ Ok") && redo.contains("Ko") && redo.contains("Ne") && !redo.contains("Sk"));
-        let ne = text(2);
-        assert!(ne.contains("Ne") && !ne.contains("Ko"));
-    }
-
-    fn dashboard_text(lines: &[DocLine]) -> String {
-        lines.iter().map(|l| l.iter().map(|(t, _)| t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
-    }
-
-    #[test]
-    fn the_score_line_counts_met_criteria_from_engine_states() {
-        let view = result_view(dashboard_tests::REPORT, false).unwrap();
-        assert_eq!(criteria_summary(&view, false).unwrap(), "2/5 criteria met");
-        assert_eq!(criteria_summary(&view, true).unwrap(), "2/5 critères satisfaits");
-        let empty = result_view(br#"{"check":{"status":"passed","passed":1,"total":1,"score":100,"max_score":100,"output_withheld":false,"criteria":[]}}"#, false).unwrap();
-        assert!(criteria_summary(&empty, false).is_none());
-    }
-
-    #[test]
-    fn a_page_is_the_screen_minus_two_lines_and_the_wheel_moves_three() {
-        let mut ui = reading("null");
-        assert!(ui.body_rows > 4);
-        ui.page().max_scroll = 1000;
-        ui.page().scroll = 0;
-        let step = ui.body_rows - 2;
-        assert_eq!(ui.page_step(), step);
-        ui.down(ui.page_step());
-        assert_eq!(ui.page().scroll, step);
-        ui.wheel(1, true);
-        assert_eq!(ui.page().scroll, step + 3);
-        ui.wheel(2, false);
-        assert_eq!(ui.page().scroll, step - 3);
-        ui.wheel(100, false);
-        assert_eq!(ui.page().scroll, 0, "never below the top");
-        ui.page().scroll = 999;
-        ui.wheel(100, true);
-        assert_eq!(ui.page().scroll, 1000, "never past the end");
-    }
-
-    #[test]
-    fn a_page_is_never_zero_even_on_a_tiny_pane() {
-        let mut ui = reading("null");
-        ui.body_rows = 1;
-        assert_eq!(ui.page_step(), 1);
-        ui.body_rows = 0;
-        assert_eq!(ui.page_step(), 1);
-    }
-
-    // ── hints: ask before charging ────────────────────────────────────────────
-
-    fn available() -> Vec<u8> {
-        br#"{"schema":1,"kind":"hint","lab":"l","state":"available","position":2,"total":3,"cost":10,"spent":5}"#.to_vec()
-    }
-
-    fn details() -> HintDetails { HintDetails { position: 2, total: 3, cost: 10, spent: 5 } }
-
-    #[test]
-    fn the_cost_is_announced_before_anything_is_charged() {
-        let popup = receive_hint(Action::Hint, Some(0), &available(), true);
-        assert_eq!(popup, HintPopup::Asking(details()));
-    }
-
-    #[test]
-    fn a_revealed_hint_needs_the_reveal_question_not_the_info_one() {
-        let revealed = br#"{"schema":1,"kind":"hint","lab":"l","state":"revealed","position":2,"total":3,"cost":10,"spent":15,"text":"Check the port."}"#;
-        // The info call must never turn into a shown hint.
-        assert!(matches!(receive_hint(Action::Hint, Some(0), revealed, false), HintPopup::Message(_)));
-        match receive_hint(Action::HintReveal, Some(0), revealed, false) {
-            HintPopup::Revealed(d, text) => { assert_eq!(d.spent, 15); assert_eq!(text, "Check the port."); }
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn terminal_sequences_in_a_hint_text_are_dropped() {
-        let doc = format!(r#"{{"schema":1,"state":"revealed","position":1,"total":1,"cost":5,"spent":5,"text":"ok\u001b]8;;http://evil\u0007x"}}"#);
-        match receive_hint(Action::HintReveal, Some(0), doc.as_bytes(), true) {
-            HintPopup::Revealed(_, text) => assert_eq!(text, "okx"),
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_failed_or_foreign_answer_shows_no_hint() {
-        for (code, body) in [
-            (Some(1), available()),
-            (None, available()),
-            (Some(0), b"not json".to_vec()),
-            (Some(0), br#"{"schema":2,"state":"available"}"#.to_vec()),
-            (Some(0), br#"{"schema":1,"state":"revealed","text":"   "}"#.to_vec()),
-        ] {
-            assert!(matches!(receive_hint(Action::HintReveal, code, &body, true), HintPopup::Message(_)), "{code:?}");
-        }
-    }
-
-    #[test]
-    fn nothing_to_ask_is_said_in_plain_words() {
-        for (state, expect) in [("all_used", "utilisés"), ("none", "pas d'indice"), ("not_exercise", "ne note personne")] {
-            let body = format!(r#"{{"schema":1,"state":"{state}","total":3}}"#);
-            match receive_hint(Action::Hint, Some(0), body.as_bytes(), true) {
-                HintPopup::Message(m) => assert!(m.contains(expect), "{m}"),
-                other => panic!("{other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn only_o_or_y_charges_a_hint() {
-        for key in [Key::Char('o'), Key::Char('O'), Key::Char('y'), Key::Char('Y')] {
-            let mut ui = reading("null");
-            ui.hint = Some(HintPopup::Asking(details()));
-            assert_eq!(ui.hint_step(key), HintStep::Reveal);
-        }
-        // Enter, Esc and every other key leave the window without charging.
-        for key in [Key::Enter, Key::Esc, Key::Char('n'), Key::Char('N')] {
-            let mut ui = reading("null");
-            ui.hint = Some(HintPopup::Asking(details()));
-            assert_eq!(ui.hint_step(key), HintStep::Redraw);
-            assert!(ui.hint.is_none());
-        }
-        for key in [Key::Char(' '), Key::Up, Key::Char('x'), Key::Other] {
-            let mut ui = reading("null");
-            ui.hint = Some(HintPopup::Asking(details()));
-            assert_eq!(ui.hint_step(key), HintStep::Ignore);
-            assert!(matches!(ui.hint, Some(HintPopup::Asking(_))), "a stray key keeps the question open");
-        }
-    }
-
-    #[test]
-    fn a_shown_hint_and_a_message_close_but_never_charge() {
-        for popup in [HintPopup::Revealed(details(), "t".into()), HintPopup::Message("m".into())] {
-            for key in [Key::Esc, Key::Enter, Key::Char('q')] {
-                let mut ui = reading("null");
-                ui.hint = Some(popup.clone());
-                assert_eq!(ui.hint_step(key), HintStep::Redraw);
-                assert!(ui.hint.is_none());
-            }
-            let mut ui = reading("null");
-            ui.hint = Some(popup.clone());
-            assert_eq!(ui.hint_step(Key::Char('o')), HintStep::Ignore, "o charges nothing outside the question");
-        }
-    }
-
-    #[test]
-    fn nothing_closes_the_window_while_the_engine_works() {
-        let mut ui = reading("null");
-        ui.hint = Some(HintPopup::Working);
-        for key in [Key::Esc, Key::Enter, Key::Char('o'), Key::Char('n')] {
-            assert_eq!(ui.hint_step(key), HintStep::Ignore);
-        }
-        assert_eq!(ui.hint, Some(HintPopup::Working));
-    }
-
-    #[test]
-    fn the_window_says_the_cost_and_offers_yes_and_no() {
-        let mut ui = reading("null");
-        ui.hint = Some(HintPopup::Asking(details()));
-        let frame = ui.build_frame(30, 80);
-        let rows = frame.visible_rows().join("\n");
-        assert!(rows.contains("Hint 2/3"), "{rows}");
-        assert!(rows.contains("costs 10 pts"), "{rows}");
-        assert!(rows.contains("Already spent on hints: 5 pts"), "{rows}");
-        assert!(rows.contains("Do you really want to see it?"), "{rows}");
-        let controls: Vec<Control> = (0..30).flat_map(|r| (0..80).filter_map(move |c| Some((r, c))))
-            .filter_map(|(r, c)| frame.click(r, c)).collect();
-        assert!(controls.contains(&Control::HintYes) && controls.contains(&Control::HintNo));
-    }
-
-    #[test]
-    fn the_hint_button_is_off_while_a_window_is_open() {
-        let mut ui = reading("null");
-        assert!(ui.hint_enabled());
-        ui.hint = Some(HintPopup::Working);
-        assert!(!ui.hint_enabled());
-        ui.hint = None;
-        ui.allowed = false;
-        assert!(!ui.hint_enabled(), "no hint without permission to run commands");
-    }
-
-    #[test]
-    fn the_engine_is_asked_in_two_distinct_steps() {
-        let config = Config { python: "/p".into(), root: "/r".into(), lab: "l".into(), ..Config::default() };
-        let ask = config.argv(Action::Hint);
-        let reveal = config.argv(Action::HintReveal);
-        assert!(ask.contains(&"--info".to_owned()) && ask.contains(&"--json".to_owned()));
-        assert!(reveal.contains(&"--json".to_owned()) && !reveal.contains(&"--info".to_owned()));
-        assert_eq!(ask[3], "hint");
-        assert_eq!(reveal[3], "hint");
-    }
-
-    #[test]
-    fn long_hint_lines_wrap_inside_the_window() {
-        let mut ui = reading("null");
-        ui.hint = Some(HintPopup::Asking(details()));
-        let rows = ui.build_frame(30, 50).visible_rows();
-        let joined = rows.join("\n");
-        assert!(joined.contains("atteindre") || joined.contains("reach"), "{joined}");
-        assert!(rows.iter().all(|r| r.chars().count() <= 50));
-    }
-}
+mod tests;

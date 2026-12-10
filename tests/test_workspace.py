@@ -103,6 +103,20 @@ def test_layout_has_dashboard_role(tmp_path: Path) -> None:
     assert "command=" not in text
 
 
+def test_dashboard_layout_carries_the_theme_of_the_lab_tabs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sans `theme`, le tableau de bord restait sombre quand les labs suivaient le thème choisi."""
+    from dsoxlab.services import immersive
+
+    monkeypatch.setenv(immersive.VARIABLE_THEME, "light")
+    text = workspace._layout(tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "notice")
+    assert 'theme "light"' in text
+    monkeypatch.setenv(immersive.VARIABLE_THEME, "classic")
+    text = workspace._layout(tmp_path / "ui.wasm", tmp_path / "request.json", "demo", "notice")
+    assert 'theme "classic"' in text
+
+
 def test_push_receipt_reports_only_confirmed_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     from dsoxlab.i18n import _load
 

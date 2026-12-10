@@ -115,12 +115,34 @@ def console_windows_limitee() -> bool:
     return sous_wsl and not os.environ.get("WT_SESSION")
 
 
-def construire_config(spec: SessionSpec, root: Path) -> str:
-    """La configuration Zellij : touches de l'espace, souris, et F9 (nouveau terminal).
+def _touches_du_lab(commande: str, spec: SessionSpec, root: Path) -> str:
+    """Un lab lancé seul : F9 ouvre un second terminal, F10 et Alt+q quittent."""
+    return (
+        f"        bind \"F9\" {{ Run {commande} {{ floating true; "
+        f"cwd {_quote(str(spec.cwd or root))}; name {_quote(_('immersive_nouveau_terminal'))}; }}; }}\n"
+        '        bind "F10" "Alt q" { Quit; }\n'
+    )
 
-    F9 ouvre un terminal flottant avec la MÊME session que le terminal du lab :
-    le même répertoire et, pour un lab VM, la même connexion SSH. Il est
-    flottant pour ne pas défaire la disposition : il se ferme avec `exit`.
+
+#: L'espace de formation : plusieurs labs partagent la session, chacun dans son onglet.
+#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab, F10
+#: quitte Zellij. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
+_TOUCHES_DE_L_ESPACE = (
+    '        bind "F10" { Quit; }\n'
+    '        bind "Alt q" "F2" { GoToTab 1; }\n'
+    '        bind "Alt w" { CloseTab; }\n'
+)
+
+
+def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) -> str:
+    """La configuration Zellij : touches de l'espace, souris, et selon le profil F9 ou les onglets.
+
+    Deux profils, qui ne diffèrent que par la fin de `keybinds`. Le profil par défaut est un lab
+    lancé seul : F9 ouvre un terminal flottant avec la MÊME session que le terminal du lab (le
+    même répertoire et, pour un lab VM, la même connexion SSH), il se ferme avec `exit`. Le
+    profil `espace` est celui de la session de l'espace de formation. Il est construit ici,
+    et non en réécrivant le texte du premier : un remplacement de chaîne qui ne trouve plus sa
+    cible ne dit rien, et Alt+q quitterait Zellij sans qu'aucun test le voie.
     """
     argv = spec.command
     if spec.env:
@@ -139,10 +161,8 @@ def construire_config(spec: SessionSpec, root: Path) -> str:
         '        bind "F6" { SwitchFocus; }\n'
         '        bind "F7" { MoveFocus "Up"; }\n'
         '        bind "F8" { MoveFocus "Down"; }\n'
-        f"        bind \"F9\" {{ Run {commande} {{ floating true; "
-        f"cwd {_quote(str(spec.cwd or root))}; name {_quote(_('immersive_nouveau_terminal'))}; }}; }}\n"
-        '        bind "F10" "Alt q" { Quit; }\n'
-        "    }\n}\n"
+        + (_TOUCHES_DE_L_ESPACE if espace else _touches_du_lab(commande, spec, root))
+        + "    }\n}\n"
     )
 
 

@@ -165,6 +165,19 @@ pub fn strip_terminal(text: &str) -> String {
     out
 }
 
+/// The visible slice of a list: `room` rows are free and the cursor must stay in view. Returns
+/// `(first row to draw, number of rows)`. The list scrolls only when the cursor leaves the slice.
+pub fn window(room: usize, cursor: usize) -> (usize, usize) {
+    let count = room.max(1);
+    (cursor.saturating_sub(count - 1), count)
+}
+
+/// The one way to pick a French or an English text: `let tr = translator(fr);` then
+/// `tr("Choisir", "Choose")`. Every screen used to define this closure itself.
+pub fn translator(fr: bool) -> impl Fn(&'static str, &'static str) -> &'static str + Copy {
+    move |french, english| if fr { french } else { english }
+}
+
 pub fn clip(text: &str, width: usize) -> String {
     let mut used = 0;
     safe_line(text).chars().take_while(|c| {
@@ -657,6 +670,21 @@ fn color_sgr(out: &mut String, color: Color, fg: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_window_scrolls_only_when_the_cursor_leaves_it() {
+        assert_eq!(window(5, 0), (0, 5));
+        assert_eq!(window(5, 4), (0, 5), "the last visible row does not scroll");
+        assert_eq!(window(5, 5), (1, 5), "one past the end scrolls by one");
+        assert_eq!(window(5, 12), (8, 5));
+        assert_eq!(window(0, 3), (3, 1), "no room still shows the cursor row");
+    }
+
+    #[test]
+    fn the_translator_picks_one_language() {
+        assert_eq!(translator(true)("Choisir", "Choose"), "Choisir");
+        assert_eq!(translator(false)("Choisir", "Choose"), "Choose");
+    }
 
     #[test]
     fn exact_hitboxes_and_disabled_buttons() {

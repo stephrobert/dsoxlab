@@ -101,3 +101,23 @@ def test_hors_wsl_rien_n_est_signale(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setattr(immersive, "Path", lambda *_a: tmp_path / "absent")
 
     assert immersive.console_windows_limitee() is False
+
+
+def test_le_profil_de_l_espace_revient_au_tableau_de_bord_et_n_a_pas_de_f9() -> None:
+    """Le profil est construit, pas obtenu en réécrivant le texte d'un autre : il ne peut pas dériver."""
+    espace = immersive.construire_config(_spec(), Path("/racine"), espace=True)
+
+    assert 'bind "F10" { Quit; }' in espace
+    assert 'bind "Alt q" "F2" { GoToTab 1; }' in espace
+    assert 'bind "Alt w" { CloseTab; }' in espace
+    # Ni F9 (un terminal pour UN lab) ni l'ancienne liaison où Alt+q quitte.
+    assert 'bind "F9"' not in espace
+    assert '"F10" "Alt q"' not in espace
+
+
+def test_le_profil_du_lab_garde_f9_et_alt_q_quitte() -> None:
+    lab = immersive.construire_config(_spec(), Path("/racine"))
+
+    assert 'bind "F9"' in lab
+    assert 'bind "F10" "Alt q" { Quit; }' in lab
+    assert "GoToTab" not in lab and "CloseTab" not in lab

@@ -11,6 +11,27 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Modifié
 
+- **Le code du plugin est mutualisé et découpé, sans changer ce qui s'affiche.**
+  Un seul traducteur, une seule fenêtre de liste et un seul chemin de thème
+  remplacent leurs copies ; `main.rs` passe de 3151 à environ 1500 lignes
+  (résultats et tests dans leurs fichiers) et la mise en page empilée du tableau
+  de bord est découpée en parties nommées. Un test de référence compare 2296
+  lignes d'écrans : tout changement visuel le fait échouer.
+- **`ardoise` n'est plus listé parmi les catalogues officiels.** Il reste au
+  manifeste en brouillon : `dsoxlab catalog list` et la table du README ne le
+  montrent plus, et le contrôle du manifeste reste vert.
+- **F9 n'est plus annoncée là où elle ne fait rien.** Dans l'espace de formation,
+  la session est partagée par plusieurs labs : F9 (un terminal pour un lab) n'y est
+  pas liée, et le pied de page comme l'aide la proposaient quand même. Les deux ne
+  la montrent plus que dans un lab lancé seul.
+- **Actualiser est une action, plus un onglet.** `R Actualiser` sort de la rangée
+  des vues et passe dans la barre du bas des écrans principaux.
+- **L'espace de formation suit le thème choisi.** Il restait sombre alors que les
+  onglets de lab suivaient `DSOXLAB_IMMERSIVE_THEME`.
+- **Le test de livraison joue les commandes manquantes** : `config show/get/set/reset`,
+  `logs list/show` (aussi sur une vraie trace Ansible après un provision) et `tui`
+  (refusée hors terminal ; les écrans eux-mêmes se vérifient dans un vrai Zellij).
+
 - **Une seule apparence pour l'espace Zellij, espace de formation comme lecteur de
   lab.** Les deux écrans portent le même en-tête (la pastille `dsoxlab`, puis
   l'endroit où l'on se trouve) et dessinent chaque action comme une touche
