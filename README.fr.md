@@ -30,7 +30,13 @@ l'historique en local, par catalogue.
 > sans eux.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab en action : list-labs et show" width="820">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui : choisir un catalogue, ouvrir un lab, lire le cours et le challenge, lancer la validation, puis nettoyer le lab" width="820">
+</p>
+
+<p align="center">
+  <em>Une minute dans l'espace de formation (interface en anglais) : choisir
+  un lab, lire le cours, lancer la validation, nettoyer. Le cours est à
+  gauche, votre terminal à droite.</em>
 </p>
 
 ---
@@ -77,6 +83,52 @@ dsoxlab check premiers-pas      # les tests, et la note
 
 Le lab de démonstration a dsoxlab lui-même pour sujet, et ne demande ni VM, ni
 conteneur, ni Docker : il tourne partout où dsoxlab tourne.
+
+---
+
+## L'espace de formation
+
+`dsoxlab tui` ouvre les mêmes catalogues et les mêmes labs dans une interface
+plein écran, construite sur [Zellij](https://zellij.dev/). Elle est
+facultative : chaque écran ci-dessous a son équivalent en ligne de commande, et
+les commandes plus haut marchent sans elle.
+
+```bash
+dsoxlab doctor --fix --clients   # installe Zellij 0.45.1 dans ~/.local/bin, sans sudo
+dsoxlab tui                      # catalogues, labs et compte
+```
+
+Choisissez un catalogue, puis un lab, et lancez-le. Le lab s'ouvre dans son
+propre onglet : le cours, le challenge et vos résultats à gauche, un terminal
+dans le répertoire de travail du lab (ou sur la machine du lab, en SSH) à
+droite.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/assets/tui/catalogs-fr.png" alt="L'écran Catalogues : le catalogue installé, ceux qu'on peut installer, et les actions sur celui qui est sélectionné" width="820">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/assets/tui/labs-fr.png" alt="L'écran Labs : tous les labs du catalogue actif avec leur score, leur niveau et leur durée, et le détail du lab sélectionné" width="820">
+</p>
+
+Les mêmes touches marchent sur tous les écrans :
+
+| Touche | Effet |
+| --- | --- |
+| `1` à `5` | Catalogues, Labs, Recherche, Paramètres, Journaux |
+| `↑` `↓`, Entrée | choisir, ouvrir |
+| `s` | lancer le lab sélectionné |
+| `1` `2` `3` dans un lab | Cours, Challenge, Résultats |
+| `4` dans un lab | valider le lab et afficher la note |
+| `h` dans un lab | demander un indice, après avoir vu ce qu'il coûte |
+| Alt+q | depuis un lab, revenir à l'espace de formation ; le lab reste ouvert |
+| Échap | revenir d'un pas |
+| `q` ou F10 | quitter |
+
+Un lab peut aussi s'ouvrir directement, sans l'espace de formation :
+`dsoxlab start <lab> --immersive`. Tout ce qui concerne ce mode (souris,
+presse-papiers, WSL, second terminal) est dans le
+[guide de l'apprenant](docs/learner.fr.md#mode-immersif-expérimental).
 
 ---
 
