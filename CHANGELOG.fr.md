@@ -9,6 +9,8 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.0] - 2026-12-10
+
 ### Modifié
 
 - **Le code du plugin est mutualisé et découpé, sans changer ce qui s'affiche.**
@@ -29,7 +31,8 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 - **L'espace de formation suit le thème choisi.** Il restait sombre alors que les
   onglets de lab suivaient `DSOXLAB_IMMERSIVE_THEME`.
 - **Le test de livraison joue les commandes manquantes** : `config show/get/set/reset`,
-  `logs list/show` (aussi sur une vraie trace Ansible après un provision) et `tui`
+  `logs list/show` (un provision réussi n'écrit aucune trace Ansible : elle ne
+  s'écrit que sur échec) et `tui`
   (refusée hors terminal ; les écrans eux-mêmes se vérifient dans un vrai Zellij).
 
 - **Une seule apparence pour l'espace Zellij, espace de formation comme lecteur de
@@ -48,7 +51,10 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 - **Le petit espace de formation ressemble au grand** : même en-tête, et le bandeau
   du lab actif affiche le titre du lab au lieu de son identifiant. La
   confirmation nomme l'action et le lab en clair.
-- **L'en-tête d'un lab affiche le titre du lab** plutôt que son identifiant.
+- **L'en-tête d'un lab affiche le titre du lab** plutôt que son identifiant. Le
+  titre passe au plugin sous le nom `lab_title` : Zellij retire en silence un
+  réglage de plugin nommé `title`, et l'en-tête retombait sur l'identifiant. Un
+  test refuse désormais tout nom de réglage que Zellij réserve.
 
 ### Corrigé
 

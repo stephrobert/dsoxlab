@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-10
+
 ### Changed
 
 - **The plugin code is shared and split, with no change to what is drawn.** One
@@ -28,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The learning workspace follows the chosen theme.** It was always dark while the
   lab tabs followed `DSOXLAB_IMMERSIVE_THEME`.
 - **The delivery test plays the missing commands**: `config show/get/set/reset`,
-  `logs list/show` (also on a real Ansible trace after a provision) and `tui`
+  `logs list/show` (a successful provision writes no Ansible trace: one is
+  written only on failure) and `tui`
   (refused out of a terminal; the screens themselves are checked in a real Zellij).
 
 - **One look for the Zellij workspace, learning workspace and lab reader alike.** Both
@@ -44,7 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The small learning workspace matches the large one**: same header, and the active lab
   band shows the title of the lab instead of its identifier. The confirmation
   names the action and the lab in plain words.
-- **The lab header shows the title of the lab** rather than its identifier.
+- **The lab header shows the title of the lab** rather than its identifier. The
+  title is passed to the plugin as `lab_title`: Zellij silently drops a plugin
+  setting named `title`, so the header used to fall back to the identifier. A
+  test now refuses any setting name that Zellij reserves.
 
 ### Fixed
 
