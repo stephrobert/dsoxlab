@@ -493,7 +493,7 @@ def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
         layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
         cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd(), espace=True)
         config.write_text(cfg, encoding="utf-8")
-        result = subprocess.run([executable, "--config", str(config), "--layout", str(layout)],
+        result = subprocess.run(immersive.commande_zellij(executable, home, config, layout),
                                 env=env, check=False)
         if result.returncode:
             raise RuntimeError(_("immersive_failed", code=result.returncode))
@@ -670,7 +670,7 @@ def _handle_request(
 
 
 def ouvrir() -> None:
-    executable = immersive.verifier()
+    executable = immersive.verifier(espace=True)
     plugin = immersive.plugin_experimental()
     if plugin is None:
         raise RuntimeError(_("workspace_plugin_required"))

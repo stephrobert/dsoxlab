@@ -67,6 +67,11 @@ struct Reader {
     table: Option<Table>,
 }
 
+/// A block that shows output or a file, not a command: no copy / paste buttons on it.
+fn is_output(lang: &str) -> bool {
+    matches!(lang.trim().to_ascii_lowercase().as_str(), "text" | "txt" | "plain" | "plaintext" | "output")
+}
+
 fn text_width(text: &str) -> usize {
     UnicodeWidthStr::width(text)
 }
@@ -422,7 +427,7 @@ impl Reader {
         // Two buttons on the top border; dropped when the block is too narrow.
         let chips = [if self.fr { " copier " } else { " copy " }, if self.fr { " coller " } else { " paste " }];
         let chips_width = text_width(chips[0]) + 1 + text_width(chips[1]);
-        let with_chips = outer >= 3 + text_width(&label) + chips_width + 2;
+        let with_chips = !is_output(lang) && outer >= 3 + text_width(&label) + chips_width + 2;
         let fill = outer.saturating_sub(3 + text_width(&label) + if with_chips { chips_width + 1 } else { 0 }).max(0);
         let block = self.blocks.len();
         self.languages.push(lang.to_owned());
@@ -430,7 +435,7 @@ impl Reader {
         self.refs.insert(self.out.len(), CodeRef { block, line: None });
         let mut top = vec![("╭─".into(), Style::CodeBar), (label.clone(), Style::Note), ("─".repeat(fill), Style::CodeBar)];
         if with_chips {
-            top.extend([(chips[0].to_owned(), Style::Hint), ("─".into(), Style::CodeBar), (chips[1].to_owned(), Style::Hint), ("─".into(), Style::CodeBar)]);
+            top.extend([(chips[0].to_owned(), Style::CodeCopy), ("─".into(), Style::CodeBar), (chips[1].to_owned(), Style::CodePaste), ("─".into(), Style::CodeBar)]);
         }
         top.push(("╮".into(), Style::CodeBar));
         self.push_line(top);
@@ -639,6 +644,23 @@ mod tests {
         assert!(rows[0].starts_with("• "));
         assert!(rows[1].starts_with("  ") && !rows[1].starts_with("• "));
         assert!(rows.iter().all(|r| text_width(r) <= 20));
+    }
+
+    #[test]
+    fn a_command_block_has_its_own_coloured_copy_and_paste_buttons() {
+        let doc = render("```bash\nls -la\n```\n", 60, true);
+        let top: Vec<Style> = doc[0].iter().map(|(_, s)| *s).collect();
+        assert!(top.contains(&Style::CodeCopy) && top.contains(&Style::CodePaste));
+        assert!(!top.contains(&Style::Hint), "the buttons no longer share the grey hint style");
+    }
+
+    #[test]
+    fn an_output_block_has_no_copy_or_paste_buttons() {
+        for lang in ["text", "TXT", "plaintext", "output"] {
+            let doc = render(&format!("```{lang}\nPS1='$ '\n```\n"), 60, true);
+            let row: String = doc[0].iter().map(|(t, _)| t.as_str()).collect();
+            assert!(!row.contains("copier") && !row.contains("coller"), "{lang}: {row}");
+        }
     }
 
     #[test]

@@ -61,6 +61,12 @@ def _binaire(archive: bytes) -> bytes:
 
 def installer(version: str = VERSION_ZELLIJ, *, dossier: Path | None = None) -> str | None:
     """Installe Zellij ; rend ``None`` si tout va bien, sinon le message d'échec."""
+    systeme = platform.system()
+    if systeme != "Linux":
+        # La release téléchargée est un binaire Linux (musl). Sur macOS Intel,
+        # `machine` vaut x86_64 et passait le contrôle d'architecture : on
+        # aurait posé un exécutable que le système ne sait pas lancer.
+        return _("zellij_install_systeme", systeme=systeme or "?")
     machine = platform.machine()
     if machine not in _ARCHITECTURES:
         return _("zellij_install_architecture", machine=machine)

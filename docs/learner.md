@@ -108,8 +108,9 @@ Ansible's message. Each step is checked again right after, and the first
 failure stops everything.
 
 `--fix` sets up the KVM base. Two options widen it: `--fix --clients` adds
-Docker and Incus, and `--fix --all` installs every supported component (KVM,
-Docker, Incus, Terraform, Ansible and its collections).
+Docker, Incus and Zellij, and `--fix --all` installs every supported component (KVM,
+Docker, Incus, Zellij, Terraform, Ansible and its collections). `--fix --zellij`
+installs Zellij alone, without sudo, for `dsoxlab tui`.
 
 The same steps by hand. On **Debian or Ubuntu**:
 
@@ -201,8 +202,8 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
-Zellij is only needed by `run --immersive` and `start --immersive`; without it
-the ordinary session is used. `dsoxlab doctor --fix --clients` installs it into
+Zellij is only needed by `dsoxlab tui`, `run --immersive` and `start --immersive`;
+every lab also works without it. `dsoxlab doctor --fix --zellij` installs it alone into
 `~/.local/bin` (make sure that folder is in your `PATH`). No Debian or Ubuntu
 base repository ships it (nothing on Ubuntu 24.04). `doctor` downloads the release
 tested with dsoxlab (0.45.1) and checks its SHA256 before installing it. By hand:
@@ -467,11 +468,17 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # silence the check
 - [Running the machines a `vm` lab needs](./trainer.md)
 - [The appliance](./appliance.md), if installing the tool is not an option
 
-## Experimental immersive mode
+## Immersive mode and learning workspace (beta)
 
-Install [Zellij](https://zellij.dev/) (0.41 or newer recommended) on the
-workstation running dsoxlab, not in the VM. From an interactive terminal
-outside an existing Zellij session:
+`dsoxlab tui` and `--immersive` are in beta: they are tested and supported,
+and their keys and screens may still change between versions. Every lab
+also runs without them, from the command line.
+
+Install [Zellij](https://zellij.dev/) on the workstation running dsoxlab, not in
+the VM: `dsoxlab doctor --fix --zellij` installs the version tested with dsoxlab,
+0.45.1, without sudo (Linux only). Zellij 0.46 also works; no older version has
+been tested, and `doctor` checks none. From an interactive terminal outside an
+existing Zellij session:
 
 ```bash
 dsoxlab start --immersive       # suggested next lab, prerequisites and VM
@@ -522,7 +529,10 @@ the panel once closed: the engine only gives the next one.
 
 **Mouse and clipboard.** Zellij captures the mouse, so the right click of your
 console no longer pastes the clipboard. Hold Shift while you click or use
-Ctrl+Shift+V to paste as usual. To give the mouse back to the console, start with
+Ctrl+Shift+V to paste as usual. The pane under the mouse takes the focus, so the
+text lands in the terminal you point at, not in the course. In the course, a
+click on a command copies it, and dragging over the lines of a code block copies
+them. To give the mouse back to the console, start with
 `DSOXLAB_IMMERSIVE_MOUSE=0`: the panel buttons then answer to the keyboard only
 (`n p v s / f`).
 

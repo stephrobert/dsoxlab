@@ -26,7 +26,11 @@ show_startup_tips false
 show_release_notes false
 show_setup_screen false
 mouse_hover_tips false
+context_menu_enabled false
 """
+# `context_menu_enabled` : Zellij 0.46 ouvre un menu au clic droit, absent de la 0.45. On le
+# coupe pour garder le même espace d'une version à l'autre. La 0.45.1 ignore l'option sans
+# refuser la configuration (mesuré).
 
 #: Variable qui coupe la souris de Zellij (`0`, `false`, `non`, `off`). Sans la
 #: souris, la console garde sa sélection et son clic droit natifs (coller le
@@ -149,8 +153,11 @@ def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) ->
         argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
     commande = " ".join(_quote(a) for a in argv)
     clipboard = commande_presse_papiers()
+    souris = "true" if souris_active() else "false"
     return (
-        f"mouse_mode {'true' if souris_active() else 'false'}\n"
+        # Le focus suit la souris : un collage (Shift+clic droit, Ctrl+Shift+V) arrive dans le
+        # pane survolé, et non dans le cours resté actif. Sans souris, l'option n'a aucun effet.
+        f"mouse_mode {souris}\nfocus_follows_mouse {souris}\n"
         + _CONFIG_TETE
         + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"
@@ -166,17 +173,38 @@ def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) ->
     )
 
 
-def verifier() -> str:
-    """Refuser avant le setup si le terminal ne peut pas accueillir l'espace."""
+def commande_zellij(executable: str, dossier: Path, config: Path, disposition: Path) -> list[str]:
+    """La ligne qui lance Zellij sur la disposition de dsoxlab.
+
+    ``--config-dir`` pointe sur le dossier jetable de la session. Sans lui,
+    Zellij 0.45.1 ignore ``--layout`` sur un compte qui n'a pas de
+    ``~/.config/zellij`` : il ouvre sa disposition par défaut, un shell nu, et
+    le plugin ne se charge jamais. Mesuré le 2026-12-10 sur une VM Ubuntu
+    24.04 neuve : quatre essais sur quatre sans le dossier, aucun échec avec.
+    C'est le cas de tout débutant, et aucun poste de développement ne le voit,
+    puisque le dossier y existe depuis longtemps.
+    """
+    return [executable, "--config-dir", str(dossier), "--config", str(config),
+            "--layout", str(disposition)]
+
+
+def verifier(*, espace: bool = False) -> str:
+    """Refuser avant le setup si le terminal ne peut pas accueillir l'espace.
+
+    ``espace`` : l'appel vient de ``dsoxlab tui``. Les refus nomment alors la
+    commande tapée ; ils parlaient de ``--immersive``, une option que la
+    personne n'avait pas écrite.
+    """
+    prefixe = "tui" if espace else "immersive"
     executable = shutil.which("zellij")
     if executable is None:
-        raise RuntimeError(_("immersive_missing"))
+        raise RuntimeError(_(f"{prefixe}_missing"))
     # Nested sessions stay refused, except for the dashboard: it asked for the
     # layout in a file, and opens it as a tab of its own session.
     if os.environ.get("ZELLIJ") and not os.environ.get(VARIABLE_FICHIER_DISPOSITION):
-        raise RuntimeError(_("immersive_nested"))
+        raise RuntimeError(_(f"{prefixe}_nested"))
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        raise RuntimeError(_("immersive_tty"))
+        raise RuntimeError(_(f"{prefixe}_tty"))
     return executable
 
 
@@ -423,7 +451,7 @@ def ouvrir(executable: str, root: Path, lab: LabDefinition, target: str | None) 
             env.pop("DSOXLAB_TARGET", None)
         try:
             result = subprocess.run(
-                [executable, "--config", str(config), "--layout", str(disposition)],
+                commande_zellij(executable, Path(directory), config, disposition),
                 cwd=root,
                 env=env,
                 check=False,

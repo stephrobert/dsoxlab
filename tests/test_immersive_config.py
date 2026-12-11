@@ -75,6 +75,20 @@ def test_la_souris_reste_active_par_defaut(monkeypatch: pytest.MonkeyPatch, vale
     assert immersive.construire_config(_spec(), Path("/r")).startswith("mouse_mode true\n")
 
 
+def test_le_menu_du_clic_droit_de_zellij_046_est_coupe() -> None:
+    # Zellij 0.46 ouvre un menu au clic droit ; la 0.45.1 n'en a pas et ignore l'option.
+    assert "\ncontext_menu_enabled false\n" in immersive.construire_config(_spec(), Path("/r"))
+
+
+def test_le_focus_suit_la_souris_quand_elle_est_active(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Sans cela, un collage part dans le pane qui avait le focus (souvent le cours), et non
+    # dans le terminal survolé : mesuré sur Zellij 0.45.1.
+    monkeypatch.delenv(immersive.VARIABLE_SOURIS, raising=False)
+    assert "\nfocus_follows_mouse true\n" in immersive.construire_config(_spec(), Path("/r"))
+    monkeypatch.setenv(immersive.VARIABLE_SOURIS, "0")
+    assert "\nfocus_follows_mouse false\n" in immersive.construire_config(_spec(), Path("/r"))
+
+
 def _wsl(monkeypatch: pytest.MonkeyPatch, *, wsl: bool, terminal_windows: bool) -> None:
     monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
     monkeypatch.delenv("WT_SESSION", raising=False)
