@@ -1,7 +1,7 @@
 # L'appliance : une machine virtuelle prête à jouer
 
-**Public :** qui travaille sous Windows ou macOS et veut jouer des labs sans
-rien installer, et qui préfère une machine jetable à la sienne. **Aucune
+**Public :** qui travaille sous Windows et veut jouer des labs sans rien
+installer, et qui préfère une machine jetable à la sienne. **Aucune
 connaissance de la virtualisation n'est supposée** : cette page va du
 téléchargement au premier lab, étape par étape.
 
@@ -46,9 +46,6 @@ paquet de votre système :
 
 - **Windows** : *Windows hosts*. Double-cliquez, suivez l'assistant, acceptez
   l'installation des pilotes réseau quand Windows la demande.
-- **macOS Intel** : *macOS / Intel hosts*. Après l'installation, macOS peut
-  bloquer l'extension : ouvrez **Réglages Système → Confidentialité et
-  sécurité**, puis *Autoriser* pour Oracle.
 - **Linux** : votre gestionnaire de paquets, ou le paquet de la page.
 
 L'*Extension Pack* proposé n'est **pas nécessaire** ici.
@@ -63,8 +60,8 @@ publiée. Autrement dit : prenez la dernière, il n'y a rien à vérifier.
 
 | Fichier | Pour | Éprouvé |
 | --- | --- | --- |
-| `dsoxlab-appliance-<version>.ova` | VirtualBox — Windows, Linux, Mac Intel | oui : import, démarrage, bureau |
-| la même `.ova` | VMware Workstation et Fusion | pas directement ; l'OVF valide contre le schéma DMTF et déclare ce que VMware attend |
+| `dsoxlab-appliance-<version>.ova` | VirtualBox — Windows, Linux | oui : import, démarrage, bureau |
+| la même `.ova` | VMware Workstation | pas directement ; l'OVF valide contre le schéma DMTF et déclare ce que VMware attend |
 | `dsoxlab-appliance-<version>.qcow2` | QEMU/KVM, libvirt, Proxmox | oui |
 | `SHA256SUMS` | vérifier ce qu'on a téléchargé | — |
 
@@ -83,15 +80,14 @@ Get-FileHash .\dsoxlab-appliance-<version>.ova -Algorithm SHA256
 ```
 
 ```bash
-# macOS et Linux
+# Linux
 shasum -a 256 dsoxlab-appliance-<version>.ova
 ```
 
 La valeur affichée doit être celle que `SHA256SUMS` donne pour ce fichier. Si
 elle diffère, le téléchargement est incomplet ou altéré : recommencez-le.
 
-Les deux images sont **x86-64**. Voir [Apple Silicon](#apple-silicon-m1-m4)
-plus bas.
+Les deux images sont **x86-64**. Voir [macOS](#macos) plus bas.
 
 **Seuls les deux derniers jeux d'images sont conservés.** Les releases plus
 anciennes gardent leur page, leur changelog et leurs distributions Python, mais
@@ -315,28 +311,15 @@ le diagnostic et ouvre l'issue au bon endroit.
 
 ---
 
-## Apple Silicon (M1-M4)
+## macOS
 
-**L'appliance ne tourne pas sur un Mac Apple Silicon**, et prétendre le
-contraire coûterait un après-midi. Les deux images sont x86-64 ; Parallels,
-VMware Fusion et UTM virtualisent de l'arm64 sur ces machines et n'émulent pas
-une autre architecture à une vitesse utilisable. UTM sait émuler du x86-64 par
-l'interpréteur de QEMU, à environ un dixième de la vitesse native : de quoi
-regarder un démarrage, pas de quoi jouer un lab.
+**dsoxlab ne fonctionne pas sous macOS pour le moment**, ni l'outil, ni
+l'appliance, sur un Mac Intel comme sur un Mac Apple Silicon. Rien n'y a été
+éprouvé, et cette page ne propose donc aucune voie.
 
-Une image arm64 est la réponse évidente, et elle est prévue plutôt que faite,
-pour deux raisons qu'il vaut mieux connaître :
-
-- les runners arm64 hébergés par GitHub **n'exposent pas `/dev/kvm`**, donc la
-  CI devrait construire cette image en émulation, pendant des heures ;
-- la virtualisation imbriquée sur Apple Silicon n'existe qu'à partir du **M3**
-  avec macOS 15 ou plus récent. Même avec une image arm64, les labs `vm`
-  resteraient donc hors de portée sur la plupart des Mac ; seuls les labs
-  `shell` tourneraient.
-
-En attendant, sur un Mac Apple Silicon, installez l'outil :
-`uv tool install dsoxlab`. Tous les labs `shell` fonctionnent, c'est-à-dire
-tout le catalogue Terraform et une bonne part des autres.
+Sur Apple Silicon, l'obstacle est connu : les deux images sont x86-64, et
+Parallels, VMware Fusion et UTM virtualisent de l'arm64 sur ces machines.
+L'émulation x86-64 de QEMU tourne à environ un dixième de la vitesse native.
 
 ---
 
