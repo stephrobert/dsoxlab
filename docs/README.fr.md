@@ -39,6 +39,7 @@ l'appliance.
 | [Les invariants du projet](./design-principles.fr.md) | Les invariants, chacun avec l'incident qui l'a révélé et le test qui le tient — et ce que le projet promet à qui l'intègre |
 | [Les décisions d'architecture](./decisions/README.fr.md) | Pourquoi chaque choix durable a été fait : son contexte, ce qui a été écarté, ce qu'il coûte et ce qui l'inverserait |
 | [La marque](./brand.fr.md) | Nom, logo et conditions d'usage |
+| [Enregistrer les démos](./recording-demos.fr.md) | Refaire la démo du README et les captures de l'espace de formation avec vhs : clics, positions, vérification des images |
 
 Les contributeurs ont [CONTRIBUTING.fr.md](../CONTRIBUTING.fr.md) : installation,
 contrôles de qualité, carte de l'architecture et conventions de commit.

@@ -38,6 +38,7 @@ dsoxlab does not work on macOS for now: neither the tool nor the appliance.
 | [Design principles](./design-principles.md) | The invariants, each with the incident that revealed it and the test that holds it — and what the project promises to whoever integrates it |
 | [Architecture decisions](./decisions/README.md) | Why each durable choice was made: its context, what was rejected, what it costs and what would reverse it |
 | [The mark](./brand.md) | Name, logo and their usage terms |
+| [Recording the demos](./recording-demos.md) | Redo the README demo and the workspace screenshots with vhs: clicks, positions, checking frames |
 
 Contributors have [CONTRIBUTING.md](../CONTRIBUTING.md): setup, quality gates,
 architecture map and commit conventions.

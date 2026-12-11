@@ -3,8 +3,8 @@
 # Requires uv and Zellij on the PATH (`dsoxlab doctor --fix --clients` installs
 # Zellij), plus network access: the tape installs dsoxlab 0.13.2 from PyPI and
 # the applications-ia catalog in a throwaway directory under ~/.cache.
-# The README GIF is recorded as a `student` account in a throwaway container,
-# so that no path of the recording machine shows on screen.
+# The method (clicks, measuring positions, checking frames) is in
+# docs/recording-demos.md.
 Output docs/demo.gif
 
 Set Shell "bash"
