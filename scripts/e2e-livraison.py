@@ -515,6 +515,14 @@ def phase_hors_catalogue(p: Poste) -> None:
     p.dx("install")
     p.dx("vm", "list")
     p.dx("infra", "origin", "--all", "--json", verifier=json_ou(lambda d: None))
+    # La fenêtre Ressources (#443) : trois sources, chacune avec un état de
+    # mesure ; une sonde muette se dit « not_measured », jamais vide.
+    p.dx("infra", "resources")
+    p.dx("infra", "resources", "--json", verifier=json_ou(
+        lambda d: None if isinstance(d, dict) and d.get("schema") == 1
+        and {s.get("type") for s in d.get("sources", [])} == {"kvm", "incus", "docker"}
+        and all(s.get("status") in ("measured", "absent", "not_measured") for s in d["sources"])
+        else "inventaire sans ses trois sources ou sans état de mesure"))
     p.dx("support", "--json", verifier=json_ou(lambda d: None))
     p.dx("support", "--engine", "--issue", "--print", "--yes", verifier=contient("https://"))
     p.dx("list-labs", verifier=contient("dsoxlab demo"),
