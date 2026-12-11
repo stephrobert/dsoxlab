@@ -1020,7 +1020,8 @@ impl Dashboard {
             return true;
         }
         // Alt+q goes back to this tab from a lab tab, so the dashboard quits on its own key.
-        // It asks first, like F10 (Zellij's Quit): one key must not close every lab tab.
+        // It asks first: one key must not close every lab tab. F10 is bound to Zellij's
+        // Quit and still quits at once.
         if key == Key::Char('q') && !self.search {
             self.confirmation = Some(Request { action: "quit", catalog: "@quit".into(), lab: String::new(), target: None });
             return true;

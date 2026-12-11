@@ -45,9 +45,10 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   nouvel état, « tenté », avec sa meilleure note. `progress --json` ajoute un
   compte `passed` à côté d'`attempted`. `next` ne change pas : il passe
   toujours au lab suivant dès qu'un lab est noté.
-- **`q` demande confirmation avant de quitter l'espace de formation, comme
-  F10.** F10 demandait confirmation, `q` fermait d'un coup tous les onglets de
-  lab. Les deux demandent désormais ; Esc garde l'espace ouvert.
+- **`q` demande confirmation avant de quitter l'espace de formation.** Sur le
+  tableau de bord, `q` fermait d'un coup tous les onglets de lab. Il demande
+  désormais confirmation, et Esc garde l'espace ouvert. F10 quitte
+  encore aussitôt dans cette version.
 
 ## [0.13.2] - 2026-12-11
 
