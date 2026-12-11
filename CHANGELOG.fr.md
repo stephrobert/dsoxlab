@@ -9,7 +9,63 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.1] - 2026-12-10
+
+### Modifié
+
+- **`dsoxlab tui` et `--immersive` passent en bêta**, et ne sont plus
+  expérimentaux : testés et maintenus, avec des touches et des écrans qui
+  peuvent encore changer d'une version à l'autre. L'aide et le guide de
+  l'apprenant le disent ; la section du guide devient « Mode immersif et espace
+  de formation (bêta) ».
+
+### Ajouté
+
+- **`doctor --fix --zellij` installe Zellij seul**, le seul composant dont
+  `dsoxlab tui` a besoin : la release éprouvée avec dsoxlab (0.45.1), somme
+  SHA256 contrôlée, dans `~/.local/bin`, sans sudo. Rien d'autre n'entre au
+  plan : ni Docker, ni Incus, ni KVM, pas même une étape requise qui manque au
+  catalogue. `--fix --clients` installait Zellij aussi, mais avec Docker et
+  Incus par sudo. `--zellij` est refusé sans `--fix`, et avec `--clients` ou
+  `--all`, qui le contiennent déjà.
+
+### Corrigé
+
+- **Sur un compte neuf, `dsoxlab tui` ouvrait un shell nu au lieu de l'espace
+  de formation.** Zellij 0.45.1, la version qu'installe `doctor`, ignore
+  `--layout` quand `~/.config/zellij` n'existe pas : il ouvrait sa disposition
+  par défaut et le plugin ne se chargeait jamais. Mesuré sur une VM Ubuntu
+  24.04 neuve, quatre fois sur quatre ; un poste de développement ne le voit
+  jamais, le dossier y existe. dsoxlab passe désormais `--config-dir` (le
+  dossier jetable de la session) à chaque Zellij qu'il lance, `tui` comme
+  `--immersive`.
+- **`doctor` affiche la commande qui installe Zellij seul** quand il manque :
+  `dsoxlab doctor --fix --zellij`. Seul `--fix --clients` s'affichait.
+- **`dsoxlab tui` nomme la commande tapée quand il refuse.** Sans Zellij, dans
+  une session Zellij ou hors d'un terminal interactif, il parlait de
+  `--immersive`, une option que personne n'avait écrite, et renvoyait vers
+  zellij.dev. Il donne désormais `dsoxlab doctor --fix --zellij`, et rappelle
+  que chaque lab se joue aussi sans lui (`dsoxlab start <lab>`). Les messages
+  de `--immersive` donnent la même commande.
+- **L'installateur de Zellij refuse hors de Linux.** La release téléchargée
+  est un binaire Linux ; sur un Mac à processeur Intel, le contrôle
+  d'architecture passait, et un exécutable que macOS ne sait pas lancer aurait
+  été installé.
+- **Le guide de l'apprenant donne la version de Zellij éprouvée** (0.45.1 ;
+  la 0.46 fonctionne aussi) au lieu de « 0.41 ou plus récente », qu'aucun test
+  n'appuyait, et précise que `doctor` ne contrôle aucune version minimale.
+- **Le message d'un type de lab non pris en charge n'exige plus un lab VM** :
+  les labs shell s'ouvrent aussi en mode immersif.
+
 ## [0.13.0] - 2026-12-10
+
+### Ajouté
+
+- **`dsoxlab tui` : l'espace de formation.** Catalogues, labs, recherche,
+  réglages et journaux dans une seule interface Zellij plein écran ; `s` lance
+  le lab sélectionné dans son propre onglet (cours, challenge et résultats à
+  gauche, terminal du lab à droite), Alt+q y revient. Cette entrée manquait
+  aux notes de la 0.13.0.
 
 ### Modifié
 

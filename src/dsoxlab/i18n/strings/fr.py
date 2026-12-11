@@ -129,8 +129,8 @@ STRINGS: dict[str, str] = {
     "opt_use_reset":      "Efface le contexte actif.",
     "opt_target":         "Nom de la cible d'exécution par défaut (doit matcher runtime.targets[].name dans lab.yaml).",
     "opt_run_target":     "Cible pour cette exécution (override le défaut de 'use'). Doit matcher un runtime.targets[].name.",
-    "opt_run_immersive": "Ouvre un espace Zellij local avec cours, challenge, validation et terminal (expérimental).",
-    "immersive_missing": "Zellij est absent. Installez-le depuis https://zellij.dev/ ou relancez sans --immersive.",
+    "opt_run_immersive": "Ouvre un espace Zellij local avec cours, challenge, validation et terminal (bêta).",
+    "immersive_missing": "Zellij est absent. Installez-le avec : dsoxlab doctor --fix --zellij (sans sudo), ou relancez sans --immersive.",
     "immersive_plugin_missing": "Le plugin WASM local indiqué par DSOXLAB_ZELLIJ_PLUGIN est introuvable. Vérifiez le chemin ou retirez cette variable.",
     "immersive_plugin_invalid": "Le fichier du plugin ne possède pas un en-tête WebAssembly valide.",
     "immersive_nouveau_terminal": "Terminal 2",
@@ -140,8 +140,11 @@ STRINGS: dict[str, str] = {
         "(F9 ouvre un second terminal, F10 quitte).",
     "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
     "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
+    "tui_missing": "Zellij est absent. Installez-le avec : dsoxlab doctor --fix --zellij (sans sudo). Chaque lab se joue aussi sans lui : dsoxlab start <lab>.",
+    "tui_nested": "Quittez la session Zellij actuelle avant de lancer dsoxlab tui.",
+    "tui_tty": "L'espace de formation nécessite un terminal interactif.",
     "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
-    "immersive_vm_only": "Le mode immersif expérimental nécessite un lab VM avec session SSH.",
+    "immersive_vm_only": "Le mode immersif ne prend pas en charge le type de ce lab : relancez-le sans --immersive.",
     "immersive_challenge": "Challenge",
     "immersive_course": "Cours",
     "immersive_check": "Validation - Entrée pour lancer",
@@ -198,7 +201,7 @@ STRINGS: dict[str, str] = {
     "workspace_push_failed": "Envoi échoué ({code})",
     "workspace_push_written": "Envoi confirmé : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
     "workspace_push_current": "Déjà à jour : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
-    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte).",
+    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte). Bêta.",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
         "besoin, puis la session. Chaque étape est annoncée avec la commande "
@@ -1155,6 +1158,8 @@ Chaque lab déclare :
                        Chaque étape est revérifiée ; le premier échec arrête tout.
     [dim]--yes[/dim]                Lance le plan sans demander (nécessaire sans terminal).
     [dim]--clients[/dim]            Avec --fix, installe aussi Docker, Incus et Zellij facultatifs.
+    [dim]--zellij[/dim]             Avec --fix, installe Zellij seul, pour dsoxlab tui : sans sudo,
+                       rien d'autre n'est installé.
     [dim]--all[/dim]                Avec --fix, installe tous les composants pris en charge :
                        KVM, Docker, Incus, Terraform, Ansible et ses collections.
     [dim]-v[/dim]                   Chaque contrôle, et les mises en garde des lignes vertes.
@@ -1785,6 +1790,7 @@ hors ligne, elle se tait.
     "doctor_tout_pret": 'Tout est prêt. {count} contrôles requis passent.',
     "doctor_tout_pret_1": 'Tout est prêt. 1 contrôle requis passe.',
     "doctor_facultatif_installe": 'Facultatif ici, installé : {items}',
+    "doctor_zellij_seul": 'Zellij seul, pour dsoxlab tui (sans sudo) : dsoxlab doctor --fix --zellij',
     "doctor_facultatif_absent": 'Facultatif ici : {items}. Les installer aussi : dsoxlab doctor --fix --clients',
     "doctor_mises_en_garde": '{count} mises en garde sur des lignes vertes : dsoxlab doctor -v',
     "doctor_mises_en_garde_1": '1 mise en garde sur une ligne verte : dsoxlab doctor -v',
@@ -1874,6 +1880,7 @@ hors ligne, elle se tait.
         "zellij est installé dans {dossier} mais ce dossier n'est pas dans votre PATH",
     "zellij_install_trop_gros": "le fichier téléchargé est plus gros que prévu",
     "zellij_install_archive_sans_binaire": "l'archive ne contient aucun binaire zellij",
+    "zellij_install_systeme": "Zellij ne s'installe ici que sous Linux ({systeme}) : la release que télécharge dsoxlab est un binaire Linux. Installez Zellij selon ses propres instructions, https://zellij.dev/documentation/installation",
     "zellij_install_architecture":
         "aucune release de Zellij pour l'architecture {machine} : installez-le à la main",
     "zellij_install_echec": "installation de zellij impossible : {detail}",
@@ -2045,7 +2052,9 @@ hors ligne, elle se tait.
     "opt_doctor_yes": 'Avec --fix : lancer le plan sans demander de confirmation',
     "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus, Zellij)',
     "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
-    "doctor_profil_sans_fix": '--clients et --all choisissent seulement ce que --fix installe : ajoutez --fix.',
+    "opt_doctor_zellij": 'Avec --fix : installer Zellij seul (pour dsoxlab tui), sans sudo et sans aucun autre composant',
+    "doctor_zellij_exclusif": '--zellij installe Zellij seul : ne le combinez pas avec --clients ou --all, qui le contiennent déjà.',
+    "doctor_profil_sans_fix": '--clients, --all et --zellij choisissent seulement ce que --fix installe : ajoutez --fix.',
     "fix_plan_composants": 'Composants du playbook : {composants} (ce qui est déjà en place n\'est pas modifié)',
     "opt_doctor_verbose": 'Montrer chaque contrôle, et les mises en garde des lignes vertes',
     "fix_plan_titre": 'Plan : {count} étape(s). Chacune est revérifiée juste après ; arrêt au premier échec.',

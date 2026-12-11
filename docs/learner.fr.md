@@ -112,8 +112,9 @@ d'Ansible. Chaque étape est revérifiée juste après, et le premier échec arr
 tout.
 
 `--fix` installe le socle KVM. Deux options l'élargissent : `--fix --clients`
-ajoute Docker et Incus, et `--fix --all` installe tous les composants pris en
-charge (KVM, Docker, Incus, Terraform, Ansible et ses collections).
+ajoute Docker, Incus et Zellij, et `--fix --all` installe tous les composants pris en
+charge (KVM, Docker, Incus, Zellij, Terraform, Ansible et ses collections).
+`--fix --zellij` installe Zellij seul, sans sudo, pour `dsoxlab tui`.
 
 Les mêmes étapes à la main. Sur **Debian ou Ubuntu** :
 
@@ -207,8 +208,8 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
-Zellij ne sert qu'à `run --immersive` et `start --immersive` ; sans lui, la
-session ordinaire reste utilisée. `dsoxlab doctor --fix --clients` l'installe
+Zellij ne sert qu'à `dsoxlab tui`, `run --immersive` et `start --immersive` ;
+chaque lab se joue aussi sans lui. `dsoxlab doctor --fix --zellij` l'installe seul
 dans `~/.local/bin` (ce dossier doit être dans votre `PATH`). Aucun dépôt de
 base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04). `doctor`
 télécharge la release éprouvée avec dsoxlab (0.45.1) et contrôle sa somme SHA256 avant de
@@ -479,9 +480,13 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
 
-## Mode immersif expérimental
+## Mode immersif et espace de formation (bêta)
 
-Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
+`dsoxlab tui` et `--immersive` sont en bêta : ils sont testés et maintenus,
+et leurs touches comme leurs écrans peuvent encore changer d'une version à
+l'autre. Chaque lab se joue aussi sans eux, en ligne de commande.
+
+Installez [Zellij](https://zellij.dev/) sur le poste qui exécute dsoxlab, pas dans la VM : `dsoxlab doctor --fix --zellij` installe la version éprouvée avec dsoxlab, la 0.45.1, sans sudo (Linux seulement). Zellij 0.46 fonctionne aussi ; aucune version plus ancienne n'a été testée, et `doctor` n'en contrôle aucune. Dans un terminal interactif, hors d'une session Zellij existante :
 
 ```bash
 dsoxlab start --immersive       # prochain lab suggéré, prérequis et VM

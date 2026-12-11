@@ -129,8 +129,8 @@ STRINGS: dict[str, str] = {
     "opt_lang":          "Language for lab content (e.g.: en, fr). Overrides auto-detection.",
     "opt_target":        "Default execution target name (must match runtime.targets[].name in lab.yaml).",
     "opt_run_target":    "Execution target for this run (overrides --target from 'use'). Must match a runtime.targets[].name.",
-    "opt_run_immersive": "Open a local Zellij workspace with course, challenge, checks and terminal (experimental).",
-    "immersive_missing": "Zellij is missing. Install it from https://zellij.dev/ or run without --immersive.",
+    "opt_run_immersive": "Open a local Zellij workspace with course, challenge, checks and terminal (beta).",
+    "immersive_missing": "Zellij is missing. Install it with: dsoxlab doctor --fix --zellij (no sudo), or run without --immersive.",
     "immersive_plugin_missing": "The local WASM plugin specified by DSOXLAB_ZELLIJ_PLUGIN is missing. Check the path or unset the variable.",
     "immersive_plugin_invalid": "The plugin file does not have a valid WebAssembly header.",
     "immersive_nouveau_terminal": "Terminal 2",
@@ -140,8 +140,11 @@ STRINGS: dict[str, str] = {
         "(F9 opens a second terminal, F10 quits).",
     "immersive_nested": "Leave the existing Zellij session before running --immersive.",
     "immersive_tty": "Immersive mode requires an interactive terminal.",
+    "tui_missing": "Zellij is missing. Install it with: dsoxlab doctor --fix --zellij (no sudo). Every lab also works without it: dsoxlab start <lab>.",
+    "tui_nested": "Leave the existing Zellij session before running dsoxlab tui.",
+    "tui_tty": "The learning workspace requires an interactive terminal.",
     "immersive_invalid_argument": "An argument contains control characters incompatible with KDL.",
-    "immersive_vm_only": "Experimental immersive mode requires a VM lab with an SSH session.",
+    "immersive_vm_only": "Immersive mode does not support this lab's runtime: run it without --immersive.",
     "immersive_challenge": "Challenge",
     "immersive_course": "Course",
     "immersive_check": "Check - Enter to run",
@@ -197,7 +200,7 @@ STRINGS: dict[str, str] = {
     "workspace_push_failed": "Push failed ({code})",
     "workspace_push_written": "Push confirmed: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
     "workspace_push_current": "Already up to date: {added} added, {duplicates} duplicates, {excluded} excluded, {total} on portal",
-    "cmd_tui_help": "Open the interactive learning workspace (catalogs, labs and account).",
+    "cmd_tui_help": "Open the interactive learning workspace (catalogs, labs and account). Beta.",
     "cmd_start_help":
         "Play a lab end to end: context, prerequisites, infrastructure if needed, "
         "then the session. Every step is announced with the single command that "
@@ -1136,6 +1139,8 @@ Each lab declares:
                        Each step is checked again; the first failure stops.
     [dim]--yes[/dim]                Run the plan without asking (needed without a terminal).
     [dim]--clients[/dim]            With --fix, also install the optional Docker, Incus and Zellij.
+    [dim]--zellij[/dim]             With --fix, install Zellij alone, for dsoxlab tui: no sudo,
+                       nothing else installed.
     [dim]--all[/dim]                With --fix, install every supported component: KVM,
                        Docker, Incus, Terraform, Ansible and its collections.
     [dim]-v[/dim]                   Every check, and the warnings on green lines.
@@ -1753,6 +1758,7 @@ silent.
     "doctor_tout_pret": 'Everything is ready. {count} required checks pass.',
     "doctor_tout_pret_1": 'Everything is ready. 1 required check passes.',
     "doctor_facultatif_installe": 'Optional here, installed: {items}',
+    "doctor_zellij_seul": 'Zellij alone, for dsoxlab tui (no sudo): dsoxlab doctor --fix --zellij',
     "doctor_facultatif_absent": 'Optional here: {items}. Install them too: dsoxlab doctor --fix --clients',
     "doctor_mises_en_garde": '{count} warnings on green lines: dsoxlab doctor -v',
     "doctor_mises_en_garde_1": '1 warning on a green line: dsoxlab doctor -v',
@@ -1842,6 +1848,7 @@ silent.
         "zellij is installed in {dossier} but that folder is not in your PATH",
     "zellij_install_trop_gros": "the downloaded file is larger than expected",
     "zellij_install_archive_sans_binaire": "the archive holds no zellij binary",
+    "zellij_install_systeme": "Zellij is only installed on Linux here ({systeme}): the release dsoxlab downloads is a Linux binary. Install Zellij by its own instructions, https://zellij.dev/documentation/installation",
     "zellij_install_architecture":
         "no Zellij release for the {machine} architecture: install it by hand",
     "zellij_install_echec": "could not install zellij: {detail}",
@@ -1998,7 +2005,9 @@ silent.
     "opt_doctor_yes": 'With --fix: run the plan without asking for confirmation',
     "opt_doctor_clients": 'With --fix: also install the optional components (Docker, Incus, Zellij)',
     "opt_doctor_all": 'With --fix: install every supported component (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
-    "doctor_profil_sans_fix": '--clients and --all only choose what --fix installs: add --fix.',
+    "opt_doctor_zellij": 'With --fix: install Zellij alone (for dsoxlab tui), without sudo and without any other component',
+    "doctor_zellij_exclusif": '--zellij installs Zellij alone: do not combine it with --clients or --all, which already include it.',
+    "doctor_profil_sans_fix": '--clients, --all and --zellij only choose what --fix installs: add --fix.',
     "fix_plan_composants": 'Playbook components: {composants} (already in place: left unchanged)',
     "opt_doctor_verbose": 'Show every check, and the warnings on green lines',
     "fix_plan_titre": 'Plan: {count} step(s). Each one is checked again right after; the first failure stops everything.',
