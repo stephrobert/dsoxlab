@@ -148,10 +148,7 @@ def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) ->
     et non en réécrivant le texte du premier : un remplacement de chaîne qui ne trouve plus sa
     cible ne dit rien, et Alt+q quitterait Zellij sans qu'aucun test le voie.
     """
-    argv = spec.command
-    if spec.env:
-        argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
-    commande = " ".join(_quote(a) for a in argv)
+    commande = " ".join(_quote(a) for a in _argv_de_session(spec))
     clipboard = commande_presse_papiers()
     souris = "true" if souris_active() else "false"
     return (
@@ -302,8 +299,24 @@ def _plugin_pane(
     )
 
 
-def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None, title: str = "") -> str:
-    """A passive full-width pane; no interpreter or repository access supplied."""
+def _argv_de_session(spec: SessionSpec) -> list[str]:
+    """La commande du terminal de travail, son environnement compris (préfixe `env`)."""
+    argv = spec.command
+    if spec.env:
+        argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
+    return argv
+
+
+def _chrome_pane(
+    plugin: Path, role: str, lab_id: str, target: str | None, title: str = "",
+    session: tuple[SessionSpec, Path] | None = None,
+) -> str:
+    """A passive full-width pane; no interpreter or repository access supplied.
+
+    `session` : pour la barre au-dessus du terminal, la commande et le dossier du terminal
+    de travail. Son bouton « Scinder » rouvre la MÊME session dans un terminal placé
+    dessous : même dossier pour un lab shell, même connexion SSH pour un lab VM.
+    """
     fields = {
         "tabs": "true" if _dans_un_tableau_de_bord() else "false",
         "role": role,
@@ -313,8 +326,25 @@ def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None, title
         "lang": langue_a_transmettre(),
         "theme": theme_actif(),
     }
+    if role == "header":
+        # Le bouton « ? Aide » ouvre l'aide dans un pane flottant : le même plugin, rôle `help`.
+        fields["self_url"] = "file:" + str(plugin)
+        # La version en cours, affichée à gauche du bouton d'aide.
+        from .. import __version__
+
+        fields["version"] = __version__
+    if session is not None:
+        spec, root = session
+        argv = _argv_de_session(spec)
+        for mot in argv:
+            _quote(mot)  # refuse un caractère de contrôle, comme pour le terminal lui-même
+        fields["split_cmd"] = json.dumps(argv, ensure_ascii=False)
+        fields["split_cwd"] = str(spec.cwd or root)
     config = "".join(f"        {key} {_quote(value)}\n" for key, value in fields.items())
-    height = 5 if role == "header" and logo_actif() else 1
+    # La barre au-dessus du terminal prend DEUX lignes : Zellij trace la bordure du terminal
+    # voisin sur la dernière ligne d'un pane sans cadre placé dans un split. Avec une seule
+    # ligne, la barre n'était jamais visible (mesuré sur Zellij 0.45.1 et 0.46.1).
+    height = 5 if role == "header" and logo_actif() else 2 if role == "pastebar" else 1
     return (
         f'pane size={height} borderless=true {{\n'
         f"    plugin location={_quote('file:' + str(plugin))} {{\n"
@@ -324,17 +354,25 @@ def _chrome_pane(plugin: Path, role: str, lab_id: str, target: str | None, title
 
 def _terminal_pane(name: str, spec: SessionSpec, root: Path, flags: str) -> str:
     """Apply the session environment only to its own process, not to check."""
-    argv = spec.command
-    if spec.env:
-        argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
-    return _pane(name, argv, spec.cwd or root, flags)
+    return _pane(name, _argv_de_session(spec), spec.cwd or root, flags)
+
+
+def _titre_court(nom: str) -> str:
+    """Le titre d'un terminal sans ses raccourcis : « Terminal local - F6 … » donne « Terminal local »."""
+    return nom.split(" - ", 1)[0].strip() or nom
 
 
 def _terminaux(
     root: Path, spec: SessionSpec, additional: tuple[tuple[str, SessionSpec], ...],
-    *, primary_name: str | None,
+    *, primary_name: str | None, court: bool = False,
 ) -> str:
+    """Les terminaux du lab. `court` : la barre du bas affiche déjà les raccourcis, le titre
+    du panneau ne les répète pas. Sans elle (disposition sans plugin), il reste le seul
+    endroit qui dit comment quitter, et garde donc ses raccourcis."""
     name = primary_name or _("immersive_terminal")
+    if court:
+        name = _titre_court(name)
+        additional = tuple((_titre_court(label), session) for label, session in additional)
     if not additional:
         return _terminal_pane(name, spec, root, "focus=true")
     return (
@@ -357,15 +395,16 @@ def construire_layout(
     `title` est le titre du lab : l'en-tête l'affiche à la place de l'identifiant,
     comme le fait le tableau de bord. Les commandes, elles, gardent `lab_id`.
     """
-    terminal = _terminaux(root, spec, additional, primary_name=primary_name)
+    chrome = plugin is not None and chrome_actif()
+    terminal = _terminaux(root, spec, additional, primary_name=primary_name, court=chrome)
     if plugin is not None:
-        chrome = chrome_actif()
         reader = _plugin_pane(plugin, root, lab_id, target, draft=draft, global_chrome=chrome, title=title)
         if chrome:
             # A one-row bar above the terminal: the paste button lives next to where the text lands.
             terminal = (
                 'pane split_direction="horizontal" {\n'
-                + _chrome_pane(plugin, "pastebar", lab_id, target, title) + terminal + "}\n"
+                + _chrome_pane(plugin, "pastebar", lab_id, target, title, session=(spec, root))
+                + terminal + "}\n"
             )
         body = '    pane split_direction="vertical" {\n' + reader + terminal + "    }\n"
         if chrome:

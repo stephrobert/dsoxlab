@@ -592,6 +592,107 @@ mod layout_tests {
     }
 
     #[test]
+    fn the_paste_bar_offers_a_split_only_with_a_session_command() {
+        let mut ui = Ui::default();
+        ui.config.role = "pastebar".into();
+        ui.config.lang = "fr".into();
+        // No session command in the layout: the button is shown greyed and does nothing.
+        let (frame, rows) = rendered(&mut ui, 1, 80);
+        let at = rows[0].find("Scinder le terminal").expect("bouton absent");
+        assert_eq!(frame.click(0, at), None);
+        ui.config.split_cmd = vec!["bash".into()];
+        let (frame, rows) = rendered(&mut ui, 1, 80);
+        let at = rows[0].find("Scinder le terminal").unwrap();
+        assert_eq!(frame.click(0, at), Some(Control::Split));
+        // A narrow pane keeps the button on the single row, with a short label.
+        let (frame, rows) = rendered(&mut ui, 1, 36);
+        let at = rows[0].find("Scinder").expect("libellé court absent");
+        assert_eq!(frame.click(0, at), Some(Control::Split));
+    }
+
+    #[test]
+    fn the_header_has_a_help_button_at_the_right_end_of_the_band() {
+        let mut ui = Ui::default();
+        ui.config.role = "header".into();
+        ui.config.lang = "fr".into();
+        ui.config.lab = "demo".into();
+        // Without its own address the header cannot open the help: no button.
+        let (_, rows) = rendered(&mut ui, 5, 100);
+        assert!(!rows.iter().any(|r| r.contains("Aide")));
+        ui.config.self_url = "file:/x/dsoxlab-ui.wasm".into();
+        let (frame, rows) = rendered(&mut ui, 5, 100);
+        let (row, line) = rows.iter().enumerate().find(|(_, r)| r.contains("Aide")).expect("bouton Aide absent");
+        assert!(line.contains("DSOXLab"), "sur la ligne de la bande : {line}");
+        let col = unicode_width::UnicodeWidthStr::width(&line[..line.find("Aide").unwrap()]);
+        assert_eq!(frame.click(row as isize, col), Some(Control::Help));
+        assert!(col > 80, "à droite : colonne {col}");
+        // The running version sits just left of the button.
+        ui.config.version = "1.2.3".into();
+        let (_, rows) = rendered(&mut ui, 5, 100);
+        let line = rows.iter().find(|r| r.contains("Aide")).unwrap();
+        assert!(line.contains("v1.2.3  ?  Aide"), "{line}");
+    }
+
+    #[test]
+    fn the_help_pane_shows_the_logo_the_sections_and_a_close_button() {
+        let mut ui = Ui::default();
+        ui.config.role = "help".into();
+        ui.config.lang = "fr".into();
+        let (frame, rows) = rendered(&mut ui, 40, 100);
+        let text = rows.join("\n");
+        assert!(text.contains("Aide de l'espace de formation"));
+        assert!(text.contains("Bienvenue dans DSOXLab"));
+        assert!(ui.help_max > 0, "l'aide dépasse un écran de 40 lignes : elle défile");
+        // Further down, the split section.
+        ui.help_scroll = ui.help_max / 2;
+        let (_, plus_bas) = rendered(&mut ui, 40, 100);
+        assert!(plus_bas.join("\n").contains("Scinder le terminal"));
+        ui.help_scroll = 0;
+        let (frame, rows) = rendered(&mut ui, 40, 100);
+        let (row, line) = rows.iter().enumerate().find(|(_, r)| r.contains("Fermer")).unwrap();
+        let col = unicode_width::UnicodeWidthStr::width(&line[..line.find("Fermer").unwrap()]);
+        assert_eq!(frame.click(row as isize, col), Some(Control::CloseHelp));
+        ui.config.lang = "en".into();
+        let (_, rows) = rendered(&mut ui, 40, 100);
+        assert!(rows.join("\n").contains("Welcome to DSOXLab"));
+    }
+
+    #[test]
+    fn the_split_opens_the_lab_session_below_the_focused_terminal() {
+        use zellij_tile::prelude::{actions::Action as Zellij, Direction};
+        let mut config = Config::default();
+        assert!(split_action(&config, "Terminal 2").is_none(), "sans commande, rien à ouvrir");
+        config.split_cmd = vec!["ssh".into(), "-F".into(), "/tmp/cfg".into(), "web1.lab".into()];
+        config.split_cwd = "/home/student/lab".into();
+        let Some(Zellij::NewTiledPane { direction, command: Some(run), pane_name, near_current_pane, .. })
+            = split_action(&config, "Terminal 2") else { panic!("pas un NewTiledPane") };
+        assert_eq!(direction, Some(Direction::Down));
+        assert!(!near_current_pane, "relatif au pane focalisé, pas au plugin");
+        assert_eq!(pane_name.as_deref(), Some("Terminal 2"));
+        assert_eq!(run.command, PathBuf::from("ssh"));
+        assert_eq!(run.args, ["-F", "/tmp/cfg", "web1.lab"]);
+        assert_eq!(run.cwd, Some(PathBuf::from("/home/student/lab")));
+    }
+
+    #[test]
+    fn the_split_targets_the_focused_terminal_else_the_first() {
+        // (id, is_plugin, is_focused, is_selectable, is_suppressed)
+        let panes = [(7, true, false, false, false), (3, false, false, true, false), (5, false, true, true, false)];
+        assert_eq!(split_target(&panes), Some(5));
+        let panes = [(7, true, true, true, false), (3, false, false, true, false), (5, false, false, true, false)];
+        assert_eq!(split_target(&panes), Some(3));
+        assert_eq!(split_target(&[(7, true, true, true, false)]), None);
+    }
+
+    #[test]
+    fn a_malformed_session_command_offers_no_split() {
+        let map = BTreeMap::from([("split_cmd".to_string(), "pas du json".to_string())]);
+        assert!(Config::from_map(&map).split_cmd.is_empty());
+        let map = BTreeMap::from([("split_cmd".to_string(), r#"["env","A=1","bash"]"#.to_string())]);
+        assert_eq!(Config::from_map(&map).split_cmd, ["env", "A=1", "bash"]);
+    }
+
+    #[test]
     fn words_are_not_cut_and_indent_is_kept() {
         let lines = wrap("un exemple de phrase assez longue\n    commande indentée qui dépasse", 16);
         assert!(lines.iter().all(|l| l.chars().count() <= 16));

@@ -29,11 +29,13 @@ def test_chaque_demande_de_droits_passe_la_liste_commune() -> None:
     assert set(appels) == {"&PERMISSIONS"}, appels
 
 
-def test_la_liste_commune_porte_les_sept_droits() -> None:
+def test_la_liste_commune_porte_les_huit_droits() -> None:
     texte = (SOURCE / "main.rs").read_text(encoding="utf-8")
     bloc = re.search(r"const PERMISSIONS: \[PermissionType; (\d+)\] = \[(.*?)\];", texte, re.DOTALL)
     assert bloc is not None
     droits = set(re.findall(r"PermissionType::(\w+)", bloc.group(2)))
-    assert int(bloc.group(1)) == len(droits) == 7
+    assert int(bloc.group(1)) == len(droits) == 8
+    # RunActionsAsUser : le bouton « Scinder » de la barre ouvre un pane par Action::NewTiledPane.
     assert {"RunCommands", "WriteToStdin", "WriteToClipboard", "OpenTerminalsOrPlugins",
-            "ReadApplicationState", "ChangeApplicationState", "MessageAndLaunchOtherPlugins"} == droits
+            "ReadApplicationState", "ChangeApplicationState", "MessageAndLaunchOtherPlugins",
+            "RunActionsAsUser"} == droits

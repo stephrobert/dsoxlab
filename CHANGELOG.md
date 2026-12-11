@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-11
+
+### Added
+
+- **Split a lab's terminal.** The bar above the terminal carries a
+  "s Split the terminal" button. A click cuts the terminal in two: the top one
+  stays, a "Terminal 2" opens below and takes the focus. It reopens the same
+  session as the lab's terminal: the same folder for a shell lab, the same SSH
+  connection for a VM lab. You can edit a file at the top and type commands
+  at the bottom. `exit` closes the bottom terminal. The plugin asks for one more
+  permission for this, "run actions" (`RunActionsAsUser`): Zellij asks once.
+- **A complete help, on every screen.** A "? Help" button at the top right, on
+  the learning workspace as on a lab's tab, and the `?` key in the learning
+  workspace. The help presents DSOXLab and what you get from it, how a lab
+  works, getting started and the workspace tabs, the lab screen, a first lab
+  step by step, copy and paste, the split terminal, results, hints, moving
+  around, the account and a "when something goes wrong" table, with text
+  diagrams. In a lab it opens in a floating pane; in the learning workspace it
+  takes the screen while you read. Esc or `q` closes it.
+- **The running version shows in the header**, left of the help button.
+
+### Changed
+
+- **The learning workspace header reads "Your learning workspace".**
+- **A lab terminal's title no longer repeats the shortcuts**: "Local terminal"
+  or "SSH", since the bottom bar already shows them. Without the plugin, where
+  there is no bottom bar, the title keeps its shortcuts.
+
+### Fixed
+
+- **The bar above the terminal was never visible.** Zellij drew the
+  terminal's border over the single row of this borderless pane: the "Paste the
+  copied code" button existed since 0.13.0 without anyone seeing it. The bar now
+  takes two rows (measured on Zellij 0.45.1 and 0.46.1).
+- **The running lab's row is no longer shifted one column** in the lab list.
+  Its `▶` mark has an emoji form some terminals draw two cells wide; it becomes
+  `►`, which has none.
+
 ## [0.13.1] - 2026-12-11
 
 ### Changed

@@ -502,6 +502,19 @@ bottom bar does not offer it, so open a terminal from the lab tab itself). In th
 move one line, Page Up/Down, Space and `b` move one screen (minus two lines), the
 wheel moves three lines per notch, Home and End jump to the ends.
 
+**Splitting the terminal.** The "s Split the terminal" button, in the bar
+above a lab's terminal, opens a "Terminal 2" below the first one, with the same
+session: the same folder for a shell lab, the same SSH connection for a VM lab.
+You edit a file at the top and type your commands at the bottom. `exit` closes
+the bottom terminal. This button also works in the learning workspace, where F9
+is not bound.
+
+**Help.** The "? Help" button, at the top right of every screen, opens the full
+help: what DSOXLab is, how a lab works, getting started, copy and paste, the
+split terminal, the keys and a "when something goes wrong" table. In the
+learning workspace, the `?` key opens it too. Esc or `q` closes it. The dsoxlab
+version shows just left of the button.
+
 **Leaving.** The same three keys mean the same thing on every screen:
 
 | Key | Where | Effect |

@@ -256,6 +256,7 @@ enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
     Global, GlobalHit(usize), CopyGuide, CheckUpdates, Admin(AdminView), AdminRow(usize), AdminAction(&'static str),
+    Help,
 }
 
 #[derive(Clone, Debug)]
@@ -284,6 +285,15 @@ fn short_url(url: &str, width: usize) -> String {
 
 #[derive(Default)]
 pub struct Dashboard {
+    // The help button shows only when the layout passed this plugin's address. The help is
+    // drawn inside this pane: a floating pane opened from the workspace's tab stays hidden
+    // (measured on Zellij 0.45.1), while the dashboard already fills the window.
+    self_url: String,
+    theme_name: String,
+    version: String,
+    help_open: bool,
+    help_scroll: usize,
+    help_max: usize,
     python: String,
     root: String,
     mailbox: String,
@@ -318,7 +328,8 @@ pub struct Dashboard {
 impl Dashboard {
     pub fn from_map(map: &BTreeMap<String, String>) -> Self {
         let get = |key: &str| map.get(key).cloned().unwrap_or_default();
-        Self { python: get("python"), root: get("root"), mailbox: get("mailbox"),
+        Self { self_url: get("self_url"), theme_name: get("theme"), version: ui::safe_line(&get("version")),
+            python: get("python"), root: get("root"), mailbox: get("mailbox"),
             panes: get("panes") != "false", floating: get("pane_mode") != "tiled",
             selected: get("selected"), focus_lab: get("focus_lab"), lang: get("lang"), theme: Theme::parse(&get("theme")), notice: get("notice"),
             catalog_view: get("view") != "labs",
@@ -431,12 +442,12 @@ impl Dashboard {
             ("layout_file".into(), layout.into())]);
         if self.floating { open_command_pane_floating(command, None, context); }
         else { open_command_pane(command, context); }
-        self.notice = format!("▶ {title}");
+        self.notice = format!("► {title}");
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     fn open_pane_argv(&mut self, argv: &[String], title: &str, layout: &str) {
-        self.notice = format!("▶ {title} ({} args, {})", argv.len(), layout);
+        self.notice = format!("► {title} ({} args, {})", argv.len(), layout);
     }
 
     /// The lab's layout was written by the CLI: read it, then open it as a tab of this session.
@@ -604,6 +615,8 @@ impl Dashboard {
     }
 
     fn activate(&mut self, intent: Intent) {
+        // The help needs no data and no command: it answers even while a refresh runs.
+        if matches!(intent, Intent::Help) { self.help_open = true; return; }
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
@@ -636,6 +649,7 @@ impl Dashboard {
                 self.notice = format!("{} {url}", if self.fr() { "Lien du guide copié :" } else { "Guide link copied:" });
             },
             Intent::CheckUpdates => self.check_updates(),
+            Intent::Help => {}
             Intent::Request(action) => self.request(action),
             Intent::Confirm => self.confirm(),
             Intent::Cancel => self.confirmation = None,
@@ -645,6 +659,20 @@ impl Dashboard {
     }
 
     fn key(&mut self, key: Key) -> bool {
+        if self.help_open {
+            match key {
+                Key::Esc | Key::Char('q') | Key::Char('?') => self.help_open = false,
+                Key::Down | Key::Char('j') => self.help_scroll += 1,
+                Key::Up | Key::Char('k') => self.help_scroll = self.help_scroll.saturating_sub(1),
+                Key::Char(' ') => self.help_scroll += 10,
+                Key::Char('b') => self.help_scroll = self.help_scroll.saturating_sub(10),
+                Key::Home => self.help_scroll = 0,
+                Key::End => self.help_scroll = self.help_max,
+                _ => return false,
+            }
+            self.help_scroll = self.help_scroll.min(self.help_max);
+            return true;
+        }
         if self.pending || !self.allowed { return false; }
         if self.confirmation.is_some() {
             match key {
@@ -690,6 +718,7 @@ impl Dashboard {
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
             Key::Char('/') => self.activate(Intent::Search),
+            Key::Char('?') => self.activate(Intent::Help),
             Key::Char('f') => self.activate(Intent::Filter),
             Key::Char('R') => self.activate(Intent::Refresh),
             Key::Char('U') => self.activate(Intent::CheckUpdates),
@@ -800,6 +829,12 @@ impl Dashboard {
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 return self.key(crate::key_of(key.bare_key));
             }
+            Event::Mouse(Mouse::LeftClick(row, col)) if self.help_open => {
+                if self.frame.click(row, col) != Some(Control::CloseHelp) { return false; }
+                self.help_open = false;
+            }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.help_open => self.help_scroll = self.help_scroll.saturating_sub(n.max(1) * 3),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.help_open => self.help_scroll = (self.help_scroll + n.max(1) * 3).min(self.help_max),
             Event::Mouse(Mouse::LeftClick(row, col)) => {
                 if let Some(Control::Dashboard(i)) = self.frame.click(row, col) {
                     if let Some(intent) = self.actions.get(i).cloned() { self.activate(intent); }
@@ -853,6 +888,13 @@ impl Dashboard {
     }
 
     /// A key cap and its label, as in the wide layout's menus and the lab reader.
+    /// `? Aide` at the right end of the band: the same button as on the lab header.
+    fn help_button(frame: &mut Frame, actions: &mut Vec<Intent>, row: usize, fr: bool, version: &str) {
+        let label = ui::translator(fr)("Aide", "Help");
+        let control = Self::push(actions, Intent::Help);
+        frame.band_end(row, version, "?", label, control);
+    }
+
     fn act(actions: &mut Vec<Intent>, frame: &mut Frame, key: &str, label: &str,
            action: Intent, enabled: bool, primary: bool) {
         frame.action(key, label, Self::push(actions, action), enabled, primary);
@@ -984,10 +1026,14 @@ impl Dashboard {
 
     pub fn build(&mut self, rows: usize, cols: usize) -> Frame {
         let mut frame = Frame::themed(rows, cols, self.theme, None);
+        if self.help_open {
+            self.actions.clear();
+            return crate::help_page(frame, rows, cols, self.theme, self.fr(), &mut self.help_scroll, &mut self.help_max);
+        }
         let mut actions = Vec::new();
         let fr = self.fr();
         let tr = ui::translator(fr);
-        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
+        frame.brand_bar(tr("Votre espace de formation", "Your learning workspace"));
         if rows < 16 || cols < 32 {
             frame.line(tr(" Agrandir le terminal", " Enlarge the terminal"), Style::Warn);
             self.actions.clear();
@@ -1065,7 +1111,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok,
+        Self::chrome(&mut frame, &mut actions, (!self.self_url.is_empty()).then_some(self.version.as_str()), fr, ready, cat_ok,
             if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
         Self::active_banner(&mut frame, data, fr);
 
@@ -1166,7 +1212,9 @@ impl Dashboard {
                     "passed" => ("✓", Style::Good), "failed" => ("✗", Style::Bad), "new" => ("○", Style::Muted), _ => ("?", Style::Warn),
                 };
                 let running = data.active_lab.as_deref() == Some(l.id.as_str());
-                let (mark, tone) = if running { ("▶", Style::Warn) } else { (mark, tone) };
+                // `►`, not `▶`: the latter has an emoji form that some terminals draw two
+                // cells wide, which pushed the whole row of the running lab one column right.
+                let (mark, tone) = if running { ("►", Style::Warn) } else { (mark, tone) };
                 let score = l.best.as_ref().map(|s| format!("{}/{}", s.score, s.max)).unwrap_or_else(|| "—".into());
                 frame.item(&[
                     (format!("{mark} "), tone),
@@ -1264,7 +1312,7 @@ impl Dashboard {
     }
 
     /// Segmented header and tab bar shared by every wide screen (rows 0 and 1).
-    fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, fr: bool,
+    fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, help: Option<&str>, fr: bool,
               ready: bool, cat_ok: bool, active: Tab) {
         let cols = frame.width();
         let tr = ui::translator(fr);
@@ -1283,7 +1331,8 @@ impl Dashboard {
         }
         // The same band as the stacked layout and the lab reader, beside the logo when it shows.
         frame.region(title_row, offset, cols);
-        frame.brand_bar(tr("Espace de formation", "Learning workspace"));
+        frame.brand_bar(tr("Votre espace de formation", "Your learning workspace"));
+        if let Some(version) = help { Self::help_button(frame, actions, title_row, fr, version); }
         if logo { frame.region(tabs_row, 0, cols); icon(frame, 2); }
         frame.region(tabs_row, offset, cols);
         frame.tab(tr("1 Catalogues", "1 Catalogs"), Self::push(actions, Intent::Catalogs), active == Tab::Catalogs, ready);
@@ -1305,7 +1354,7 @@ impl Dashboard {
         let hint = if fr { "r Reprendre · x Nettoyer" } else { "r Resume · x Clean" };
         let cols = frame.width();
         frame.region(frame.row(), 0, cols);
-        let label = if fr { " ▶ LAB ACTIF " } else { " ▶ ACTIVE LAB " };
+        let label = if fr { " ► LAB ACTIF " } else { " ► ACTIVE LAB " };
         frame.span(label, Style::Active);
         // On a narrow screen the title wins over the reminder of the keys.
         let used = UnicodeWidthStr::width(label) + 1;
@@ -1393,7 +1442,7 @@ impl Dashboard {
         let Some(data) = self.data.as_ref() else { return frame; };
         let Some(req) = self.confirmation.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, fr, false, cat_ok,
+        Self::chrome(&mut frame, &mut actions, (!self.self_url.is_empty()).then_some(self.version.as_str()), fr, false, cat_ok,
             if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
         frame.newline();
         let w = (cols.saturating_sub(8)).min(84);
@@ -1445,7 +1494,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok,
+        Self::chrome(&mut frame, &mut actions, (!self.self_url.is_empty()).then_some(self.version.as_str()), fr, ready, cat_ok,
             if view == AdminView::Settings { Tab::Settings } else { Tab::Logs });
         self.status_line(&mut frame, fr);
         frame.full_width();
@@ -1538,7 +1587,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok, Tab::Search);
+        Self::chrome(&mut frame, &mut actions, (!self.self_url.is_empty()).then_some(self.version.as_str()), fr, ready, cat_ok, Tab::Search);
         self.status_line(&mut frame, fr);
         frame.full_width();
         let y = frame.row();
@@ -1843,6 +1892,23 @@ mod tests {
     }
 
     #[test]
+    fn the_learning_workspace_has_the_help_button_at_the_right_of_its_band() {
+        let data = br#"{"schema":1,"selected":"demo","catalogs":[{"id":"demo","title":"Linux","installed":true,"managed":true,"active":true,"description":"","repository":"","progress":{"total":1,"attempted":0,"passed":0,"failed":0,"unknown":0}}],"labs":[],"account":{"state":"unavailable","portal":""},"error":null}"#;
+        let mut d = Dashboard { allowed: true, lang: "fr".into(), ..Dashboard::default() };
+        d.receive(data);
+        assert!(!d.build(36, 120).visible_rows().iter().any(|r| r.contains("Aide")), "sans adresse, pas de bouton");
+        d.self_url = "file:/x/dsoxlab-ui.wasm".into();
+        let frame = d.build(36, 120);
+        let rows = frame.visible_rows();
+        let (row, line) = rows.iter().enumerate().find(|(_, r)| r.contains("Aide")).expect("bouton Aide absent");
+        assert!(line.contains("Votre espace de formation"), "sur la bande : {line}");
+        let col = unicode_width::UnicodeWidthStr::width(&line[..line.find("Aide").unwrap()]);
+        assert!(col > 90, "à droite : colonne {col}");
+        let Some(Control::Dashboard(i)) = frame.click(row as isize, col) else { panic!("pas cliquable") };
+        assert!(matches!(d.actions[i], Intent::Help));
+    }
+
+    #[test]
     fn global_search_scopes_duplicate_lab_ids() {
         let mut d = Dashboard { allowed: true, global_view: true, ..Dashboard::default() };
         d.receive(br#"{"schema":1,"selected":"a","catalogs":[],"labs":[],"search_index":[{"catalog":"linux","id":"same","title":"Services","section":"linux","level":"l1","kind":"lab","skills":["systemd"],"difficulty":"","state":"new"},{"catalog":"kubernetes","id":"same","title":"Services","section":"network","level":"l1","kind":"lab","skills":["kube-proxy"],"difficulty":"","state":"passed"}],"account":{"state":"unavailable","portal":""},"error":null}"#);
@@ -1927,7 +1993,7 @@ mod tests {
         d.open_pane(b"not json");
         assert!(d.notice.contains("Invalid"));
         d.open_pane(br#"{"schema":1,"accepted":true,"title":"start lab","argv":["/usr/bin/python3","-c","x","start"]}"#);
-        assert!(d.notice.starts_with("▶ start lab"));
+        assert!(d.notice.starts_with("► start lab"));
         let map = BTreeMap::from([("panes".into(), "false".into()), ("pane_mode".into(), "tiled".into())]);
         let d = Dashboard::from_map(&map);
         assert!(!d.panes && !d.floating);
@@ -1977,7 +2043,7 @@ mod tests {
         let (_, wide) = preview_rows(36, 120, "dashboard");
         let (_, small) = preview_rows(22, 70, "dashboard");
         for rows in [&wide, &small] {
-            assert!(rows.iter().any(|r| r.contains("⬢ DSOXLab   Espace de formation")), "{rows:?}");
+            assert!(rows.iter().any(|r| r.contains("⬢ DSOXLab   Votre espace de formation")), "{rows:?}");
             // The title of the active lab, never its bare identifier.
             let band = rows.iter().find(|r| r.contains("LAB ACTIF")).unwrap();
             assert!(band.contains("DEMONSTRATION Permissions et utilisateurs"), "{band}");

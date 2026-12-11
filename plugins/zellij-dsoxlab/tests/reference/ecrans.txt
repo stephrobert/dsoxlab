@@ -1,17 +1,17 @@
 ### dashboard dashboard 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
  Tentés 3/7  ·  Validés 2  ·  À reprendre 1
 ██████████████████████████████████▎                    2/7 · 28 %
 ╭ Labs · 7 ───────────────────────────────────────────────── 1/7 ╮╭ Détails ───────────────────────────────────────────╮
 │  / rechercher   f Tous                                         ││ DEMONSTRATION Services systemd                     │
 │      Score  Titre                                    Niv Durée ││ linux / l1 · B1 · lab · 30m                        │
 │ ✓  100/100  DEMONSTRATION Services systemd           l1    30m ││                                                    │
-│ ▶   40/100  DEMONSTRATION Permissions et utilisateur l1    30m ││ ✓ Validé · 100/100                                 │
+│ ►   40/100  DEMONSTRATION Permissions et utilisateur l1    30m ││ ✓ Validé · 100/100                                 │
 │ ○        —  DEMONSTRATION Gestion des paquets        l1    30m ││ █████████████████████100/100 █████████████████████ │
 │ ○        —  DEMONSTRATION Réseau et pare-feu         l2    30m ││ Compétences : systemd, journalctl                  │
 │ ○        —  DEMONSTRATION Stockage LVM               l2    30m ││  Guide : exemple.fr/guides/a  (clic : copier)      │
@@ -38,18 +38,18 @@
 
 ### dashboard dashboard 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
  Tentés 3/7  ·  Validés 2  ·  À reprendre 1
 ████████████████████████████▋                2/7 · 28 %
 ╭ Labs · 7 ────────────────────────────────────── 1/7 ╮╭ Détails ──────────────────────────────────╮
 │  / rechercher   f Tous                              ││ DEMONSTRATION Services systemd            │
 │      Score  Titre                         Niv Durée ││ linux / l1 · B1 · lab · 30m               │
 │ ✓  100/100  DEMONSTRATION Services system l1    30m ││                                           │
-│ ▶   40/100  DEMONSTRATION Permissions et  l1    30m ││ ✓ Validé · 100/100                        │
+│ ►   40/100  DEMONSTRATION Permissions et  l1    30m ││ ✓ Validé · 100/100                        │
 │ ○        —  DEMONSTRATION Gestion des paq l1    30m ││ █████████████████100/100 ████████████████ │
 │ ○        —  DEMONSTRATION Réseau et pare- l2    30m ││ Compétences : systemd, journalctl         │
 │ ○        —  DEMONSTRATION Stockage LVM    l2    30m ││  Guide : exemp…guides/a  (clic : copier)  │
@@ -69,10 +69,10 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard dashboard 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  DEMONSTRATION Linux
  Tentés 3/7 · Validés 2 · À reprendre 1
 ████████████████████
@@ -93,10 +93,10 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard dashboard 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
- ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
+ ► LAB ACTIF  DEMONSTRATION Permissions et uti
  DEMONSTRATION Linux
  Tentés 3/7 · Validés 2 · À reprendre 1
 █████████████▏
@@ -112,11 +112,11 @@
 
 ### dashboard catalogs 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
  Tentés 3/19  ·  Validés 2  ·  À reprendre 1
 ████████████▋                                         2/19 · 10 %
 ╭ Catalogues · 3 ────────────────────────────────────────────────╮╭ Détails ───────────────────────────────────────────╮
@@ -150,11 +150,11 @@
 
 ### dashboard catalogs 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
  Tentés 3/19  ·  Validés 2  ·  À reprendre 1
 ██████████▌                                 2/19 · 10 %
 ╭ Catalogues · 3 ─────────────────────────────────────╮╭ Détails ──────────────────────────────────╮
@@ -181,10 +181,10 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard catalogs 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
- ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  e  Catalogue externe  A  Tout mettre à jour
  Choisir un catalogue (↑↓ puis Entrée)
  Validés 2/19 · Tentés 3 · À reprendre 1
@@ -205,10 +205,10 @@ Vérifié · 2026-12-09 18:00
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard catalogs 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
- ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
+ ► LAB ACTIF  DEMONSTRATION Permissions et uti
  e  Catalogue externe  A  Tout mettre à jour
  Choisir un catalogue (↑↓ puis Entrée)
  Validés 2/19 · Tentés 3 · À reprendre 1
@@ -224,7 +224,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard search 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -262,7 +262,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard search 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -293,7 +293,7 @@ Vérifié · 2026-12-09 18:00
  /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
 
 ### dashboard search 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  Recherche dans les catalogues installés
   / demo
@@ -317,7 +317,7 @@ Vérifié · 2026-12-09 18:00
  /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
 
 ### dashboard search 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
  Recherche dans les catalogues installés
   / demo
@@ -336,7 +336,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard settings 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -374,7 +374,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard settings 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -405,7 +405,7 @@ Vérifié · 2026-12-09 18:00
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard settings 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Préférences effectives · valeur / provenance
  lang = fr [user]
@@ -429,7 +429,7 @@ Env: DSOXLAB_LANG
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard settings 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Préférences effectives · valeur / provenance
  lang = fr [user]
@@ -448,7 +448,7 @@ Env: DSOXLAB_LANG
 
 ### dashboard logs 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -486,7 +486,7 @@ Env: DSOXLAB_LANG
 
 ### dashboard logs 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -517,7 +517,7 @@ Env: DSOXLAB_LANG
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard logs 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-181500-setup
@@ -541,7 +541,7 @@ ansible-20261209-181500-setup
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard logs 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-1
@@ -560,7 +560,7 @@ ansible-20261209-181500-setup
 
 ### dashboard confirm 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -598,7 +598,7 @@ ansible-20261209-181500-setup
 
 ### dashboard confirm 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -629,7 +629,7 @@ ansible-20261209-181500-setup
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  Confirmer l'action
  Lancer le lab · DEMONSTRATION Réseau et pare-feu · DEMONSTRATION Linu
 github.com/exemple/linux-training
@@ -653,7 +653,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  Confirmer l'action
  Lancer le lab · DEMONSTRATION Réseau et pare-
 github.com/exemple/linux-training
@@ -672,7 +672,7 @@ github.com/exemple/linux-training
 
 ### dashboard confirm-clean 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -710,7 +710,7 @@ github.com/exemple/linux-training
 
 ### dashboard confirm-clean 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -741,7 +741,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm-clean 70x22
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  Confirmer l'action
  Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs · DEMONST
 github.com/exemple/linux-training
@@ -765,7 +765,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm-clean 46x16
- ⬢ DSOXLab   Espace de formation
+ ⬢ DSOXLab   Votre espace de formation
  Confirmer l'action
  Nettoyer le lab · DEMONSTRATION Permissions e
 github.com/exemple/linux-training
@@ -1431,7 +1431,7 @@ github.com/exemple/linux-training
  F6  Changer de panneau   Alt+q  Quitter
 
 ### reader classic pastebar 100x30
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -1463,7 +1463,7 @@ github.com/exemple/linux-training
 
 
 ### reader classic pastebar 79x30
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -1495,7 +1495,7 @@ github.com/exemple/linux-training
 
 
 ### reader classic pastebar 75x24
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -1521,7 +1521,7 @@ github.com/exemple/linux-training
 
 
 ### reader classic pastebar 46x16
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder
 
 
 
@@ -2187,7 +2187,7 @@ github.com/exemple/linux-training
  F6  Changer de panneau   F10  Quitter
 
 ### reader tabs pastebar 100x30
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -2219,7 +2219,7 @@ github.com/exemple/linux-training
 
 
 ### reader tabs pastebar 79x30
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -2251,7 +2251,7 @@ github.com/exemple/linux-training
 
 
 ### reader tabs pastebar 75x24
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder le terminal
 
 
 
@@ -2277,4 +2277,4 @@ github.com/exemple/linux-training
 
 
 ### reader tabs pastebar 46x16
- v  Coller le code copié dans ce terminal
+ v  Coller le code copié  s  Scinder

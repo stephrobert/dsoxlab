@@ -17,6 +17,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 pub enum Control {
     Challenge, Course, Results, Check, Guide, Help, CloseHelp, Prev, Next, Paste, Search, Filter,
     Hint, HintYes, HintNo, Targets, Terminal(u32), NativeSelection, Dashboard(usize), Retry,
+    Split,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -462,6 +463,22 @@ impl Frame {
         self.span(if self.theme == Theme::Classic { " DSOXLab " } else { " ⬢ DSOXLab " }, Style::Active);
         self.span(&format!("  {} ", safe_line(context)), Style::Header);
         self.newline();
+    }
+
+    /// The right end of the brand band: the running version, then one button (help, close).
+    /// Dropped when the band is too narrow to keep its title readable.
+    pub fn band_end(&mut self, row: usize, version: &str, key: &str, label: &str, control: Control) {
+        let version = if version.is_empty() { String::new() } else { format!(" v{} ", safe_line(version)) };
+        let version_w = UnicodeWidthStr::width(version.as_str());
+        let width = Self::action_width(key, label) + 1;
+        let cols = self.cols;
+        if cols <= width + version_w + 24 { return; }
+        let after = self.row;
+        self.region(row, cols - width - version_w, cols);
+        if !version.is_empty() { self.span(&version, Style::Header); }
+        self.action(key, label, control, true, false);
+        self.region(after, 0, cols);
+        self.full_width();
     }
 
     /// One action, drawn the same way everywhere: the key cap of the status
