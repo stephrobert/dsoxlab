@@ -313,6 +313,7 @@ fn action_label(fr: bool, action: &'static str) -> &'static str {
         "resource_pause" => ("Mettre la ressource en pause", "Pause the resource"),
         "resource_start" => ("Démarrer la ressource", "Start the resource"),
         "resource_destroy" => ("Détruire la ressource", "Destroy the resource"),
+        "quit" => ("Quitter DSOXLab", "Quit DSOXLab"),
         other => (other, other),
     };
     if fr { f } else { e }
@@ -860,6 +861,12 @@ impl Dashboard {
     }
 
     fn confirm(&mut self) {
+        if self.confirmation.as_ref().is_some_and(|r| r.action == "quit") {
+            self.confirmation = None;
+            #[cfg(target_arch = "wasm32")]
+            quit_zellij();
+            return;
+        }
         let Some(req) = self.confirmation.as_ref() else { return };
         let Some(target) = self.request_target(req) else { return };
         let Some(req) = self.confirmation.take() else { return };
@@ -1013,8 +1020,11 @@ impl Dashboard {
             return true;
         }
         // Alt+q goes back to this tab from a lab tab, so the dashboard quits on its own key.
-        #[cfg(target_arch = "wasm32")]
-        if key == Key::Char('q') && !self.search { quit_zellij(); return false; }
+        // It asks first, like F10 (Zellij's Quit): one key must not close every lab tab.
+        if key == Key::Char('q') && !self.search {
+            self.confirmation = Some(Request { action: "quit", catalog: "@quit".into(), lab: String::new(), target: None });
+            return true;
+        }
         if self.admin_view.is_some() { return self.admin_key(key); }
         if self.global_view { return self.global_key(key); }
         if self.search {
@@ -1763,7 +1773,7 @@ impl Dashboard {
             (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
             (format!(" {}", self.request_summary(req, fr)), Style::Normal),
         ];
-        if let Some(c) = self.catalog().filter(|_| req.catalog != "@resources") {
+        if let Some(c) = self.catalog().filter(|_| !matches!(req.catalog.as_str(), "@resources" | "@quit")) {
             out.push((c.repository.clone(), Style::Muted));
             if matches!(req.action, "login" | "logout" | "push") {
                 if let Some(d) = &self.data { out.push((d.account.portal.clone(), Style::Note)); }
@@ -1775,6 +1785,8 @@ impl Dashboard {
             "install" | "install_external" => out.push(warn(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog.")),
             "show_log" => out.push(warn(" Trace locale potentiellement sensible. Ne pas partager sans relecture.", " Potentially sensitive local trace. Review before sharing.")),
             "update_all" => out.push(warn(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs.")),
+            "quit" => out.push(warn(" Les onglets de lab se ferment. Les machines des labs restent allumées.",
+                " The lab tabs close. The lab machines keep running.")),
             "resource_destroy" => out.push(warn(" Attention : la ressource et ses disques sont supprimés, sans retour possible.",
                 " Warning: the resource and its disks are removed, with no way back.")),
             _ => {}
@@ -2294,6 +2306,21 @@ mod tests {
         assert!(d.key(Key::Char('a')));
         assert!(d.confirmation.is_none(), "stop is reversible: no confirmation");
         assert!(d.pending, "the pane request is on its way");
+    }
+
+    #[test]
+    fn q_asks_before_quitting_like_f10() {
+        let mut d = Dashboard::demo("dashboard");
+        assert!(d.key(Key::Char('q')));
+        let req = d.confirmation.as_ref().expect("q asks first");
+        assert_eq!(req.action, "quit");
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("Quitter DSOXLab") && text.contains("restent allumées"), "{text}");
+        assert!(d.key(Key::Esc));
+        assert!(d.confirmation.is_none(), "Esc keeps the workspace open");
+        d.key(Key::Char('q'));
+        assert!(d.key(Key::Enter));
+        assert!(d.confirmation.is_none() && !d.pending, "Enter quits, without any host command");
     }
 
     #[test]
