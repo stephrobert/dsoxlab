@@ -43,9 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validated. A lab with a score but no success shows a new state, "attempted",
   with its best score. `progress --json` adds a `passed` count next to
   `attempted`. `next` is unchanged: it still moves past a lab already scored.
-- **`q` asks before quitting the learning workspace, like F10.** F10 asked for
-  a confirmation, `q` closed every lab tab at once. Both now ask; Esc keeps
-  the workspace open.
+- **`q` asks before quitting the learning workspace.** On the dashboard, `q`
+  closed every lab tab at once. It now asks for a confirmation, and Esc keeps the
+  workspace open. F10 still quits at once in this version.
 
 ## [0.13.2] - 2026-12-11
 
