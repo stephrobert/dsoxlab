@@ -1,7 +1,7 @@
 ### dashboard dashboard 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
@@ -39,7 +39,7 @@
 ### dashboard dashboard 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
@@ -71,7 +71,7 @@
 ### dashboard dashboard 70x22
  ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
- 4 Paramètres   5 Journaux
+ 4 Paramètres   5 Journaux   6 Ressources
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  DEMONSTRATION Linux
  Tentés 3/7 · Validés 2 · À reprendre 1
@@ -95,7 +95,7 @@
 ### dashboard dashboard 46x16
  ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
- 4 Paramètres   5 Journaux
+ 4 Paramètres   5 Journaux   6 Ressources
  ► LAB ACTIF  DEMONSTRATION Permissions et uti
  DEMONSTRATION Linux
  Tentés 3/7 · Validés 2 · À reprendre 1
@@ -113,7 +113,7 @@
 ### dashboard catalogs 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
@@ -151,7 +151,7 @@
 ### dashboard catalogs 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
@@ -183,7 +183,7 @@
 ### dashboard catalogs 70x22
  ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
- 4 Paramètres   5 Journaux
+ 4 Paramètres   5 Journaux   6 Ressources
  ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  e  Catalogue externe  A  Tout mettre à jour
  Choisir un catalogue (↑↓ puis Entrée)
@@ -207,7 +207,7 @@ Vérifié · 2026-12-09 18:00
 ### dashboard catalogs 46x16
  ⬢ DSOXLab   Votre espace de formation
  1 Catalogues   2 Labs   3 Recherche
- 4 Paramètres   5 Journaux
+ 4 Paramètres   5 Journaux   6 Ressources
  ► LAB ACTIF  DEMONSTRATION Permissions et uti
  e  Catalogue externe  A  Tout mettre à jour
  Choisir un catalogue (↑↓ puis Entrée)
@@ -225,7 +225,7 @@ Vérifié · 2026-12-09 18:00
 ### dashboard search 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -263,7 +263,7 @@ Vérifié · 2026-12-09 18:00
 ### dashboard search 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -337,7 +337,7 @@ Vérifié · 2026-12-09 18:00
 ### dashboard settings 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -375,7 +375,7 @@ Vérifié · 2026-12-09 18:00
 ### dashboard settings 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -406,7 +406,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard settings 70x22
  ⬢ DSOXLab   Votre espace de formation
- 1 Retour   4 Paramètres   5 Journaux
+ 1 Retour   4 Paramètres   5 Journaux   6 Ressources
  Préférences effectives · valeur / provenance
  lang = fr [user]
  pager = less -R [default]
@@ -431,6 +431,7 @@ Env: DSOXLAB_LANG
 ### dashboard settings 46x16
  ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
+ 6 Ressources
  Préférences effectives · valeur / provenance
  lang = fr [user]
  pager = less -R [default]
@@ -443,13 +444,12 @@ Env: DSOXLAB_LANG
 
 
 
-
  ↑↓  Choisir   Esc  Retour   q  Quitter
 
 ### dashboard logs 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -487,7 +487,7 @@ Env: DSOXLAB_LANG
 ### dashboard logs 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -518,7 +518,7 @@ Env: DSOXLAB_LANG
 
 ### dashboard logs 70x22
  ⬢ DSOXLab   Votre espace de formation
- 1 Retour   4 Paramètres   5 Journaux
+ 1 Retour   4 Paramètres   5 Journaux   6 Ressources
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-181500-setup
  2026-12-09 12:03 9120 B ansible-20261209-120300-clean
@@ -543,6 +543,7 @@ ansible-20261209-181500-setup
 ### dashboard logs 46x16
  ⬢ DSOXLab   Votre espace de formation
  1 Retour   4 Paramètres   5 Journaux
+ 6 Ressources
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-1
  2026-12-09 12:03 9120 B ansible-20261209-12
@@ -555,13 +556,12 @@ ansible-20261209-181500-setup
 
 
 
-
  ↑↓  Choisir   Esc  Retour   q  Quitter
 
 ### dashboard confirm 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -599,7 +599,7 @@ ansible-20261209-181500-setup
 ### dashboard confirm 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -673,7 +673,7 @@ github.com/exemple/linux-training
 ### dashboard confirm-clean 120x36
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -711,7 +711,7 @@ github.com/exemple/linux-training
 ### dashboard confirm-clean 100x30
   ⠠⣤⣤⣤⣤⠄
    ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
-  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
 
@@ -781,6 +781,118 @@ github.com/exemple/linux-training
 
 
  Entrée  Confirmer   Esc  Annuler
+
+### dashboard resources 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Ressources du poste                                                                  Esc  Fermer
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+╭ Ressources ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.                                                 │
+│                                                                                                                      │
+│ Machines KVM                                                                                                         │
+│ ────────────                                                                                                         │
+│                                                                                                                      │
+│ ┌────────────┬───────────┬──────────┬─────────────────┬─────────────────┐                                            │
+│ │ Ressource  │ Catalogue │ État     │ Mémoire allouée │ Mémoire occupée │                                            │
+│ ├────────────┼───────────┼──────────┼─────────────────┼─────────────────┤                                            │
+│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio         │ 921.9 Mio       │                                            │
+│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio       │ 0               │                                            │
+│ └────────────┴───────────┴──────────┴─────────────────┴─────────────────┘                                            │
+│                                                                                                                      │
+│ Instances Incus                                                                                                      │
+│ ───────────────                                                                                                      │
+│                                                                                                                      │
+│ Non installé sur ce poste.                                                                                           │
+│                                                                                                                      │
+│ Conteneurs des services                                                                                              │
+│ ───────────────────────                                                                                              │
+│                                                                                                                      │
+│ Non mesuré : Cannot connect to the Docker daemon                                                                     │
+│                                                                                                                      │
+│ Mémoire du poste                                                                                                     │
+│ ────────────────                                                                                                     │
+│                                                                                                                      │
+│ Totale : 46.8 Gio · disponible : 9.5 Gio · occupée par dsoxlab : 921.9 Mio                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+
+### dashboard resources 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Ressources du poste                                              Esc  Fermer
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+╭ Ressources ────────────────────────────────────────────────────────────────────────────────── 0% ╮
+│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.                             ┃
+│                                                                                                  ┃
+│ Machines KVM                                                                                     ┃
+│ ────────────                                                                                     ┃
+│                                                                                                  ┃
+│ ┌────────────┬───────────┬──────────┬─────────────────┬─────────────────┐                        ┃
+│ │ Ressource  │ Catalogue │ État     │ Mémoire allouée │ Mémoire occupée │                        ┃
+│ ├────────────┼───────────┼──────────┼─────────────────┼─────────────────┤                        ┃
+│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio         │ 921.9 Mio       │                        ┃
+│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio       │ 0               │                        ┃
+│ └────────────┴───────────┴──────────┴─────────────────┴─────────────────┘                        ┃
+│                                                                                                  ┃
+│ Instances Incus                                                                                  ┃
+│ ───────────────                                                                                  ┃
+│                                                                                                  ┃
+│ Non installé sur ce poste.                                                                       ┃
+│                                                                                                  ┃
+│ Conteneurs des services                                                                          ┃
+│ ───────────────────────                                                                          ┃
+│                                                                                                  │
+│ Non mesuré : Cannot connect to the Docker daemon                                                 │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+
+### dashboard resources 70x22
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Ressources du poste                Esc  Fermer
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+╭ Ressources ──────────────────────────────────────────────────── 0% ╮
+│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues          ┃
+│ confondus.                                                         ┃
+│                                                                    ┃
+│ Machines KVM                                                       ┃
+│ ────────────                                                       ┃
+│                                                                    ┃
+│ ┌────────────┬───────────┬──────────┬──────────────┬─────────────┐ ┃
+│ │ Ressource  │ Catalogue │ État     │ Mémoire      │ Mémoire     │ │
+│ │            │           │          │ allouée      │ occupée     │ │
+│ ├────────────┼───────────┼──────────┼──────────────┼─────────────┤ │
+│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio      │ 921.9 Mio   │ │
+│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio    │ 0           │ │
+│ └────────────┴───────────┴──────────┴──────────────┴─────────────┘ │
+│                                                                    │
+╰────────────────────────────────────────────────────────────────────╯
+↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+
+### dashboard resources 46x16
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Ressources Esc  Fermer
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+╭ Ressources ──────────────────────────── 0% ╮
+│ Ce que dsoxlab fait tourner sur ce poste,  ┃
+│ tous catalogues confondus.                 ┃
+│                                            │
+│ Machines KVM                               │
+│ ────────────                               │
+│                                            │
+│ ┌────────┬───────┬───────┬───────┬───────┐ │
+│ │ Ressou │ Catal │ État  │ Mémoi │ Mémoi │ │
+╰────────────────────────────────────────────╯
+↑ ↓ molette  défiler   R  actualiser   Esc q
 
 ### reader classic course 100x30
  ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu

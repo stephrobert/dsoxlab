@@ -1886,3 +1886,10 @@ def print_provenance(origine: Any, *, autres: list[Path] | None = None) -> None:
     if not present:
         for candidat in autres or []:
             info(_("provenance_piste", path=texte_affichable(str(candidat))))
+
+
+def print_markdown_document(texte: str) -> None:
+    """Affiche un document Markdown déjà traduit (fenêtre Ressources, issue #443)."""
+    from rich.markdown import Markdown
+
+    console.print(Markdown(texte))

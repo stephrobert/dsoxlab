@@ -9,6 +9,21 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Ajouté
+
+- **Une fenêtre « Ressources » dans l'espace de formation** (#443). Un onglet
+  « 6 Ressources », ou la touche `6`, ouvre une fenêtre par-dessus l'espace de
+  formation. Elle liste les machines et conteneurs que dsoxlab fait tourner sur
+  ce poste, tous catalogues confondus : machines KVM, instances Incus et
+  conteneurs des services de labs. Chaque ligne donne le catalogue d'origine,
+  l'état (en cours, en pause, arrêtée), la mémoire allouée et la mémoire
+  réellement occupée. Le bas de la fenêtre donne la mémoire totale et
+  disponible du poste, la part prise par dsoxlab et le total par catalogue. `R`
+  actualise, `Esc` ferme. Une source dont l'outil ne répond pas se dit « non
+  mesurée », jamais vide. Le même inventaire existe en ligne de commande :
+  `dsoxlab infra resources`, et `--json` pour un script. Lecture seule : cette
+  version n'arrête et ne supprime rien.
+
 ## [0.13.2] - 2026-12-11
 
 ### Ajouté

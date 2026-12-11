@@ -738,6 +738,39 @@ STRINGS: dict[str, str] = {
         "Quelles machines ? Nommez-les avec --host (répétable), ou visez-les toutes avec --all : dsoxlab infra {action} --all",
     "alim_cible_ambigue":
         "--host et --all s'excluent : nommez des machines, ou visez-les toutes, pas les deux.",
+    # ── infra resources : les ressources du poste (issue #443) ──────────────
+    "cmd_infra_resources_help":
+        "Les machines et conteneurs que dsoxlab fait tourner sur ce poste, leur état et leur mémoire. Lecture seule.",
+    "ressources_intro":
+        "Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.",
+    "ressources_source_kvm": "Machines KVM",
+    "ressources_source_incus": "Instances Incus",
+    "ressources_source_docker": "Conteneurs des services",
+    "ressources_source_absente": "Non installé sur ce poste.",
+    "ressources_source_non_mesuree": "Non mesuré : {detail}",
+    "ressources_source_vide": "Aucune ressource dsoxlab.",
+    "ressources_raison_delai": "la commande n'a pas répondu à temps",
+    "ressources_raison_code": "la commande a échoué (code {code})",
+    "ressources_raison_illisible": "la réponse est illisible",
+    "ressources_col_nom": "Ressource",
+    "ressources_col_catalogue": "Catalogue",
+    "ressources_col_etat": "État",
+    "ressources_col_allouee": "Mémoire allouée",
+    "ressources_col_occupee": "Mémoire occupée",
+    "ressources_catalogue_inconnu": "inconnu",
+    "ressources_etat_en_cours": "en cours",
+    "ressources_etat_en_pause": "en pause",
+    "ressources_etat_arrete": "arrêtée",
+    "ressources_taille_gio": "{valeur} Gio",
+    "ressources_taille_mio": "{valeur} Mio",
+    "ressources_taille_kio": "{valeur} Kio",
+    "ressources_non_mesure_court": "non mesurée",
+    "ressources_titre_poste": "Mémoire du poste",
+    "ressources_poste":
+        "Totale : {total} · disponible : {disponible} · occupée par dsoxlab : {dsoxlab}",
+    "ressources_lecture_seule":
+        "Lecture seule : cette vue n'arrête ni ne supprime rien. `dsoxlab infra stop` et `dsoxlab destroy` le font, depuis le catalogue concerné.",
+
     # ── infra origin : d'ou vient une machine (issue #345) ────────────────────
     "cmd_infra_origin_help":
         "D'où vient une ressource provisionnée : quel catalogue, et depuis quel répertoire. Lecture seule.",
@@ -1226,6 +1259,13 @@ Chaque lab déclare :
                        boote appellent trois gestes différents.
                        [dim]Portait le nom « status » jusqu'en 0.1.67.[/dim]
     [dim]--json[/dim]               La joignabilité des hôtes, en document.
+
+  [cyan]infra resources[/cyan]      Les machines et conteneurs que dsoxlab fait tourner sur ce
+                       poste, tous catalogues confondus : état (en cours, en pause,
+                       arrêtée), mémoire allouée et occupée, et mémoire du poste.
+                       Lecture seule, et sans catalogue. Une source qui ne répond
+                       pas se dit « non mesurée », jamais vide.
+    [dim]--json[/dim]               La même chose, en document.
 
   [cyan]infra origin <res>[/cyan]   D'où vient une ressource provisionnée : quel catalogue, et
                        depuis quel répertoire. Lecture seule, et sans catalogue :

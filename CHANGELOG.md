@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A "Resources" window in the learning workspace** (#443). A "6 Resources"
+  tab, or the `6` key, opens a window over the workspace. It lists the machines
+  and containers dsoxlab runs on this computer, all catalogs together: KVM
+  machines, Incus instances and the containers of lab services. Each row gives
+  the catalog it comes from, its state (running, paused, stopped), the memory
+  allocated and the memory really used. The bottom of the window gives the
+  computer's total and available memory, the share used by dsoxlab and the
+  total per catalog. `R` refreshes, `Esc` closes. A source whose tool does not
+  answer shows as "not measured", never as an empty list. The same inventory is
+  available on the command line: `dsoxlab infra resources`, and `--json` for a
+  script. Read-only: this version stops and removes nothing.
+
 ## [0.13.2] - 2026-12-11
 
 ### Added

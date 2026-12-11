@@ -748,12 +748,28 @@ def _periodic_snapshot(selected: str) -> dict[str, Any]:
     return snapshot(selected)
 
 
+def _resources() -> dict[str, Any]:
+    """La fenêtre Ressources : l'inventaire, et son document déjà traduit (#443).
+
+    Le rendu se fait ici et pas dans le plugin : la règle « une sonde muette
+    se dit non mesurée » et les libellés vivent à un seul endroit, testé en
+    Python, et le plugin n'affiche que du Markdown.
+    """
+    from . import ressources
+
+    inventaire = ressources.inventorier()
+    return {**inventaire.en_json(), "markdown": ressources.en_markdown(inventaire)}
+
+
 def _bridge_answers(args: list[str]) -> dict[str, Any] | None:
     """The JSON a bridge call prints, or None when the arguments match nothing."""
     name, rest = (args[0], args[1:]) if args else ("", [])
-    sizes = {"snapshot": 1, "periodic": 1, "check-updates": 1, "pane": 4, "request": 5}
+    sizes = {"snapshot": 1, "periodic": 1, "check-updates": 1, "pane": 4, "request": 5,
+             "resources": 0}
     if sizes.get(name) != len(rest):
         return None
+    if name == "resources":
+        return _resources()
     if name == "snapshot":
         return snapshot(rest[0])
     if name == "periodic":

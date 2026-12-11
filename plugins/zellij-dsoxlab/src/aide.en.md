@@ -40,7 +40,7 @@ In a terminal, type:
 dsoxlab tui
 ```
 
-The learning workspace opens on five tabs:
+The learning workspace opens on six tabs:
 
 | Tab | What it is for |
 |---|---|
@@ -49,6 +49,7 @@ The learning workspace opens on five tabs:
 | `3` Search | search a lab in every installed catalog, with `/` |
 | `4` Settings | your preferences |
 | `5` Logs | the traces of machine preparations, useful when something goes wrong |
+| `6` Resources | the machines and containers dsoxlab runs on this computer, all catalogs together: state, memory, and the computer's free memory. `R` refreshes, `Esc` closes. This view stops nothing |
 
 Pick a lab with the arrow keys, then `s`. The lab opens in a new tab. `Alt+q`
 brings you back to the learning workspace, and the lab stays open.

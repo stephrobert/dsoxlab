@@ -41,6 +41,7 @@ guide in the terminal, `dsoxlab fullhelp`.
 | `dsoxlab hint` | Show the next challenge hint (its cost lowers the maximum score you can reach). |
 | `dsoxlab infra origin` | Where a provisioned resource comes from: which catalog, and the directory it was provisioned from. Read-only. |
 | `dsoxlab infra pause` | Freeze the catalogue's machines: the CPU is freed, the memory stays in use. |
+| `dsoxlab infra resources` | The machines and containers dsoxlab runs on this computer, their state and their memory. Read-only. |
 | `dsoxlab infra start` | Start the catalogue's stopped machines again, and resume the frozen ones. |
 | `dsoxlab infra status` | Check SSH connectivity to all hosts declared in meta.yml, and name the cause when one stays silent. |
 | `dsoxlab infra stop` | Shut the catalogue's machines down cleanly, without destroying them: disks kept, memory freed. |

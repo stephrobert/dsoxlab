@@ -727,6 +727,39 @@ STRINGS: dict[str, str] = {
         "Which machines? Name them with --host (repeatable), or target them all with --all: dsoxlab infra {action} --all",
     "alim_cible_ambigue":
         "--host and --all exclude each other: name machines, or target them all, not both.",
+    # ── infra resources: the resources of this computer (issue #443) ───────
+    "cmd_infra_resources_help":
+        "The machines and containers dsoxlab runs on this computer, their state and their memory. Read-only.",
+    "ressources_intro":
+        "What dsoxlab runs on this computer, all catalogs together.",
+    "ressources_source_kvm": "KVM machines",
+    "ressources_source_incus": "Incus instances",
+    "ressources_source_docker": "Service containers",
+    "ressources_source_absente": "Not installed on this computer.",
+    "ressources_source_non_mesuree": "Not measured: {detail}",
+    "ressources_source_vide": "No dsoxlab resource.",
+    "ressources_raison_delai": "the command did not answer in time",
+    "ressources_raison_code": "the command failed (code {code})",
+    "ressources_raison_illisible": "the answer cannot be read",
+    "ressources_col_nom": "Resource",
+    "ressources_col_catalogue": "Catalog",
+    "ressources_col_etat": "State",
+    "ressources_col_allouee": "Memory allocated",
+    "ressources_col_occupee": "Memory used",
+    "ressources_catalogue_inconnu": "unknown",
+    "ressources_etat_en_cours": "running",
+    "ressources_etat_en_pause": "paused",
+    "ressources_etat_arrete": "stopped",
+    "ressources_taille_gio": "{valeur} GiB",
+    "ressources_taille_mio": "{valeur} MiB",
+    "ressources_taille_kio": "{valeur} KiB",
+    "ressources_non_mesure_court": "not measured",
+    "ressources_titre_poste": "Computer memory",
+    "ressources_poste":
+        "Total: {total} · available: {disponible} · used by dsoxlab: {dsoxlab}",
+    "ressources_lecture_seule":
+        "Read-only: this view stops and removes nothing. `dsoxlab infra stop` and `dsoxlab destroy` do it, from the catalog concerned.",
+
     # ── infra origin : d'ou vient une machine (issue #345) ────────────────────
     "cmd_infra_origin_help":
         "Where a provisioned resource comes from: which catalog, and the directory it was provisioned from. Read-only.",
@@ -1207,6 +1240,13 @@ Each lab declares:
                        booting call for three different gestures.
                        [dim]Was named « status » until 0.1.67.[/dim]
     [dim]--json[/dim]               Host reachability, as a document.
+
+  [cyan]infra resources[/cyan]      The machines and containers dsoxlab runs on this computer,
+                       all catalogs together: state (running, paused, stopped),
+                       memory allocated and used, and the computer's memory.
+                       Read-only, and it needs no catalog. A source that does not
+                       answer shows as "not measured", never as empty.
+    [dim]--json[/dim]               The same, as a document.
 
   [cyan]infra origin <res>[/cyan]   Where a provisioned resource comes from: which catalog, and
                        the directory it was provisioned from. Read-only, and it

@@ -42,6 +42,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab hint` | Affiche le prochain indice du challenge (son coût réduit le maximum de points atteignable). |
 | `dsoxlab infra origin` | D'où vient une ressource provisionnée : quel catalogue, et depuis quel répertoire. Lecture seule. |
 | `dsoxlab infra pause` | Gèle les machines du catalogue : le CPU est rendu, la mémoire reste occupée. |
+| `dsoxlab infra resources` | Les machines et conteneurs que dsoxlab fait tourner sur ce poste, leur état et leur mémoire. Lecture seule. |
 | `dsoxlab infra start` | Relance les machines arrêtées du catalogue, et reprend celles qui sont gelées. |
 | `dsoxlab infra status` | Vérifie la connectivité SSH des hôtes déclarés dans meta.yml, et nomme la cause quand l'un reste muet. |
 | `dsoxlab infra stop` | Arrête proprement les machines du catalogue, sans les détruire : disques gardés, mémoire rendue. |

@@ -256,7 +256,7 @@ enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
     Global, GlobalHit(usize), CopyGuide, CheckUpdates, Admin(AdminView), AdminRow(usize), AdminAction(&'static str),
-    Help,
+    Help, Resources,
 }
 
 #[derive(Clone, Debug)]
@@ -294,6 +294,12 @@ pub struct Dashboard {
     help_open: bool,
     help_scroll: usize,
     help_max: usize,
+    // The resources window (issue #443): read-only, drawn inside this pane like the help.
+    // `None` while the host bridge answers; the text is the Markdown it renders.
+    resources_open: bool,
+    resources_text: Option<String>,
+    resources_scroll: usize,
+    resources_max: usize,
     python: String,
     root: String,
     mailbox: String,
@@ -395,6 +401,42 @@ impl Dashboard {
     fn selected_lab(&self) -> Option<&Lab> {
         let i = *self.matches().get(self.cursor)?;
         self.data.as_ref()?.labs.get(i)
+    }
+
+    /// Open the resources window and ask the host bridge for a fresh inventory (#443).
+    /// A refresh already running keeps the window open; the probe starts when it ends.
+    fn open_resources(&mut self) {
+        self.resources_open = true;
+        self.resources_text = None;
+        self.resources_scroll = 0;
+        self.command("resources", &["resources".into()]);
+    }
+
+    fn resources_failed(&self) -> String {
+        ui::translator(self.fr())(
+            "L'inventaire n'a pas pu être lu. `R` pour réessayer, ou `dsoxlab infra resources` dans un terminal.",
+            "The inventory could not be read. `R` to retry, or `dsoxlab infra resources` in a terminal.").to_owned()
+    }
+
+    fn receive_resources(&mut self, stdout: &[u8]) {
+        let text = serde_json::from_slice::<serde_json::Value>(stdout).ok()
+            .filter(|v| v["schema"] == 1)
+            .and_then(|v| v["markdown"].as_str().map(str::to_owned));
+        self.resources_text = Some(text.unwrap_or_else(|| self.resources_failed()));
+    }
+
+    fn resources_page(&mut self, frame: Frame, rows: usize, cols: usize) -> Frame {
+        let tr = ui::translator(self.fr());
+        let page = crate::DocPage {
+            band: tr("Ressources du poste", "Resources of this computer"),
+            title: tr("Ressources", "Resources"),
+            footer: tr("↑ ↓ molette  défiler   R  actualiser   Esc q  fermer",
+                       "↑ ↓ wheel  scroll   R  refresh   Esc q  close"),
+        };
+        let loading = tr("Inventaire en cours…", "Taking the inventory…");
+        let text = self.resources_text.clone().unwrap_or_else(|| loading.to_owned());
+        crate::doc_page(frame, rows, cols, self.theme, self.fr(), &page, &text,
+            &mut self.resources_scroll, &mut self.resources_max)
     }
 
     fn command(&mut self, kind: &str, args: &[String]) {
@@ -600,6 +642,7 @@ impl Dashboard {
             Key::Char('3') => self.activate(Intent::Global),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Up => self.admin_cursor = self.admin_cursor.saturating_sub(1),
             Key::Down => self.admin_cursor = (self.admin_cursor + 1).min(self.admin_rows().saturating_sub(1)),
             Key::Home => self.admin_cursor = 0,
@@ -617,6 +660,8 @@ impl Dashboard {
     fn activate(&mut self, intent: Intent) {
         // The help needs no data and no command: it answers even while a refresh runs.
         if matches!(intent, Intent::Help) { self.help_open = true; return; }
+        // The resources window opens at once and fills in when the probe answers.
+        if matches!(intent, Intent::Resources) { self.open_resources(); return; }
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
@@ -649,7 +694,7 @@ impl Dashboard {
                 self.notice = format!("{} {url}", if self.fr() { "Lien du guide copié :" } else { "Guide link copied:" });
             },
             Intent::CheckUpdates => self.check_updates(),
-            Intent::Help => {}
+            Intent::Help | Intent::Resources => {}
             Intent::Request(action) => self.request(action),
             Intent::Confirm => self.confirm(),
             Intent::Cancel => self.confirmation = None,
@@ -659,6 +704,21 @@ impl Dashboard {
     }
 
     fn key(&mut self, key: Key) -> bool {
+        if self.resources_open {
+            match key {
+                Key::Esc | Key::Char('q') | Key::Char('6') => self.resources_open = false,
+                Key::Char('R') => self.open_resources(),
+                Key::Down | Key::Char('j') => self.resources_scroll += 1,
+                Key::Up | Key::Char('k') => self.resources_scroll = self.resources_scroll.saturating_sub(1),
+                Key::Char(' ') => self.resources_scroll += 10,
+                Key::Char('b') => self.resources_scroll = self.resources_scroll.saturating_sub(10),
+                Key::Home => self.resources_scroll = 0,
+                Key::End => self.resources_scroll = self.resources_max,
+                _ => return false,
+            }
+            self.resources_scroll = self.resources_scroll.min(self.resources_max);
+            return true;
+        }
         if self.help_open {
             match key {
                 Key::Esc | Key::Char('q') | Key::Char('?') => self.help_open = false,
@@ -717,6 +777,7 @@ impl Dashboard {
             Key::Char('3') => self.activate(Intent::Global),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Char('/') => self.activate(Intent::Search),
             Key::Char('?') => self.activate(Intent::Help),
             Key::Char('f') => self.activate(Intent::Filter),
@@ -763,6 +824,7 @@ impl Dashboard {
             Key::Char('2') => self.activate(Intent::Labs),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Char('R') => self.refresh(),
             _ => return false,
         }
@@ -815,8 +877,11 @@ impl Dashboard {
                 self.pending = false;
                 if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
                     self.notice = "Action failed / Action en échec".into();
+                    if kind == "resources" { self.resources_text = Some(self.resources_failed()); }
                 } else if kind == "snapshot" || kind == "check-updates" || kind == "periodic" {
                     self.receive(&stdout);
+                } else if kind == "resources" {
+                    self.receive_resources(&stdout);
                 } else if kind == "pane" {
                     self.open_pane(&stdout);
                 } else if kind == "request" {
@@ -825,10 +890,20 @@ impl Dashboard {
                     if valid { quit_zellij(); }
                     else { self.notice = "Invalid handoff / Transfert invalide".into(); }
                 }
+                // The window opened while another command ran: probe now that it is done.
+                if self.resources_open && self.resources_text.is_none() && kind != "resources" {
+                    self.command("resources", &["resources".into()]);
+                }
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 return self.key(crate::key_of(key.bare_key));
             }
+            Event::Mouse(Mouse::LeftClick(row, col)) if self.resources_open => {
+                if self.frame.click(row, col) != Some(Control::CloseHelp) { return false; }
+                self.resources_open = false;
+            }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.resources_open => self.resources_scroll = self.resources_scroll.saturating_sub(n.max(1) * 3),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.resources_open => self.resources_scroll = (self.resources_scroll + n.max(1) * 3).min(self.resources_max),
             Event::Mouse(Mouse::LeftClick(row, col)) if self.help_open => {
                 if self.frame.click(row, col) != Some(Control::CloseHelp) { return false; }
                 self.help_open = false;
@@ -1030,6 +1105,10 @@ impl Dashboard {
             self.actions.clear();
             return crate::help_page(frame, rows, cols, self.theme, self.fr(), &mut self.help_scroll, &mut self.help_max);
         }
+        if self.resources_open {
+            self.actions.clear();
+            return self.resources_page(frame, rows, cols);
+        }
         let mut actions = Vec::new();
         let fr = self.fr();
         let tr = ui::translator(fr);
@@ -1061,6 +1140,7 @@ impl Dashboard {
         frame.end_buttons();
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("6 Ressources", "6 Resources"), Intent::Resources, Style::Button, self.allowed);
         frame.end_buttons();
         if let Some(data) = &self.data { Self::active_banner(&mut frame, data, fr); }
         if self.catalog_view {
@@ -1340,6 +1420,7 @@ impl Dashboard {
         frame.tab(tr("3 Recherche", "3 Search"), Self::push(actions, Intent::Global), active == Tab::Search, ready);
         frame.tab(tr("4 Paramètres", "4 Settings"), Self::push(actions, Intent::Admin(AdminView::Settings)), active == Tab::Settings, ready);
         frame.tab(tr("5 Journaux", "5 Logs"), Self::push(actions, Intent::Admin(AdminView::Logs)), active == Tab::Logs, ready);
+        frame.tab(tr("6 Ressources", "6 Resources"), Self::push(actions, Intent::Resources), false, true);
         if logo { frame.full_width(); }
         frame.end_buttons();
         if logo {
@@ -1652,6 +1733,7 @@ impl Dashboard {
         Self::button(&mut actions, &mut frame, tr("1 Retour", "1 Back"), Intent::Catalogs, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), if view == AdminView::Settings { Style::Active } else { Style::Button }, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), if view == AdminView::Logs { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, tr("6 Ressources", "6 Resources"), Intent::Resources, Style::Button, self.allowed);
         frame.end_buttons();
         if self.pending {
             frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
@@ -1800,15 +1882,60 @@ impl Dashboard {
             "search" => { d.global_view = true; d.global_query = "demo".into(); }
             "confirm" => d.confirmation = Some(Request { action: "start", catalog: "demo".into(), lab: "d".into(), target: None }),
             "confirm-clean" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
+            "resources" => {
+                d.resources_open = true;
+                d.receive_resources(Self::preview_resources().as_bytes());
+            }
             _ => {}
         }
         d
+    }
+
+    /// A bridge answer as `dsoxlab.services.workspace resources` prints it, for the previews.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preview_resources() -> String {
+        serde_json::json!({"schema": 1, "markdown": "Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.\n\n## Machines KVM\n\n| Ressource | Catalogue | État | Mémoire allouée | Mémoire occupée |\n|---|---|---|---|---|\n| `alma-1.lab` | linux | en cours | 2.0 Gio | 921.9 Mio |\n| `web.lab` | dns | arrêtée | 768.0 Mio | 0 |\n\n## Instances Incus\n\nNon installé sur ce poste.\n\n## Conteneurs des services\n\nNon mesuré : Cannot connect to the Docker daemon\n\n## Mémoire du poste\n\nTotale : 46.8 Gio · disponible : 9.5 Gio · occupée par dsoxlab : 921.9 Mio\n"}).to_string()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_six_opens_the_resources_window_and_esc_closes_it() {
+        let mut d = Dashboard::demo("dashboard");
+        assert!(d.key(Key::Char('6')));
+        assert!(d.resources_open && d.resources_text.is_none(), "the window opens before the probe answers");
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("Inventaire en cours"), "{text}");
+        assert!(d.key(Key::Esc));
+        assert!(!d.resources_open);
+    }
+
+    #[test]
+    fn the_resources_window_shows_the_bridge_document() {
+        let text = Dashboard::demo("resources").build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("Ressources du poste"), "{text}");
+        assert!(text.contains("alma-1.lab") && text.contains("en cours"), "{text}");
+        assert!(text.contains("Non mesuré"), "a probe that failed must say so: {text}");
+    }
+
+    #[test]
+    fn an_unreadable_answer_says_so_instead_of_an_empty_window() {
+        let mut d = Dashboard::demo("dashboard");
+        d.resources_open = true;
+        d.receive_resources(b"not json");
+        assert!(d.resources_text.as_deref().is_some_and(|t| t.contains("pas pu être lu")));
+    }
+
+    #[test]
+    fn the_menu_offers_the_resources_window() {
+        for (rows, cols) in [(36, 120), (22, 70)] {
+            let text = Dashboard::demo("dashboard").build(rows, cols).visible_rows().join("\n");
+            assert!(text.contains("6 Ressources"), "{cols}x{rows}: {text}");
+        }
+    }
+
     #[test]
     fn refresh_is_an_action_of_the_bottom_bar_not_a_tab() {
         for screen in ["dashboard", "catalogs"] {
