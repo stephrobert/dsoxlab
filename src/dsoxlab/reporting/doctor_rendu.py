@@ -139,6 +139,11 @@ def _facultatifs(report: DoctorReport, plan: Plan) -> None:
     if plan.facultatives:
         noms = ", ".join(e.controles[0].label for e in plan.facultatives)
         _ligne(_("doctor_facultatif_absent", items=noms), style="dim")
+        if any(e.cle == "zellij" for e in plan.facultatives):
+            # `--clients` installe aussi Docker et Incus par sudo : pour la seule
+            # TUI, la commande qui n'installe que Zellij doit se lire ici, et pas
+            # seulement dans `--json` ou dans le plan de `--fix --clients`.
+            _ligne(_("doctor_zellij_seul"), style="dim")
 
 
 def _verbeux(report: DoctorReport) -> None:
