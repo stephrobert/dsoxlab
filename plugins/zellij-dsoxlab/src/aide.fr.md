@@ -50,7 +50,7 @@ L'espace de formation s'ouvre sur six onglets :
 | `3` Recherche | chercher un lab dans tous les catalogues installés, avec `/` |
 | `4` Paramètres | vos préférences |
 | `5` Journaux | les traces des préparations de machines, utiles en cas de souci |
-| `6` Ressources | les machines et conteneurs que dsoxlab fait tourner sur ce poste, tous catalogues confondus : état, mémoire, et mémoire libre du poste. `R` actualise, `Esc` ferme. Cette vue n'arrête rien |
+| `6` Ressources | l'état du poste en jauges (CPU, mémoire, charge, disques), puis les machines et conteneurs que dsoxlab y fait tourner, tous catalogues confondus. `↑` `↓` choisit une ressource, `a` l'arrête, `p` la met en pause, `s` la démarre, `d` la détruit après confirmation. `R` actualise, `Esc` ferme |
 
 Choisissez un lab avec les flèches, puis `s`. Le lab s'ouvre dans un nouvel
 onglet. `Alt+q` vous ramène à l'espace de formation, et le lab reste ouvert.

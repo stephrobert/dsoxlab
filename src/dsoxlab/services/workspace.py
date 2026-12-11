@@ -49,8 +49,12 @@ ADMIN_ACTIONS = frozenset({"config_edit", "config_reset", "show_log", "doctor", 
 # handoff stays for DSOXLAB_WORKSPACE_PANES=0. `start` and `resume` write their
 # layout to a file instead of launching Zellij: the dashboard opens it as a tab.
 TAB_ACTIONS = frozenset({"start", "resume"})
+# Actions of the Resources window (issue #443): one resource, named "provider:name",
+# resolved again by `ressources.commande` at execution.
+RESOURCE_ACTIONS = frozenset({"resource_stop", "resource_pause", "resource_start", "resource_destroy"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) | ADMIN_ACTIONS
+                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) \
+    | ADMIN_ACTIONS | RESOURCE_ACTIONS
 PANE_ACTIONS = ACTIONS
 # In a pane, a quiet success closes the pane by itself. These ones always wait for
 # Enter: the output is what the learner came for (receipt, diagnosis, trace, results).
@@ -365,6 +369,12 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
         raise ValueError(_("workspace_bad_action"))
     if action in ADMIN_ACTIONS:
         return _admin_command(action, selected, lab_id)
+    if action in RESOURCE_ACTIONS:
+        if selected != "@resources":
+            raise ValueError(_("workspace_bad_action"))
+        from . import ressources
+
+        return ressources.commande(action, lab_id)
     if action in {"install_external", "update_all"}:
         return _special_command(action, selected, lab_id, target)
     entries, roots = _catalogs()
@@ -592,9 +602,20 @@ def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
     return _("workspace_exit", action=action, code=result.returncode)
 
 
+def _execute_resource(action: str, argv: list[str], env: dict[str, str]) -> str:
+    """A container is driven by docker itself; a machine by the dsoxlab CLI of its catalog."""
+    if argv[0] != "docker":
+        argv = [sys.executable, "-c", "from dsoxlab.cli import main; main()", *argv]
+    result = subprocess.run(argv, env=env, check=False, text=True)
+    _pause(action, bool(result.returncode))
+    return _("workspace_exit", action=action, code=result.returncode)
+
+
 def _execute(action: str, argv: list[str], env: dict[str, str]) -> str:
     if action in ADMIN_ACTIONS:
         return _execute_admin(action, argv, env)
+    if action in RESOURCE_ACTIONS:
+        return _execute_resource(action, argv, env)
     if action in {"update", "update_all"}:
         ok, notice = (True, _update_all(env)) if action == "update_all" else _update_catalogue(argv, env)
         print(notice)

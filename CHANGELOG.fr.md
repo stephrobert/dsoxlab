@@ -21,8 +21,20 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   disponible du poste, la part prise par dsoxlab et le total par catalogue. `R`
   actualise, `Esc` ferme. Une source dont l'outil ne répond pas se dit « non
   mesurée », jamais vide. Le même inventaire existe en ligne de commande :
-  `dsoxlab infra resources`, et `--json` pour un script. Lecture seule : cette
-  version n'arrête et ne supprime rien.
+  `dsoxlab infra resources`, et `--json` pour un script.
+- **Des jauges et des actions dans la fenêtre Ressources.** Le haut de la
+  fenêtre dessine l'état du poste en barres colorées : CPU, mémoire (la part
+  de dsoxlab dans une autre couleur), charge rapportée au nombre de cœurs,
+  disque racine et chaque pool libvirt. On choisit une ressource avec les
+  flèches, puis `a` l'arrête, `p` la met en pause, `s` la démarre, et `d` la
+  détruit après une confirmation qui dit que c'est irréversible. Une machine
+  passe par les commandes du catalogue qui l'a provisionnée
+  (`infra stop|pause|start --host`, `destroy --host`), lancées depuis ce
+  catalogue : Terraform et le verrou restent cohérents. Un conteneur
+  `dsoxlab-*` passe par docker. Une machine n'est attribuée à un catalogue que
+  si elle le confirme elle-même : l'UUID du domaine pour KVM, les clés
+  `user.dsoxlab.*` pour Incus. Une machine créée à la main sous le nom d'une
+  ancienne machine de dsoxlab n'est ni listée ni touchée.
 
 ## [0.13.2] - 2026-12-11
 

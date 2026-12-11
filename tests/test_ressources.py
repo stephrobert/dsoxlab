@@ -49,9 +49,11 @@ def _isoler(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(ressources, "memoire_du_poste", lambda: (16 * 1024**3, 8 * 1024**3))
 
 
-def _origine(nom: str, catalogue: str, provider: str = "kvm") -> provenance.Origine:
-    return provenance.Origine(catalog_id=catalogue, catalog_path="/x", provider=provider,
-                              resource=nom, provisioned_at="", provision_id="")
+def _origine(nom: str, catalogue: str, provider: str = "kvm", *, uuid: str | None = None,
+             provision_id: str = "", chemin: str = "/x") -> provenance.Origine:
+    return provenance.Origine(catalog_id=catalogue, catalog_path=chemin, provider=provider,
+                              resource=nom, provisioned_at="", provision_id=provision_id,
+                              resource_uuid=uuid)
 
 
 VIRSH = ("virsh", "-c", ressources.URI_LIBVIRT)
@@ -59,9 +61,12 @@ VIRSH = ("virsh", "-c", ressources.URI_LIBVIRT)
 
 def test_seules_les_machines_de_dsoxlab_sont_retenues(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(provenance, "toutes_les_origines",
-                        lambda: [_origine("alma-1.lab", "linux"), _origine("old.lab", "dns")])
+                        lambda: [_origine("alma-1.lab", "linux", uuid="u-alma"),
+                                 _origine("old.lab", "dns", uuid="u-old")])
     monkeypatch.setattr(ressources, "run_command", _faux_run({
         (*VIRSH, "list"): _ok("alma-1.lab\nperso-vm\nold.lab\n"),
+        (*VIRSH, "domuuid", "alma-1.lab"): _ok("u-alma\n"),
+        (*VIRSH, "domuuid", "old.lab"): _ok("u-old\n"),
         (*VIRSH, "dominfo", "alma-1.lab"): _ok("State:          running\nMax memory:     2097152 KiB\n"),
         (*VIRSH, "dominfo", "old.lab"): _ok("State:          shut off\nMax memory:     786432 KiB\n"),
         (*VIRSH, "dommemstat", "alma-1.lab"): _ok("actual 2097152\nrss 944008\n"),
@@ -80,9 +85,10 @@ def test_seules_les_machines_de_dsoxlab_sont_retenues(monkeypatch: pytest.Monkey
 
 
 def test_une_machine_en_pause_est_dite_en_pause(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(provenance, "toutes_les_origines", lambda: [_origine("a.lab", "c")])
+    monkeypatch.setattr(provenance, "toutes_les_origines", lambda: [_origine("a.lab", "c", uuid="u")])
     monkeypatch.setattr(ressources, "run_command", _faux_run({
         (*VIRSH, "list"): _ok("a.lab\n"),
+        (*VIRSH, "domuuid"): _ok("u\n"),
         (*VIRSH, "dominfo"): _ok("State:          paused\nMax memory:     1048576 KiB\n"),
         (*VIRSH, "dommemstat"): _ok("rss 1024\n"),
     }))
@@ -200,3 +206,106 @@ def test_le_pont_du_dashboard_rend_le_document(monkeypatch: pytest.MonkeyPatch) 
     assert isinstance(reponse["markdown"], str) and reponse["markdown"].startswith(
         ressources.en_markdown(ressources.inventorier()).splitlines()[0])
     assert workspace._bridge_answers(["resources", "en trop"]) is None
+
+
+def test_un_nom_repris_par_une_autre_machine_n_est_pas_attribue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L'index garde un ancien « web.lab » ; le domaine de ce nom n'a plus le même UUID."""
+    monkeypatch.setattr(provenance, "toutes_les_origines", lambda: [_origine("web.lab", "dns", uuid="ancien")])
+    monkeypatch.setattr(ressources, "run_command", _faux_run({
+        (*VIRSH, "list"): _ok("web.lab\n"),
+        (*VIRSH, "domuuid"): _ok("nouveau\n"),
+    }))
+
+    assert ressources._kvm().ressources == []
+
+
+def test_une_instance_incus_sans_nos_cles_n_est_pas_attribuee(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mesuré : une instance de mesure portait le nom d'une ancienne instance consignée."""
+    monkeypatch.setattr(provenance, "toutes_les_origines",
+                        lambda: [_origine("alma-lab", "test", "incus", provision_id="p1")])
+    instances = [{"name": "alma-lab", "status": "Running", "config": {}, "state": {}}]
+    monkeypatch.setattr(ressources, "run_command", _faux_run({("incus", "list"): _ok(json.dumps(instances))}))
+
+    assert ressources._incus().ressources == []
+
+
+def _catalogue(tmp_path: Path, hote: str = "alma-1.lab") -> Path:
+    racine = tmp_path / "catalogue"
+    racine.mkdir()
+    (racine / "meta.yml").write_text(
+        f"repo:\n  id: essai\n  category: essai\ninfra:\n  provider: kvm\n  hosts:\n    - name: {hote}\n",
+        encoding="utf-8")
+    return racine
+
+
+@pytest.mark.parametrize(("action", "attendu"), [
+    ("resource_stop", ["infra", "stop", "--host", "alma-1.lab"]),
+    ("resource_pause", ["infra", "pause", "--host", "alma-1.lab"]),
+    ("resource_start", ["infra", "start", "--host", "alma-1.lab"]),
+    ("resource_destroy", ["destroy", "--host", "alma-1.lab", "--yes"]),
+])
+def test_une_machine_se_pilote_depuis_son_catalogue(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, action: str, attendu: list[str],
+) -> None:
+    racine = _catalogue(tmp_path)
+    monkeypatch.setattr(provenance, "toutes_les_origines",
+                        lambda: [_origine("alma-1.lab", "essai", uuid="u", chemin=str(racine))])
+    monkeypatch.setattr(ressources, "run_command", _faux_run({(*VIRSH, "domuuid"): _ok("u\n")}))
+
+    argv = workspace.command_for(action, "@resources", "kvm:alma-1.lab")
+
+    assert argv == [*attendu, "--lab-home", str(racine)]
+
+
+def test_une_instance_incus_retrouve_son_fqdn(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Incus nomme l'instance « alma-1-lab » ; --host attend le FQDN du meta.yml."""
+    racine = _catalogue(tmp_path)
+    origine = _origine("alma-1-lab", "essai", "incus", provision_id="p", chemin=str(racine))
+    monkeypatch.setattr(provenance, "lire_sur_la_ressource", lambda *_a, **_k: origine)
+
+    argv = workspace.command_for("resource_stop", "@resources", "incus:alma-1-lab")
+
+    assert argv[:4] == ["infra", "stop", "--host", "alma-1.lab"]
+
+
+@pytest.mark.parametrize(("selected", "action", "ident"), [
+    ("@resources", "resource_stop", "kvm:inconnue.lab"),
+    ("@resources", "resource_format", "kvm:alma-1.lab"),
+    ("linux", "resource_stop", "kvm:alma-1.lab"),
+    ("@resources", "resource_stop", "ftp:quelque-chose"),
+    ("@resources", "resource_stop", "docker:dsoxlab-absent"),
+])
+def test_une_action_douteuse_est_refusee(
+    monkeypatch: pytest.MonkeyPatch, selected: str, action: str, ident: str,
+) -> None:
+    monkeypatch.setattr(provenance, "toutes_les_origines", list)
+    monkeypatch.setattr(ressources, "run_command", _faux_run({("docker", "ps"): _ok("")}))
+
+    with pytest.raises(ValueError):
+        workspace.command_for(action, selected, ident)
+
+
+@pytest.mark.parametrize(("etat", "action", "attendu"), [
+    ("running", "resource_stop", ["docker", "stop"]),
+    ("running", "resource_pause", ["docker", "pause"]),
+    ("paused", "resource_start", ["docker", "unpause"]),
+    ("exited", "resource_start", ["docker", "start"]),
+    ("exited", "resource_destroy", ["docker", "rm", "-f"]),
+])
+def test_un_conteneur_se_pilote_par_docker(
+    monkeypatch: pytest.MonkeyPatch, etat: str, action: str, attendu: list[str],
+) -> None:
+    nom = "dsoxlab-essai-db"
+    monkeypatch.setattr(ressources, "run_command", _faux_run({
+        ("docker", "ps"): _ok(json.dumps({"Names": nom, "State": etat}) + "\n"),
+        ("docker", "stats"): _ok(""),
+    }))
+
+    assert workspace.command_for(action, "@resources", f"docker:{nom}") == [*attendu, nom]
+
+
+def test_l_etat_du_poste_mesure_le_cpu(tmp_path: Path) -> None:
+    stat = tmp_path / "stat"
+    stat.write_text("cpu  100 0 100 800 0 0 0 0 0 0\n", encoding="utf-8")
+    assert ressources._temps_cpu(stat) == (1000, 800)
+    assert ressources.usage_cpu(stat, intervalle=0) is None, "deux lectures identiques ne mesurent rien"

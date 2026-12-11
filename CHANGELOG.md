@@ -21,7 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   total per catalog. `R` refreshes, `Esc` closes. A source whose tool does not
   answer shows as "not measured", never as an empty list. The same inventory is
   available on the command line: `dsoxlab infra resources`, and `--json` for a
-  script. Read-only: this version stops and removes nothing.
+  script.
+- **Gauges and actions in the Resources window.** The top of the window draws
+  the computer's state as coloured bars: CPU, memory (dsoxlab's share in
+  another colour), load against the number of cores, the root disk and each
+  libvirt pool. Pick a resource with the arrows, then `a` stops it, `p` pauses
+  it, `s` starts it, and `d` destroys it after a confirmation that says it
+  cannot be undone. A machine goes through the commands of the catalog that
+  provisioned it (`infra stop|pause|start --host`, `destroy --host`), run from
+  that catalog: Terraform and the lock stay consistent. A `dsoxlab-*`
+  container goes through docker. A machine is only attributed to a catalog
+  when it confirms it itself: the domain's UUID for KVM, the `user.dsoxlab.*`
+  keys for Incus. A machine created by hand under the name of an old dsoxlab
+  machine is neither listed nor touched.
 
 ## [0.13.2] - 2026-12-11
 

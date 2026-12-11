@@ -768,8 +768,15 @@ STRINGS: dict[str, str] = {
     "ressources_titre_poste": "Mémoire du poste",
     "ressources_poste":
         "Totale : {total} · disponible : {disponible} · occupée par dsoxlab : {dsoxlab}",
+    "ressources_cpu_charge":
+        "CPU : {cpu} % · charge sur une minute : {charge} pour {coeurs} cœurs",
+    "ressources_disque": "Disque {libelle} : {utilise} sur {total} ({pct} %)",
+    "ressources_action_refusee": "Action refusée sur la ressource {ident}.",
+    "ressources_action_introuvable": "La ressource {ident} n'existe plus : actualisez la liste.",
+    "ressources_action_origine":
+        "Impossible de retrouver le catalogue qui a provisionné {ident} : dsoxlab infra origin {ident} dit pourquoi.",
     "ressources_lecture_seule":
-        "Lecture seule : cette vue n'arrête ni ne supprime rien. `dsoxlab infra stop` et `dsoxlab destroy` le font, depuis le catalogue concerné.",
+        "Cette commande n'arrête ni ne supprime rien. La fenêtre Ressources de l'espace de formation le fait, ressource par ressource ; en ligne de commande, `dsoxlab infra stop` et `dsoxlab destroy`, depuis le catalogue concerné.",
 
     # ── infra origin : d'ou vient une machine (issue #345) ────────────────────
     "cmd_infra_origin_help":

@@ -33,7 +33,10 @@ lui-même (``spawns``) ne portent pas le préfixe et n'apparaissent pas.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,7 +92,33 @@ class Source:
     def en_json(self) -> dict[str, Any]:
         return {
             "type": self.type, "status": self.etat, "detail": self.detail,
-            "resources": [r.en_json() for r in self.ressources],
+            "resources": [{**r.en_json(), "id": f"{self.type}:{r.nom}"} for r in self.ressources],
+        }
+
+
+@dataclass(frozen=True)
+class Disque:
+    """Un espace disque : la racine du poste, ou un pool de stockage libvirt."""
+
+    libelle: str
+    total: int
+    utilise: int
+
+
+@dataclass
+class Poste:
+    """L'état du poste pour les jauges : CPU, charge et disques (issue #443)."""
+
+    cpu: float | None = None
+    coeurs: int = 1
+    charge: tuple[float, float, float] | None = None
+    disques: list[Disque] = field(default_factory=list)
+
+    def en_json(self) -> dict[str, Any]:
+        return {
+            "cpu_percent": self.cpu, "cpus": self.coeurs,
+            "load": list(self.charge) if self.charge else None,
+            "disks": [{"label": d.libelle, "total": d.total, "used": d.utilise} for d in self.disques],
         }
 
 
@@ -98,6 +127,7 @@ class Inventaire:
     sources: list[Source]
     hote_total: int | None
     hote_disponible: int | None
+    poste: Poste = field(default_factory=Poste)
 
     def ressources(self) -> list[Ressource]:
         return [r for s in self.sources for r in s.ressources]
@@ -115,7 +145,8 @@ class Inventaire:
     def en_json(self) -> dict[str, Any]:
         return {
             "schema": SCHEMA,
-            "host": {"memory_total": self.hote_total, "memory_available": self.hote_disponible},
+            "host": {"memory_total": self.hote_total, "memory_available": self.hote_disponible,
+                     **self.poste.en_json()},
             "sources": [s.en_json() for s in self.sources],
             "dsoxlab_memory_used": self.occupee_par_dsoxlab(),
             "by_catalog": [{"catalog": c or None, "memory_used": m}
@@ -156,10 +187,69 @@ def _raison(resultat: CommandResult) -> str:
     return ligne[0][:160] if ligne else _("ressources_raison_code", code=resultat.returncode)
 
 
-def _consignees(provider: str) -> dict[str, str]:
-    """Ressource -> catalogue, d'après l'index de provenance de tous les dépôts."""
-    return {o.resource: o.catalog_id for o in provenance.toutes_les_origines()
-            if o.provider == provider}
+def _consignees(provider: str) -> dict[str, list[provenance.Origine]]:
+    """Ressource -> origines consignées dans l'index, tous dépôts confondus."""
+    index: dict[str, list[provenance.Origine]] = {}
+    for origine in provenance.toutes_les_origines():
+        if origine.provider == provider:
+            index.setdefault(origine.resource, []).append(origine)
+    return index
+
+
+def _uuid_du_domaine(nom: str) -> str | None:
+    res = run_command(["virsh", "-c", URI_LIBVIRT, "domuuid", nom], check=False, timeout=DELAI)
+    return res.stdout.strip() or None if res.ok else None
+
+
+def origine_verifiee(provider: str, nom: str, config_incus: dict[str, Any] | None = None,
+                     index: dict[str, list[provenance.Origine]] | None = None) -> provenance.Origine | None:
+    """L'origine d'une machine, CONFIRMÉE par la machine elle-même, ou None.
+
+    Un nom ne suffit pas : l'index garde la trace de machines détruites depuis,
+    et une machine créée à la main peut porter le même nom qu'une ancienne
+    machine de dsoxlab. Mesuré sur le poste de référence : une instance Incus
+    de mesure, `alma-lab`, était attribuée à un catalogue de test disparu, et
+    une action l'aurait visée. La règle :
+
+    - KVM : l'UUID du domaine doit être celui que l'index a consigné ; à
+      défaut, les métadonnées posées sur le domaine font foi ;
+    - Incus : l'instance doit porter nos clés ``user.dsoxlab.*`` ; son
+      ``provision_id`` départage les entrées de l'index de même nom.
+    """
+    candidates = (index if index is not None else _consignees(provider)).get(nom, [])
+    if provider == "kvm":
+        return _origine_kvm(nom, candidates)
+    if provider == "incus":
+        if config_incus is None:
+            return provenance.lire_sur_la_ressource(nom, "incus")
+        return _origine_incus(nom, candidates, config_incus)
+    return None
+
+
+def _origine_kvm(nom: str, candidates: list[provenance.Origine]) -> provenance.Origine | None:
+    """L'entrée d'index dont l'UUID est celui du domaine, sinon les métadonnées du domaine."""
+    uuid = _uuid_du_domaine(nom) if candidates else None
+    sures = [o for o in candidates if o.resource_uuid and o.resource_uuid == uuid]
+    if len(sures) == 1:
+        return sures[0]
+    return provenance.lire_sur_la_ressource(nom, "kvm")
+
+
+def _origine_incus(nom: str, candidates: list[provenance.Origine],
+                   config: dict[str, Any]) -> provenance.Origine | None:
+    """Une instance sans nos clés n'est pas à dsoxlab ; son provision_id départage l'index."""
+    cles = {str(k).removeprefix(provenance.PREFIXE_INCUS): v for k, v in config.items()
+            if str(k).startswith(provenance.PREFIXE_INCUS)}
+    if not cles:
+        return None
+    sures = [o for o in candidates if o.provision_id and o.provision_id == cles.get("provision_id")]
+    if len(sures) == 1:
+        return sures[0]
+    return provenance.Origine.depuis_json(
+        {"catalog_id": str(cles.get("catalog_id", "")), "catalog_path": str(cles.get("catalog_path", "")),
+         "provider": "incus", "resource": nom,
+         "provisioned_at": str(cles.get("provisioned_at", "")),
+         "provision_id": str(cles.get("provision_id", ""))}, source="ressource")
 
 
 # ── KVM ───────────────────────────────────────────────────────────────────────
@@ -171,16 +261,13 @@ def _kvm() -> Source:
     etat, liste = _sonde(["virsh", "-c", URI_LIBVIRT, "list", "--all", "--name"])
     if etat != MESURE:
         return Source("kvm", etat, "" if etat == ABSENT else _raison(liste))
-    consignes = _consignees("kvm")
+    index = _consignees("kvm")
     source = Source("kvm", MESURE)
     for nom in (n.strip() for n in liste.stdout.splitlines() if n.strip()):
-        catalogue = consignes.get(nom)
-        if catalogue is None:
-            origine = provenance.lire_sur_la_ressource(nom, "kvm")
-            if origine is None:
-                continue
-            catalogue = origine.catalog_id or None
-        source.ressources.append(_domaine(nom, catalogue))
+        origine = origine_verifiee("kvm", nom, index=index)
+        if origine is None:
+            continue
+        source.ressources.append(_domaine(nom, origine.catalog_id or None))
     return source
 
 
@@ -215,24 +302,25 @@ def _incus() -> Source:
         instances = json.loads(liste.stdout or "[]")
     except json.JSONDecodeError:
         return Source("incus", NON_MESURE, _("ressources_raison_illisible"))
-    consignes = _consignees("incus")
+    index = _consignees("incus")
     source = Source("incus", MESURE)
     for instance in instances if isinstance(instances, list) else []:
-        ressource = _instance(instance, consignes)
+        ressource = _instance(instance, index)
         if ressource is not None:
             source.ressources.append(ressource)
     return source
 
 
-def _instance(instance: Any, consignes: dict[str, str]) -> Ressource | None:
+def _instance(instance: Any, index: dict[str, list[provenance.Origine]]) -> Ressource | None:
     if not isinstance(instance, dict):
         return None
     nom = str(instance.get("name", ""))
     brut = instance.get("config")
     config: dict[str, Any] = brut if isinstance(brut, dict) else {}
-    catalogue = consignes.get(nom) or config.get(provenance.PREFIXE_INCUS + "catalog_id")
-    if catalogue is None and not any(str(k).startswith(provenance.PREFIXE_INCUS) for k in config):
+    origine = origine_verifiee("incus", nom, config_incus=config, index=index)
+    if origine is None:
         return None
+    catalogue = origine.catalog_id
     statut = str(instance.get("status", ""))
     etat = _ETATS_INCUS.get(statut, statut.lower() or "unknown")
     etat_brut = instance.get("state")
@@ -323,10 +411,121 @@ def memoire_du_poste(meminfo: Path = Path("/proc/meminfo")) -> tuple[int | None,
     return valeurs.get("MemTotal"), valeurs.get("MemAvailable")
 
 
+def _temps_cpu(stat: Path) -> tuple[int, int] | None:
+    """(total, inactif) cumulés depuis le démarrage, lus sur la ligne « cpu »."""
+    try:
+        premiere = stat.read_text(encoding="utf-8").splitlines()[0].split()
+    except (OSError, IndexError):
+        return None
+    if not premiere or premiere[0] != "cpu":
+        return None
+    valeurs = [int(v) for v in premiere[1:] if v.isdigit()]
+    if len(valeurs) < 4:
+        return None
+    return sum(valeurs), valeurs[3] + (valeurs[4] if len(valeurs) > 4 else 0)
+
+
+def usage_cpu(stat: Path = Path("/proc/stat"), intervalle: float = 0.3) -> float | None:
+    """Le pourcentage de CPU occupé, mesuré entre deux lectures de /proc/stat."""
+    avant = _temps_cpu(stat)
+    time.sleep(intervalle)
+    apres = _temps_cpu(stat)
+    if avant is None or apres is None or apres[0] <= avant[0]:
+        return None
+    total, inactif = apres[0] - avant[0], apres[1] - avant[1]
+    return round(100.0 * (total - inactif) / total, 1)
+
+
+def _disques() -> list[Disque]:
+    """La racine du poste, puis chaque pool libvirt actif (là où vivent les disques des VM)."""
+    disques: list[Disque] = []
+    try:
+        racine = shutil.disk_usage("/")
+        disques.append(Disque("/", racine.total, racine.used))
+    except OSError:
+        pass
+    pools = run_command(["virsh", "-c", URI_LIBVIRT, "pool-list", "--name"], check=False, timeout=DELAI)
+    for pool in (n.strip() for n in pools.stdout.splitlines() if n.strip()) if pools.ok else []:
+        info = run_command(["virsh", "-c", URI_LIBVIRT, "pool-info", pool, "--bytes"],
+                           check=False, timeout=DELAI)
+        champs = dict((c.strip(), v.strip()) for c, _s, v in
+                      (ligne.partition(":") for ligne in info.stdout.splitlines())) if info.ok else {}
+        capacite, allocation = champs.get("Capacity", ""), champs.get("Allocation", "")
+        if capacite.isdigit() and allocation.isdigit() and int(capacite) > 0:
+            disques.append(Disque(f"pool {pool}", int(capacite), int(allocation)))
+    return disques
+
+
+def etat_du_poste() -> Poste:
+    try:
+        charge: tuple[float, float, float] | None = os.getloadavg()
+    except OSError:
+        charge = None
+    return Poste(usage_cpu(), os.cpu_count() or 1, charge, _disques())
+
+
 def inventorier() -> Inventaire:
     """Interroge chaque source ; aucune ne fait échouer les autres."""
     total, disponible = memoire_du_poste()
-    return Inventaire([_kvm(), _incus(), _docker()], total, disponible)
+    return Inventaire([_kvm(), _incus(), _docker()], total, disponible, etat_du_poste())
+
+
+# ── agir sur une ressource (arrêter, geler, relancer, détruire) ──────────────
+
+#: Action du dashboard -> verbe. Chaque action est REVALIDÉE ici, au moment de
+#: l'exécution : le plugin ne transmet qu'un identifiant « provider:nom ».
+ACTIONS = {"resource_stop": "stop", "resource_pause": "pause",
+           "resource_start": "start", "resource_destroy": "destroy"}
+
+
+def commande(action: str, ident: str) -> list[str]:
+    """L'argv qui applique ``action`` à la ressource ``ident`` (« kvm:alma-1.lab »).
+
+    Une machine passe par les commandes du catalogue qui l'a provisionnée
+    (``infra stop|pause|start --host``, ``destroy --host``), lancées depuis ce
+    catalogue : Terraform, le verrou et la provenance restent cohérents, ce
+    qu'un ``virsh destroy`` direct casserait. Un conteneur ``dsoxlab-*`` se
+    pilote par docker : il est recréé au prochain ``run`` du lab.
+
+    Lève ``ValueError`` quand la ressource ne se résout pas sans ambiguïté :
+    origine inconnue, catalogue déplacé, hôte absent de son ``meta.yml``.
+    """
+    verbe = ACTIONS.get(action)
+    type_, _sep, nom = ident.partition(":")
+    if verbe is None or not nom:
+        raise ValueError(_("ressources_action_refusee", ident=ident))
+    if type_ == "docker":
+        return _commande_docker(verbe, nom)
+    if type_ in ("kvm", "incus"):
+        return _commande_machine(verbe, type_, nom)
+    raise ValueError(_("ressources_action_refusee", ident=ident))
+
+
+def _commande_docker(verbe: str, nom: str) -> list[str]:
+    etat = next((r.etat for r in _docker().ressources if r.nom == nom), None)
+    if etat is None:
+        raise ValueError(_("ressources_action_introuvable", ident=nom))
+    if verbe == "start":
+        return ["docker", "unpause" if etat == EN_PAUSE else "start", nom]
+    return {"stop": ["docker", "stop", nom], "pause": ["docker", "pause", nom],
+            "destroy": ["docker", "rm", "-f", nom]}[verbe]
+
+
+def _commande_machine(verbe: str, provider: str, nom: str) -> list[str]:
+    from ..discovery.repo import read_repo_metadata
+
+    origine = origine_verifiee(provider, nom)
+    if origine is None or not origine.catalog_path or not origine.chemin.is_dir():
+        raise ValueError(_("ressources_action_origine", ident=nom))
+    racine = origine.chemin
+    meta = read_repo_metadata(racine)
+    hotes = [h.name for h in meta.infra.hosts] if meta is not None and meta.infra else []
+    fqdn = next((h for h in hotes if provenance.nom_chez_le_provider(provider, h) == nom), None)
+    if fqdn is None:
+        raise ValueError(_("ressources_action_origine", ident=nom))
+    if verbe == "destroy":
+        return ["destroy", "--host", fqdn, "--yes", "--lab-home", str(racine)]
+    return ["infra", verbe, "--host", fqdn, "--lab-home", str(racine)]
 
 
 # ── le rendu, pour l'espace de formation et le terminal ──────────────────────
@@ -390,6 +589,16 @@ def _bloc_poste(inventaire: Inventaire) -> list[str]:
               _("ressources_poste", total=_taille(inventaire.hote_total),
                 disponible=_taille(inventaire.hote_disponible),
                 dsoxlab=_taille(inventaire.occupee_par_dsoxlab()))]
+    poste = inventaire.poste
+    if poste.cpu is not None or poste.charge is not None:
+        lignes += ["", _("ressources_cpu_charge",
+                         cpu=f"{poste.cpu:.0f}" if poste.cpu is not None else "?",
+                         charge=f"{poste.charge[0]:.2f}" if poste.charge else "?",
+                         coeurs=poste.coeurs)]
+    for disque in poste.disques:
+        lignes += ["", _("ressources_disque", libelle=disque.libelle,
+                         utilise=_taille(disque.utilise), total=_taille(disque.total),
+                         pct=disque.utilise * 100 // max(disque.total, 1))]
     par_catalogue = {c: m for c, m in inventaire.par_catalogue().items() if m}
     if par_catalogue:
         lignes += ["", "| " + _("ressources_col_catalogue") + " | " + _("ressources_col_occupee") + " |",

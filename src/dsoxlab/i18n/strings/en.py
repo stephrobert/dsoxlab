@@ -757,8 +757,15 @@ STRINGS: dict[str, str] = {
     "ressources_titre_poste": "Computer memory",
     "ressources_poste":
         "Total: {total} · available: {disponible} · used by dsoxlab: {dsoxlab}",
+    "ressources_cpu_charge":
+        "CPU: {cpu} % · one-minute load: {charge} for {coeurs} cores",
+    "ressources_disque": "Disk {libelle}: {utilise} of {total} ({pct} %)",
+    "ressources_action_refusee": "Action refused on the resource {ident}.",
+    "ressources_action_introuvable": "The resource {ident} no longer exists: refresh the list.",
+    "ressources_action_origine":
+        "Cannot find the catalog that provisioned {ident}: dsoxlab infra origin {ident} says why.",
     "ressources_lecture_seule":
-        "Read-only: this view stops and removes nothing. `dsoxlab infra stop` and `dsoxlab destroy` do it, from the catalog concerned.",
+        "This command stops and removes nothing. The Resources window of the learning workspace does, one resource at a time; on the command line, `dsoxlab infra stop` and `dsoxlab destroy`, from the catalog concerned.",
 
     # ── infra origin : d'ou vient une machine (issue #345) ────────────────────
     "cmd_infra_origin_help":

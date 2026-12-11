@@ -788,37 +788,37 @@ github.com/exemple/linux-training
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
-╭ Ressources ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.                                                 │
-│                                                                                                                      │
-│ Machines KVM                                                                                                         │
-│ ────────────                                                                                                         │
-│                                                                                                                      │
-│ ┌────────────┬───────────┬──────────┬─────────────────┬─────────────────┐                                            │
-│ │ Ressource  │ Catalogue │ État     │ Mémoire allouée │ Mémoire occupée │                                            │
-│ ├────────────┼───────────┼──────────┼─────────────────┼─────────────────┤                                            │
-│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio         │ 921.9 Mio       │                                            │
-│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio       │ 0               │                                            │
-│ └────────────┴───────────┴──────────┴─────────────────┴─────────────────┘                                            │
-│                                                                                                                      │
-│ Instances Incus                                                                                                      │
-│ ───────────────                                                                                                      │
-│                                                                                                                      │
-│ Non installé sur ce poste.                                                                                           │
-│                                                                                                                      │
-│ Conteneurs des services                                                                                              │
-│ ───────────────────────                                                                                              │
-│                                                                                                                      │
-│ Non mesuré : Cannot connect to the Docker daemon                                                                     │
-│                                                                                                                      │
-│ Mémoire du poste                                                                                                     │
-│ ────────────────                                                                                                     │
-│                                                                                                                      │
-│ Totale : 46.8 Gio · disponible : 9.5 Gio · occupée par dsoxlab : 921.9 Mio                                           │
-│                                                                                                                      │
-│                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+ CPU           ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░  38 %  16 cœurs
+ Mémoire       ██████████████████████████████░░░░░░░░░░  76 %  35.4 Gio / 46.6 Gio · dsoxlab 7.2 Gio
+ Charge        █████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  13 %  2.15 · 1.88 · 1.96   (16 cœurs)
+ Disque /      ██████████████████████████████░░░░░░░░░░  76 %  693.8 Gio / 912.7 Gio
+ Pool default  ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░  37 %  339.9 Gio / 915.5 Gio
+
+ Machines KVM
+   ● alma-1.lab                       linux                        en cours     921 Mio / 2.0 Gio
+   ◐ web.lab                          dns                          en pause     381 Mio / 768 Mio
+   ○ old.lab                          dns                          arrêtée            - / 768 Mio
+ Instances Incus  non installé sur ce poste
+ Conteneurs des services  non mesuré : Cannot connect to the Docker daemon
+
+ a  Arrêter  p  Pause  s  Démarrer  d  Détruire  R  Actualiser
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑ ↓  choisir   a p s d  agir   R  actualiser   Esc  fermer
 
 ### dashboard resources 100x30
   ⠠⣤⣤⣤⣤⠄
@@ -826,31 +826,31 @@ github.com/exemple/linux-training
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
-╭ Ressources ────────────────────────────────────────────────────────────────────────────────── 0% ╮
-│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.                             ┃
-│                                                                                                  ┃
-│ Machines KVM                                                                                     ┃
-│ ────────────                                                                                     ┃
-│                                                                                                  ┃
-│ ┌────────────┬───────────┬──────────┬─────────────────┬─────────────────┐                        ┃
-│ │ Ressource  │ Catalogue │ État     │ Mémoire allouée │ Mémoire occupée │                        ┃
-│ ├────────────┼───────────┼──────────┼─────────────────┼─────────────────┤                        ┃
-│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio         │ 921.9 Mio       │                        ┃
-│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio       │ 0               │                        ┃
-│ └────────────┴───────────┴──────────┴─────────────────┴─────────────────┘                        ┃
-│                                                                                                  ┃
-│ Instances Incus                                                                                  ┃
-│ ───────────────                                                                                  ┃
-│                                                                                                  ┃
-│ Non installé sur ce poste.                                                                       ┃
-│                                                                                                  ┃
-│ Conteneurs des services                                                                          ┃
-│ ───────────────────────                                                                          ┃
-│                                                                                                  │
-│ Non mesuré : Cannot connect to the Docker daemon                                                 │
-│                                                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+ CPU           ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░  38 %  16 cœurs
+ Mémoire       ██████████████████████████████░░░░░░░░░░  76 %  35.4 Gio / 46.6 Gio · dsoxlab 7.2 Gio
+ Charge        █████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  13 %  2.15 · 1.88 · 1.96   (16 cœurs)
+ Disque /      ██████████████████████████████░░░░░░░░░░  76 %  693.8 Gio / 912.7 Gio
+ Pool default  ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░  37 %  339.9 Gio / 915.5 Gio
+
+ Machines KVM
+   ● alma-1.lab                       linux                        en cours     921 Mio / 2.0 Gio
+   ◐ web.lab                          dns                          en pause     381 Mio / 768 Mio
+   ○ old.lab                          dns                          arrêtée            - / 768 Mio
+ Instances Incus  non installé sur ce poste
+ Conteneurs des services  non mesuré : Cannot connect to the Docker daemon
+
+ a  Arrêter  p  Pause  s  Démarrer  d  Détruire  R  Actualiser
+
+
+
+
+
+
+
+
+
+
+↑ ↓  choisir   a p s d  agir   R  actualiser   Esc  fermer
 
 ### dashboard resources 70x22
   ⠠⣤⣤⣤⣤⠄
@@ -858,23 +858,23 @@ github.com/exemple/linux-training
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
-╭ Ressources ──────────────────────────────────────────────────── 0% ╮
-│ Ce que dsoxlab fait tourner sur ce poste, tous catalogues          ┃
-│ confondus.                                                         ┃
-│                                                                    ┃
-│ Machines KVM                                                       ┃
-│ ────────────                                                       ┃
-│                                                                    ┃
-│ ┌────────────┬───────────┬──────────┬──────────────┬─────────────┐ ┃
-│ │ Ressource  │ Catalogue │ État     │ Mémoire      │ Mémoire     │ │
-│ │            │           │          │ allouée      │ occupée     │ │
-│ ├────────────┼───────────┼──────────┼──────────────┼─────────────┤ │
-│ │ alma-1.lab │ linux     │ en cours │ 2.0 Gio      │ 921.9 Mio   │ │
-│ │ web.lab    │ dns       │ arrêtée  │ 768.0 Mio    │ 0           │ │
-│ └────────────┴───────────┴──────────┴──────────────┴─────────────┘ │
-│                                                                    │
-╰────────────────────────────────────────────────────────────────────╯
-↑ ↓ molette  défiler   R  actualiser   Esc q  fermer
+ CPU           ████████░░░░░░░░░░░░░░  38 %  16 cœurs
+ Mémoire       █████████████████░░░░░  76 %  35.4 Gio / 46.6 Gio · dso
+ Charge        ███░░░░░░░░░░░░░░░░░░░  13 %  2.15 · 1.88 · 1.96   (16
+ Disque /      █████████████████░░░░░  76 %  693.8 Gio / 912.7 Gio
+ Pool default  ████████░░░░░░░░░░░░░░  37 %  339.9 Gio / 915.5 Gio
+
+ Machines KVM
+   ● alma-1.lab     linux                        en cours     921 Mio
+   ◐ web.lab        dns                          en pause     381 Mio
+   ○ old.lab        dns                          arrêtée            -
+ Instances Incus  non installé sur ce poste
+ Conteneurs des services  non mesuré : Cannot connect to the Docker da
+
+ a  Arrêter  p  Pause  s  Démarrer  d  Détruire  R  Actualiser
+
+
+↑ ↓  choisir   a p s d  agir   R  actualiser   Esc  fermer
 
 ### dashboard resources 46x16
   ⠠⣤⣤⣤⣤⠄
@@ -882,17 +882,129 @@ github.com/exemple/linux-training
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
-╭ Ressources ──────────────────────────── 0% ╮
-│ Ce que dsoxlab fait tourner sur ce poste,  ┃
-│ tous catalogues confondus.                 ┃
-│                                            │
-│ Machines KVM                               │
-│ ────────────                               │
-│                                            │
-│ ┌────────┬───────┬───────┬───────┬───────┐ │
-│ │ Ressou │ Catal │ État  │ Mémoi │ Mémoi │ │
-╰────────────────────────────────────────────╯
-↑ ↓ molette  défiler   R  actualiser   Esc q
+ CPU           ████░░░░░░  38 %  16 cœurs
+ Mémoire       ████████░░  76 %  35.4 Gio / 46
+ Charge        █░░░░░░░░░  13 %  2.15 · 1.88 ·
+ Disque /      ████████░░  76 %  693.8 Gio / 9
+ Pool default  ████░░░░░░  37 %  339.9 Gio / 9
+
+   ● alma-1.lab     linux
+
+ a  Arrêter  p  Pause  s  Démarrer
+ d  Détruire  R  Actualiser
+↑ ↓  choisir   a p s d  agir   R  actualiser
+
+### dashboard resources-confirm 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+                  ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+                  │ Détruire la ressource · kvm:alma-1.lab                                           │
+                  │ Attention : la ressource et ses disques sont supprimés, sans retour possible.    │
+                  │                                                                                  │
+                  │  Entrée  Confirmer                                                               │
+                  │  Esc  Annuler                                                                    │
+                  │                                                                                  │
+                  │                                                                                  │
+                  │                                                                                  │
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard resources-confirm 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Votre espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+        ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+        │ Détruire la ressource · kvm:alma-1.lab                                           │
+        │ Attention : la ressource et ses disques sont supprimés, sans retour possible.    │
+        │                                                                                  │
+        │  Entrée  Confirmer                                                               │
+        │  Esc  Annuler                                                                    │
+        │                                                                                  │
+        │                                                                                  │
+        │                                                                                  │
+        ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard resources-confirm 70x22
+ ⬢ DSOXLab   Votre espace de formation
+ Confirmer l'action
+ Détruire la ressource · kvm:alma-1.lab
+ Attention : la ressource et ses disques sont supprimés, sans retour p
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard resources-confirm 46x16
+ ⬢ DSOXLab   Votre espace de formation
+ Confirmer l'action
+ Détruire la ressource · kvm:alma-1.lab
+ Attention : la ressource et ses disques sont
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
 
 ### reader classic course 100x30
  ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
