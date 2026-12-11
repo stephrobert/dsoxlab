@@ -26,7 +26,11 @@ show_startup_tips false
 show_release_notes false
 show_setup_screen false
 mouse_hover_tips false
+context_menu_enabled false
 """
+# `context_menu_enabled` : Zellij 0.46 ouvre un menu au clic droit, absent de la 0.45. On le
+# coupe pour garder le même espace d'une version à l'autre. La 0.45.1 ignore l'option sans
+# refuser la configuration (mesuré).
 
 #: Variable qui coupe la souris de Zellij (`0`, `false`, `non`, `off`). Sans la
 #: souris, la console garde sa sélection et son clic droit natifs (coller le
@@ -149,8 +153,11 @@ def construire_config(spec: SessionSpec, root: Path, *, espace: bool = False) ->
         argv = ["env", *(f"{key}={value}" for key, value in spec.env.items()), *argv]
     commande = " ".join(_quote(a) for a in argv)
     clipboard = commande_presse_papiers()
+    souris = "true" if souris_active() else "false"
     return (
-        f"mouse_mode {'true' if souris_active() else 'false'}\n"
+        # Le focus suit la souris : un collage (Shift+clic droit, Ctrl+Shift+V) arrive dans le
+        # pane survolé, et non dans le cours resté actif. Sans souris, l'option n'a aucun effet.
+        f"mouse_mode {souris}\nfocus_follows_mouse {souris}\n"
         + _CONFIG_TETE
         + (f"copy_command {_quote(clipboard)}\n" if clipboard else "")
         + "keybinds clear-defaults=true {\n"

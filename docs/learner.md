@@ -81,7 +81,7 @@ directory on your own machine: the demonstration lab is one, and so is every
 lab of the Terraform catalog. A **`vm`** lab starts real virtual machines next
 to you, and for that your machine has to be able to run them. It needs
 **Linux with KVM**: the packaged hypervisors are KVM/libvirt and Incus. On
-macOS, neither exists, and `vm` labs mean [the appliance](./appliance.md).
+Windows, `vm` labs go through WSL2 or [the appliance](./appliance.md).
 Inside a virtual machine, they also need nested virtualization, enabled on the
 host and not in the guest.
 
@@ -529,7 +529,10 @@ the panel once closed: the engine only gives the next one.
 
 **Mouse and clipboard.** Zellij captures the mouse, so the right click of your
 console no longer pastes the clipboard. Hold Shift while you click or use
-Ctrl+Shift+V to paste as usual. To give the mouse back to the console, start with
+Ctrl+Shift+V to paste as usual. The pane under the mouse takes the focus, so the
+text lands in the terminal you point at, not in the course. In the course, a
+click on a command copies it, and dragging over the lines of a code block copies
+them. To give the mouse back to the console, start with
 `DSOXLAB_IMMERSIVE_MOUSE=0`: the panel buttons then answer to the keyboard only
 (`n p v s / f`).
 

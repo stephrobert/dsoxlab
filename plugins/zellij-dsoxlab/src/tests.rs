@@ -5,6 +5,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_pane_title_loses_its_key_help() {
+        assert_eq!(short_title("Terminal local - F6 colonne / F7 F8 panneau / F10 quitter"), "Terminal local");
+        assert_eq!(short_title("bash"), "bash");
+    }
+
+    #[test]
     fn verdict_never_exposes_details() {
         let json = br#"{"check":{"status":"failed","passed":2,"total":3,"score":66,"max_score":100,"output_withheld":true,"criteria":[{"id":"secret","state":"failed"}]}}"#;
         assert_eq!(check_summary(json, false).unwrap(), "Validation failed");
@@ -422,11 +428,11 @@ mod layout_tests {
         let large = ui.build_frame(5, 80).visible_rows();
         assert!(large[0].contains(brand::ICON[0].trim()));
         // Same chip as the dashboard, beside the logo, and the title when the host gave one.
-        assert!(large[1].contains("⬢ dsoxlab") && large[1].contains("linux-demo"));
+        assert!(large[1].contains("⬢ DSOXLab") && large[1].contains("linux-demo"));
         assert!(large[2].starts_with(brand::ICON[2]));
         ui.config.title = "Services systemd".into();
         let titled = ui.build_frame(1, 80).visible_rows();
-        assert!(titled[0].contains("⬢ dsoxlab") && titled[0].contains("Services systemd · local"));
+        assert!(titled[0].contains("⬢ DSOXLab") && titled[0].contains("Services systemd · local"));
         assert!(!titled[0].contains("linux-demo"));
         ui.config.role = "footer".into();
         let frame = ui.build_frame(1, 80);
@@ -576,7 +582,7 @@ mod layout_tests {
         ui.config.title = "Services systemd".into();
         ui.config.target = "ubuntu".into();
         let (_, rows) = rendered(&mut ui, 30, 80);
-        assert!(rows[0].starts_with(" ⬢ dsoxlab "));
+        assert!(rows[0].starts_with(" ⬢ DSOXLab "));
         assert!(rows[0].contains("Services systemd · ubuntu"));
         // The paste bar is an action like the others, not a full-width blue band.
         ui.config.role = "pastebar".into();
