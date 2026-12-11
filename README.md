@@ -30,7 +30,7 @@ locally, per catalog.
 > without them.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui: pick a catalog, open a lab, read the course and the challenge, run the check, then clean the lab" width="820">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui: open the help, pick a lab, start it, split the terminal, read the challenge, run the check, then clean the lab" width="820">
 </p>
 
 <p align="center">

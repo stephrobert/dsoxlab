@@ -30,7 +30,7 @@ l'historique en local, par catalogue.
 > sans eux.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui : choisir un catalogue, ouvrir un lab, lire le cours et le challenge, lancer la validation, puis nettoyer le lab" width="820">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui : ouvrir l'aide, choisir un lab, le lancer, scinder le terminal, lire le challenge, lancer la validation, puis nettoyer le lab" width="820">
 </p>
 
 <p align="center">

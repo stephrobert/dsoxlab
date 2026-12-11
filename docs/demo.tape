@@ -1,8 +1,10 @@
 # dsoxlab demo: the learning workspace.
 # Regenerate from the repo root:  vhs docs/demo.tape
-# Requires dsoxlab 0.13.0 or newer and Zellij on the PATH
-# (`dsoxlab doctor --fix --clients` installs Zellij), plus network access
-# to install the applications-ia catalog in a throwaway HOME.
+# Requires uv and Zellij on the PATH (`dsoxlab doctor --fix --clients` installs
+# Zellij), plus network access: the tape installs dsoxlab 0.13.2 from PyPI and
+# the applications-ia catalog in a throwaway directory under ~/.cache.
+# The README GIF is recorded as a `student` account in a throwaway container,
+# so that no path of the recording machine shows on screen.
 Output docs/demo.gif
 
 Set Shell "bash"
@@ -19,6 +21,8 @@ Set TypingSpeed 60ms
 # presses F6, which vhs cannot send.
 Hide
 Type "export DEMO=$(mktemp -d -p ~/.cache dsoxlab-demo.XXXXXX) DSOXLAB_LANG=en"
+Enter
+Type "UV_TOOL_DIR=$DEMO/tools UV_TOOL_BIN_DIR=$DEMO/bin uv tool install -q dsoxlab==0.13.2 && export PATH=$DEMO/bin:$PATH"
 Enter
 Type "export XDG_DATA_HOME=$DEMO/data XDG_STATE_HOME=$DEMO/state XDG_CACHE_HOME=$DEMO/cache XDG_CONFIG_HOME=$DEMO/config"
 Enter
@@ -48,8 +52,13 @@ Type "y"
 Sleep 5s
 Show
 
-# Catalogs, then the labs of the active catalog.
+# Catalogs, the full help (? key, or the ? Help button at the top right),
+# then the labs of the active catalog.
 Sleep 2500ms
+Type "?"
+Sleep 3500ms
+Escape
+Sleep 1500ms
 Type "2"
 Sleep 2500ms
 Down 3
@@ -75,6 +84,18 @@ Sleep 2000ms
 Type "python3 classify.py"
 Enter
 Sleep 4000ms
+
+# Split the terminal: a click on "s Split the terminal", above the terminal,
+# opens a second terminal below in the same folder. vhs cannot click: the click
+# is sent as the mouse sequence a terminal emits (row 6, column 106 at this
+# size), each sequence typed at once so Zellij reads it as one event.
+Type@0ms `[<0;106;6M`
+Sleep 200ms
+Type@0ms `[<0;106;6m`
+Sleep 3000ms
+Type "ls"
+Enter
+Sleep 2500ms
 
 # Over to the course panel: the challenge, then check the lab.
 Ctrl+G
