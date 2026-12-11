@@ -160,7 +160,7 @@ class TestNextProgressPush:
         document = _json(runner.invoke(app, ["progress", "--json"]).stdout)
         assert [lab["id"] for lab in document["labs"]] == ["premier"]
         assert document["summary"] == {
-            "total": 1, "attempted": 0, "points": 0, "max_points": 0,
+            "total": 1, "attempted": 0, "passed": 0, "points": 0, "max_points": 0,
         }
 
     @pytest.mark.parametrize("as_json", [False, True])

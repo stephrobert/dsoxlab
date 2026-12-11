@@ -1394,6 +1394,7 @@ def print_progress_table(
     labs: list[LabDefinition],
     scores: dict[str, tuple[int, int]],
     epreuves_remportees: Mapping[str, bool] | None = None,
+    labs_reussis: Mapping[str, bool] | None = None,
 ) -> None:
     """Print a bloc-by-bloc progression summary.
 
@@ -1414,7 +1415,7 @@ def print_progress_table(
     table.add_column(_("col_challenge"), justify="center")
     table.add_column(_("col_capstone"), justify="center")
 
-    for bloc in build_progress(labs, scores, epreuves_remportees):
+    for bloc in build_progress(labs, scores, epreuves_remportees, labs_reussis):
         table.add_row(*_cellules_du_bloc(bloc))
 
     console.print(table)

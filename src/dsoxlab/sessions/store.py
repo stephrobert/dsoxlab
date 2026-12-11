@@ -332,6 +332,56 @@ def get_exam_outcomes(
     return issues
 
 
+def get_lab_outcomes(
+    root: Path, labs: dict[str, int]
+) -> dict[str, bool]:
+    """Pour chaque lab, une tentative l'a-t-elle RÉUSSI ?
+
+    ``labs`` associe un ``lab_id`` à son ``exam_passing_score`` (0 quand le lab
+    n'en déclare pas). Rend un booléen par lab ayant au moins une tentative.
+
+    LA RÈGLE DE RÉUSSITE, UNE SEULE FOIS (issue #444). Une note qui existe ne
+    dit pas qu'un lab est réussi : avant cette fonction, `status` et `progress`
+    déclaraient « validé » un lab noté 0 ou 67 sur 100.
+
+    - Un lab qui déclare un seuil se juge comme une épreuve : une tentative
+      franchit le seuil sans contrôle bloquant en échec, la même comparaison
+      en entiers que `get_exam_outcomes` et `exam_verdict`.
+    - Les autres se jugent sur leurs TESTS, pas sur leur note : tous les tests
+      d'une tentative ont réussi. La note seule ne suffit pas, parce que les
+      indices amputent le barème (`compute_score`) : un lab entièrement réussi
+      avec un indice vaut moins que le maximum, et il est réussi. C'est la règle
+      que l'onglet Résultats de l'espace de formation applique déjà
+      (`vue_resultats._statut`).
+
+    Une tentative réussie suffit : un apprenant qui réussit, puis rejoue et
+    rate, n'a pas désappris.
+    """
+    if not labs:
+        return {}
+    with _get_db(root) as conn:
+        placeholders = ",".join("?" * len(labs))
+        rows = conn.execute(
+            f"SELECT lab_id, score, max_score, passed_tests, total_tests, "  # noqa: S608 — placeholders = "?" liés
+            f"blocking_failed FROM results WHERE lab_id IN ({placeholders})",
+            list(labs),
+        ).fetchall()
+    issues: dict[str, bool] = {}
+    for r in rows:
+        lab_id = r["lab_id"]
+        seuil = labs[lab_id]
+        if seuil > 0:
+            reussie = (
+                not (r["blocking_failed"] or "")
+                and r["max_score"] > 0
+                and r["score"] * 100 >= seuil * r["max_score"]
+            )
+        else:
+            reussie = r["total_tests"] > 0 and r["passed_tests"] >= r["total_tests"]
+        issues[lab_id] = issues.get(lab_id, False) or reussie
+    return issues
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _now() -> str:

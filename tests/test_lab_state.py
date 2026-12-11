@@ -117,7 +117,8 @@ def test_un_fichier_ajoute_compte_comme_du_travail(tmp_path: Path) -> None:
     assert lab_state.calculer(racine, lab, "essai").state == lab_state.IN_PROGRESS
 
 
-def test_une_note_obtenue_vaut_valide(tmp_path: Path) -> None:
+def test_une_note_partielle_vaut_tente(tmp_path: Path) -> None:
+    """Une note n'est pas une réussite (issue #444) : 4 tests sur 5, c'est tenté."""
     racine = _depot(tmp_path)
     lab = _lab_shell(tmp_path)
     (lab.path / "challenge" / "work").mkdir(parents=True)
@@ -129,8 +130,21 @@ def test_une_note_obtenue_vaut_valide(tmp_path: Path) -> None:
 
     etat = lab_state.calculer(racine, lab, "essai")
 
-    assert etat.state == lab_state.VALIDATED
+    assert etat.state == lab_state.ATTEMPTED
     assert etat.best_score == 80 and etat.max_score == 100
+
+
+def test_tous_les_tests_reussis_valent_valide(tmp_path: Path) -> None:
+    racine = _depot(tmp_path)
+    lab = _lab_shell(tmp_path)
+    (lab.path / "challenge" / "work").mkdir(parents=True)
+    lab_state.enregistrer_depart(racine, lab)
+    store.record_result(racine, lab_id=lab.id, section="essai",
+                        score=100, max_score=100,
+                        passed_tests=5, total_tests=5,
+                        hints_used=0)
+
+    assert lab_state.calculer(racine, lab, "essai").state == lab_state.VALIDATED
 
 
 def test_valide_prime_sur_le_travail_en_cours(tmp_path: Path) -> None:
@@ -141,8 +155,8 @@ def test_valide_prime_sur_le_travail_en_cours(tmp_path: Path) -> None:
     travail.mkdir(parents=True)
     lab_state.enregistrer_depart(racine, lab)
     store.record_result(racine, lab_id=lab.id, section="essai",
-                        score=80, max_score=100,
-                        passed_tests=4, total_tests=5,
+                        score=100, max_score=100,
+                        passed_tests=5, total_tests=5,
                         hints_used=0)
     (travail / "encore.txt").write_text("je continue\n", encoding="utf-8")
 

@@ -434,7 +434,7 @@ STRINGS: dict[str, str] = {
 
     # ── catalog : découvrir, installer et retrouver un catalogue ────────────
     "cmd_lab_status_help":
-        "Où en est le lab actif : non commencé, prêt, en cours, validé.",
+        "Où en est le lab actif : non commencé, prêt, en cours, tenté, validé.",
     "arg_lab_id_optionnel":
         "Identifiant du lab. Par défaut, le lab actif.",
     "lab_state_not_started": "non commencé",
@@ -448,6 +448,9 @@ STRINGS: dict[str, str] = {
         "Préparé, le travail se fait sur la machine du lab.",
     "lab_state_validated": "validé",
     "lab_state_validated_detail": "Note obtenue : {score} / {max}",
+    "lab_state_attempted": "tenté",
+    "lab_state_attempted_detail":
+        "Meilleure note : {score} / {max}. Aucune tentative n'a encore réussi tous les contrôles.",
     "lab_state_degraded": "dégradé",
     "lab_state_docker_absent":
         "docker n'est pas installé : ce lab déclare des services et ne peut "
@@ -1253,10 +1256,14 @@ Chaque lab déclare :
                        (code 12) et les nomme : un autre checkout s'en sert.
 
   [cyan]status [lab][/cyan]         Où en est le lab actif, ou celui qu'on nomme :
-                       [bold]non commencé[/bold], [bold]prêt[/bold], [bold]en cours[/bold], [bold]validé[/bold], ou [bold]dégradé[/bold]
-                       quand un service déclaré ne tourne plus. Prêt et en cours
+                       [bold]non commencé[/bold], [bold]prêt[/bold], [bold]en cours[/bold], [bold]tenté[/bold],
+                       [bold]validé[/bold], ou [bold]dégradé[/bold] quand un service déclaré ne
+                       tourne plus. Prêt et en cours
                        se distinguent par le contenu du répertoire de travail,
                        comparé à ce que [cyan]run[/cyan] y avait posé.
+                       Validé veut dire qu'une tentative a réussi tous ses
+                       contrôles, ou le seuil d'une épreuve ; tenté, qu'une
+                       note existe sans cette réussite.
     [dim]--json[/dim]               L'état sous une clé stable, lisible sans traduire.
 
   [cyan]infra status[/cyan]         Vérifie la connectivité SSH des hôtes déclarés, et dit

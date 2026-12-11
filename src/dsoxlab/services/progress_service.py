@@ -140,6 +140,7 @@ def build_progress(
     labs: list[LabDefinition],
     scores: dict[str, tuple[int, int]],
     epreuves_remportees: Mapping[str, bool] | None = None,
+    labs_reussis: Mapping[str, bool] | None = None,
 ) -> list[BlocProgress]:
     """Agrège la progression bloc par bloc.
 
@@ -155,13 +156,19 @@ def build_progress(
     Il est optionnel pour que les appelants qui ne notent pas d'épreuve
     n'aient rien à fournir ; absent, aucune épreuve n'est déclarée remportée,
     ce qui est la réponse prudente plutôt que l'ancienne, qui était fausse.
+
+    ``labs_reussis`` vient de ``get_lab_outcomes`` et dit, par lab, si une
+    tentative l'a réussi (issue #444). Fourni, il décide seul des labs comptés
+    « validés » : une note ne suffit plus. Absent, on retombe sur l'ancienne
+    lecture (« une note existe »), que seuls les appelants historiques et les
+    tests qui ne notent rien emploient encore.
     """
     remportees = epreuves_remportees or {}
     blocs: dict[int, list[LabDefinition]] = {}
     for lab in labs:
         blocs.setdefault(lab.bloc, []).append(lab)
     return [
-        _resumer_un_bloc(numero, blocs[numero], scores, remportees)
+        _resumer_un_bloc(numero, blocs[numero], scores, remportees, labs_reussis)
         for numero in sorted(blocs)
     ]
 
@@ -190,15 +197,21 @@ def _resumer_un_bloc(
     labs_du_bloc: list[LabDefinition],
     scores: dict[str, tuple[int, int]],
     remportees: Mapping[str, bool],
+    labs_reussis: Mapping[str, bool] | None = None,
 ) -> BlocProgress:
-    """Ce qu'un bloc vaut : ses labs notés, son challenge, son capstone."""
+    """Ce qu'un bloc vaut : ses labs réussis, son challenge, son capstone."""
     ordonnes = sorted(labs_du_bloc, key=lambda lab: lab.bloc_order)
     par_type: dict[str, list[LabDefinition]] = {"lab": [], "challenge": [], "capstone": []}
     for lab in ordonnes:
         par_type.setdefault(lab.lab_type, []).append(lab)
 
     notes = par_type["lab"]
-    valides = [lab for lab in notes if lab.id in scores]
+    # UN LAB VALIDÉ EST UN LAB RÉUSSI (issue #444), pas un lab noté : un
+    # `check` à zéro le comptait dans « validés ».
+    if labs_reussis is not None:
+        valides = [lab for lab in notes if labs_reussis.get(lab.id, False) and lab.id in scores]
+    else:
+        valides = [lab for lab in notes if lab.id in scores]
     challenges = par_type["challenge"]
     capstones = par_type["capstone"]
 

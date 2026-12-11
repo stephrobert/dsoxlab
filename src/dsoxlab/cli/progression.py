@@ -671,17 +671,13 @@ def progress(
 
     lab_ids = [lab.id for lab in labs]
     scores_data = get_best_scores(root, lab_ids)
+    # La règle de réussite commune (issue #444) : une note ne suffit pas à
+    # compter un lab comme validé.
+    from ..sessions.store import get_lab_outcomes
+
+    reussis = get_lab_outcomes(root, {lab.id: lab.exam_passing_score for lab in labs})
     if as_json:
-        faits = [i for i in lab_ids if i in scores_data]
-        machine.emit({
-            "labs": [machine.lab_dict(lab, scores_data.get(lab.id)) for lab in labs],
-            "summary": {
-                "total": len(labs),
-                "attempted": len(faits),
-                "points": sum(scores_data[i][0] for i in faits),
-                "max_points": sum(scores_data[i][1] for i in faits),
-            },
-        })
+        _emettre_progression(labs, scores_data, reussis)
         return
     # LES ÉPREUVES REMPORTÉES, et non simplement tentées. Sans ce relevé,
     # `progress` déclarait une épreuve validée dès qu'une note existait, même
@@ -693,7 +689,27 @@ def progress(
         for lab in labs
         if lab.exam_passing_score
     }
-    print_progress_table(labs, scores_data, get_exam_outcomes(root, seuils))
+    print_progress_table(labs, scores_data, get_exam_outcomes(root, seuils), reussis)
+
+
+def _emettre_progression(
+    labs: list[LabDefinition],
+    scores: dict[str, tuple[int, int]],
+    reussis: dict[str, bool],
+) -> None:
+    """La progression en JSON : `attempted` compte les labs notés, `passed` les
+    labs réussis (issue #444), qui ne sont pas les mêmes."""
+    faits = [lab.id for lab in labs if lab.id in scores]
+    machine.emit({
+        "labs": [machine.lab_dict(lab, scores.get(lab.id)) for lab in labs],
+        "summary": {
+            "total": len(labs),
+            "attempted": len(faits),
+            "passed": sum(1 for i in faits if reussis.get(i, False)),
+            "points": sum(scores[i][0] for i in faits),
+            "max_points": sum(scores[i][1] for i in faits),
+        },
+    })
 
 
 # ── next ──────────────────────────────────────────────────────────────────────

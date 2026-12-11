@@ -428,7 +428,7 @@ STRINGS: dict[str, str] = {
 
     # ── catalog: discover, install and locate a catalogue ───────────────────
     "cmd_lab_status_help":
-        "Where the active lab stands: not started, ready, in progress, validated.",
+        "Where the active lab stands: not started, ready, in progress, attempted, validated.",
     "arg_lab_id_optionnel":
         "Lab id. Defaults to the active lab.",
     "lab_state_not_started": "not started",
@@ -442,6 +442,9 @@ STRINGS: dict[str, str] = {
         "Prepared; the work happens on the lab machine.",
     "lab_state_validated": "validated",
     "lab_state_validated_detail": "Score obtained: {score} / {max}",
+    "lab_state_attempted": "attempted",
+    "lab_state_attempted_detail":
+        "Best score: {score} / {max}. No attempt has passed every check yet.",
     "lab_state_degraded": "degraded",
     "lab_state_docker_absent":
         "docker is not installed: this lab declares services and cannot be "
@@ -1234,10 +1237,13 @@ Each lab declares:
                        and names them: another checkout probably uses them.
 
   [cyan]status [lab][/cyan]         Where the active lab stands, or the one you name:
-                       [bold]not started[/bold], [bold]ready[/bold], [bold]in progress[/bold], [bold]validated[/bold], or
+                       [bold]not started[/bold], [bold]ready[/bold], [bold]in progress[/bold], [bold]attempted[/bold],
+                       [bold]validated[/bold], or
                        [bold]degraded[/bold] when a declared service no longer runs. Ready
                        and in progress differ by the contents of the working
                        directory, compared with what [cyan]run[/cyan] had put there.
+                       Validated means an attempt passed every check, or the
+                       pass mark of an exam; attempted, a score without that.
     [dim]--json[/dim]               The state under a stable key, readable without translating.
 
   [cyan]infra status[/cyan]         Check SSH connectivity of the declared hosts, and say why
