@@ -1,7 +1,7 @@
 # The appliance: a ready-to-play virtual machine
 
-**Audience:** anyone on Windows or macOS who wants to play labs without
-installing anything, and anyone who prefers a throwaway machine to their own.
+**Audience:** anyone on Windows who wants to play labs without installing
+anything, and anyone who prefers a throwaway machine to their own.
 **No knowledge of virtualization is assumed**: this page goes from the download
 to the first lab, step by step.
 
@@ -45,9 +45,6 @@ system:
 
 - **Windows**: *Windows hosts*. Double-click, follow the wizard, and accept the
   network driver installation when Windows asks.
-- **macOS Intel**: *macOS / Intel hosts*. After installing, macOS may block the
-  extension: open **System Settings → Privacy & Security** and click *Allow*
-  for Oracle.
 - **Linux**: your package manager, or the package on that page.
 
 The *Extension Pack* it offers is **not needed** here.
@@ -62,8 +59,8 @@ published version. Which means: take the latest, there is nothing to check.
 
 | File | For | Tested |
 | --- | --- | --- |
-| `dsoxlab-appliance-<version>.ova` | VirtualBox — Windows, Linux, Intel Mac | yes: import, boot, desktop |
-| the same `.ova` | VMware Workstation and Fusion | not directly; the OVF validates against the DMTF schema and declares what VMware expects |
+| `dsoxlab-appliance-<version>.ova` | VirtualBox — Windows, Linux | yes: import, boot, desktop |
+| the same `.ova` | VMware Workstation | not directly; the OVF validates against the DMTF schema and declares what VMware expects |
 | `dsoxlab-appliance-<version>.qcow2` | QEMU/KVM, libvirt, Proxmox | yes |
 | `SHA256SUMS` | checking what you downloaded | — |
 
@@ -82,14 +79,14 @@ Get-FileHash .\dsoxlab-appliance-<version>.ova -Algorithm SHA256
 ```
 
 ```bash
-# macOS and Linux
+# Linux
 shasum -a 256 dsoxlab-appliance-<version>.ova
 ```
 
 The value printed must match the one `SHA256SUMS` gives for that file. If it
 differs, the download is incomplete or tampered with: start it again.
 
-Both images are **x86-64**. See [Apple Silicon](#apple-silicon-m1-m4) below.
+Both images are **x86-64**. See [macOS](#macos) below.
 
 **Only the last two sets of images are kept.** Older releases keep their page,
 their changelog and their Python distributions, but their `.ova` and `.qcow2`
@@ -313,27 +310,15 @@ and opens the issue in the right place.
 
 ---
 
-## Apple Silicon (M1-M4)
+## macOS
 
-**The appliance does not run on an Apple Silicon Mac**, and saying otherwise
-would waste your afternoon. Both images are x86-64; Parallels, VMware Fusion
-and UTM virtualize arm64 on these machines and do not emulate another
-architecture at a usable speed. UTM can emulate x86-64 through QEMU's
-interpreter, at roughly a tenth of native speed — enough to watch a boot, not
-to play a lab.
+**dsoxlab does not work on macOS for now**, neither the tool nor the
+appliance, on an Intel Mac or an Apple Silicon Mac. Nothing has been tested
+there, so this page offers no way in.
 
-An arm64 image is the obvious answer, and it is planned rather than done, for
-two reasons worth knowing:
-
-- GitHub's hosted arm64 runners **do not expose `/dev/kvm`**, so the CI would
-  have to build that image under emulation, for hours.
-- Nested virtualization on Apple Silicon only exists from the **M3** with macOS
-  15 or later. So even with an arm64 image, `vm` labs would stay out of reach
-  on most Macs; only `shell` labs would run.
-
-Until then, on an Apple Silicon Mac, install the tool:
-`uv tool install dsoxlab`. Every `shell` lab works, which is the whole
-Terraform catalog and a good part of the others.
+On Apple Silicon, the obstacle is known: both images are x86-64, and
+Parallels, VMware Fusion and UTM virtualize arm64 on these machines. QEMU's
+x86-64 emulation runs at roughly a tenth of native speed.
 
 ---
 

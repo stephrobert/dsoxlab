@@ -101,9 +101,8 @@ with the guest powered off.
 | Host | Where it is enabled |
 | --- | --- |
 | **KVM / libvirt / Incus** | `/sys/module/kvm_intel/parameters/nested` (or `kvm_amd`) must read `Y`. Set `options kvm_intel nested=1` in `/etc/modprobe.d/` to make it permanent. |
-| **VMware Workstation / Fusion** | *Virtualize Intel VT-x/EPT* in the VM's processor settings, machine powered off. |
+| **VMware Workstation** | *Virtualize Intel VT-x/EPT* in the VM's processor settings, machine powered off. |
 | **VirtualBox** | Nested VT-x/AMD-V, which depends on the CPU — and is unavailable on a Windows where Hyper-V or WSL2 already holds the hypervisor. |
-| **macOS on Apple Silicon** | Neither VirtualBox nor KVM exists; the packaged images are x86_64, so this is a separate road (UTM/QEMU), not a setting to flip. |
 
 `dsoxlab doctor` names this case rather than leaving you to guess. When `/dev/kvm`
 is missing it first asks where it is running, through `systemd-detect-virt` and,

@@ -81,7 +81,7 @@ directory on your own machine: the demonstration lab is one, and so is every
 lab of the Terraform catalog. A **`vm`** lab starts real virtual machines next
 to you, and for that your machine has to be able to run them. It needs
 **Linux with KVM**: the packaged hypervisors are KVM/libvirt and Incus. On
-macOS, neither exists, and `vm` labs mean [the appliance](./appliance.md).
+Windows, `vm` labs go through WSL2 or [the appliance](./appliance.md).
 Inside a virtual machine, they also need nested virtualization, enabled on the
 host and not in the guest.
 
