@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.13.1] - 2026-12-10
+## [0.13.1] - 2026-12-11
 
 ### Changed
 
@@ -17,6 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and supported, with keys and screens that may still change between versions.
   The help and the learner guide say so; the guide section is now "Immersive
   mode and learning workspace (beta)".
+- **The copy and paste buttons of a code block have their own colours** in the
+  course: blue for copy, green for paste. They shared the grey of the hints and
+  read as labels.
+- **A `text` block has no copy and paste buttons** (also `txt`, `plain`,
+  `plaintext`, `output`): it shows output or a file, not a command to run. A
+  click still copies its lines.
+- **A message on the course frame no longer covers its title.** After a paste,
+  "Text sent: Terminal local - F6 column / F7 F8 pane / F10 quit #1" ran over
+  the "Course" title, cut in the middle of a word. The message now names the
+  terminal without the key help of its title ("Text sent: Terminal local"),
+  shows the pane number only when there are several terminals, and is cut with
+  `…` before the title when the frame is too narrow.
+- **The account is a coloured badge in the workspace**: green "Connected", red
+  "Not connected", orange "Session needs refresh". A click on a red or orange
+  badge logs in. The portal address is no longer shown there, and the account
+  state left the header, where it repeated the account block.
+- **The workspace header writes the name DSOXLab**, not `dsoxlab`, which stays
+  the name of the command.
 
 ### Added
 
@@ -53,6 +71,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that `doctor` checks no minimum version.
 - **The message for an unsupported runtime no longer claims a VM lab is
   required**: shell labs open in immersive mode too.
+- **`login`: Enter on an empty line pastes the clipboard.** In the learning
+  workspace, a keyboard paste did not always reach the sign-in pane, and the
+  prompt asked again at every Enter. The prompt now reads the clipboard itself
+  (`wl-paste`, `xclip`, `xsel`, `pbpaste`, or `powershell.exe` under WSL),
+  says how many characters it read, and says so when the clipboard is empty.
+  Over SSH nothing is read: that clipboard would be the remote machine's.
+- **Zellij no longer asks for the plugin permissions at every launch.** The
+  dashboard, the lab course and the paste bar are the same plugin file, and
+  each asked for a different list of permissions. Zellij keeps one entry per
+  file and replaces it with each request: once a lab was open, the paste bar's
+  two permissions replaced the seven granted at launch, and the next
+  `dsoxlab tui` asked again. All three now ask for the same seven. Measured on
+  Zellij 0.45.1 with a fresh cache: the 0.13.0 plugin asks again at the second
+  launch, this one does not.
+- **The pane under the mouse takes the focus** (`focus_follows_mouse`, when the
+  Zellij mouse is on). A paste (Shift+right click, Ctrl+Shift+V) used to land in
+  the pane that had the focus, often the course, and not in the terminal you
+  pointed at. Zellij does not paste on a plain right click: that click goes to
+  Zellij, which ignores it in a shell pane (measured on 0.45.1).
+- **No right-click menu with Zellij 0.46.** Zellij 0.46 opens a menu on right
+  click, which 0.45 does not have. The workspace turns it off
+  (`context_menu_enabled false`) so it behaves the same with both versions;
+  0.45.1 ignores the option and starts normally (measured).
 
 ## [0.13.0] - 2026-12-10
 
