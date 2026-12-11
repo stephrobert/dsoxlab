@@ -30,7 +30,13 @@ locally, per catalog.
 > without them.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab in action: list-labs and show" width="820">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/demo.gif" alt="dsoxlab tui: pick a catalog, open a lab, read the course and the challenge, run the check, then clean the lab" width="820">
+</p>
+
+<p align="center">
+  <em>One minute in the learning workspace: pick a lab, read the course,
+  run the check, clean up. The course sits on the left, your terminal on
+  the right.</em>
 </p>
 
 ---
@@ -80,6 +86,50 @@ dsoxlab check premiers-pas      # the tests, and the score
 
 The demonstration lab is about dsoxlab itself, and needs no VM, no container
 and no Docker: it runs anywhere dsoxlab runs.
+
+---
+
+## The learning workspace
+
+`dsoxlab tui` opens the same catalogs and labs in a full-screen interface,
+built on [Zellij](https://zellij.dev/). It is optional: every screen below
+has a command-line equivalent, and the commands above keep working without it.
+
+```bash
+dsoxlab doctor --fix --clients   # installs Zellij 0.45.1 in ~/.local/bin, no sudo
+dsoxlab tui                      # catalogs, labs and account
+```
+
+Pick a catalog, then a lab, and start it. The lab opens in its own tab: the
+course, the challenge and your results on the left, a terminal in the lab's
+work directory (or on the lab's machine, over SSH) on the right.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/assets/tui/catalogs-en.png" alt="The Catalogs screen: the installed catalog, the ones available to install, and the actions on the selected one" width="820">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/stephrobert/dsoxlab/main/docs/assets/tui/labs-en.png" alt="The Labs screen: every lab of the active catalog with its score, level and duration, and the details of the selected lab" width="820">
+</p>
+
+The same keys work on every screen:
+
+| Key | Effect |
+| --- | --- |
+| `1` to `5` | Catalogs, Labs, Search, Settings, Logs |
+| `↑` `↓`, Enter | choose, open |
+| `s` | start the selected lab |
+| `1` `2` `3` in a lab | Course, Challenge, Results |
+| `4` in a lab | check the lab and show the score |
+| `h` in a lab | ask for a hint, after showing what it costs |
+| Alt+q | from a lab, back to the learning workspace; the lab stays open |
+| Esc | back one step |
+| `q` or F10 | quit |
+
+A lab can also be opened directly, without the learning workspace:
+`dsoxlab start <lab> --immersive`. Everything about this mode (mouse,
+clipboard, WSL, a second terminal) is in the
+[learner guide](docs/learner.md#experimental-immersive-mode).
 
 ---
 
