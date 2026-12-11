@@ -69,10 +69,18 @@ fn short_date(raw: &str) -> String {
     spaced.chars().take(16).collect()
 }
 
-/// The account line without a dangling separator when the catalogue names no portal.
-fn account_line(fr: bool, state: &str, portal: &str) -> String {
-    let label = account_label(fr, state);
-    if portal.trim().is_empty() { label.to_string() } else { format!("{label} · {portal}") }
+/// The account state as a coloured badge, without the portal address.
+/// `None` when the catalogue declares no portal: there is no account to show.
+fn account_badge(fr: bool, state: &str) -> Option<(&'static str, Style)> {
+    match (state, fr) {
+        ("local_session", true) => Some(("● Connecté", Style::BadgeOk)),
+        ("local_session", false) => Some(("● Connected", Style::BadgeOk)),
+        ("expired", true) => Some(("● Session à renouveler", Style::BadgeWarn)),
+        ("expired", false) => Some(("● Session needs refresh", Style::BadgeWarn)),
+        ("disconnected", true) => Some(("○ Non connecté", Style::BadgeBad)),
+        ("disconnected", false) => Some(("○ Not connected", Style::BadgeBad)),
+        _ => None,
+    }
 }
 
 impl GitStatus {
@@ -1032,7 +1040,7 @@ impl Dashboard {
                 self.compact_labs(&mut frame, &mut actions, data, rows, cols, ready);
             }
             if frame.row() < rows.saturating_sub(2) {
-                frame.line(&format!(" {}", account_line(fr, &data.account.state, &data.account.portal)), Style::Muted);
+                Self::account_state(&mut frame, &mut actions, data, fr, ready);
                 let available = ready && data.account.state != "unavailable" && data.error.is_none();
                 Self::act(&mut actions, &mut frame, "l", tr("Connexion", "Login"), Intent::Request("login"), available, false);
                 Self::act(&mut actions, &mut frame, "p", tr("Envoyer", "Push"), Intent::Request("push"), available && matches!(data.account.state.as_str(), "local_session" | "expired"), false);
@@ -1057,7 +1065,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok,
+        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok,
             if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
         Self::active_banner(&mut frame, data, fr);
 
@@ -1217,7 +1225,7 @@ impl Dashboard {
             frame.hline(lw + 1, top, rw.saturating_sub(2));
             frame.region(top + 1, lw + 2, cols - 2);
             frame.line(tr("Compte", "Account"), Style::H3);
-            frame.line(&ui::clip(&account_line(fr, &data.account.state, &data.account.portal), tw), Style::Muted);
+            Self::account_state(&mut frame, &mut actions, data, fr, ready);
             if data.account.state == "unavailable" {
                 frame.line(&ui::clip(tr("Ce catalogue ne déclare aucun portail.", "This catalogue declares no portal."), tw), Style::Warn);
             }
@@ -1236,13 +1244,27 @@ impl Dashboard {
         frame
     }
 
+    /// The account badge on its own line; a click on a red or orange one logs in.
+    fn account_state(frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, fr: bool, ready: bool) {
+        match account_badge(fr, &data.account.state) {
+            // Connected: nothing to do, so a badge and not a button.
+            Some((label, Style::BadgeOk)) => frame.span(&format!(" {label} "), Style::BadgeOk),
+            Some((label, style)) => {
+                let available = ready && data.error.is_none();
+                frame.button(label, Self::push(actions, Intent::Request("login")), style, available);
+            }
+            None => frame.span(account_label(fr, &data.account.state), Style::Muted),
+        }
+        frame.end_buttons();
+    }
+
     fn push(actions: &mut Vec<Intent>, intent: Intent) -> Control {
         actions.push(intent);
         Control::Dashboard(actions.len() - 1)
     }
 
     /// Segmented header and tab bar shared by every wide screen (rows 0 and 1).
-    fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, fr: bool,
+    fn chrome(frame: &mut Frame, actions: &mut Vec<Intent>, fr: bool,
               ready: bool, cat_ok: bool, active: Tab) {
         let cols = frame.width();
         let tr = ui::translator(fr);
@@ -1262,15 +1284,6 @@ impl Dashboard {
         // The same band as the stacked layout and the lab reader, beside the logo when it shows.
         frame.region(title_row, offset, cols);
         frame.brand_bar(tr("Espace de formation", "Learning workspace"));
-        let (dot, dot_style) = match data.account.state.as_str() {
-            "local_session" => ("●", Style::Good), "expired" => ("●", Style::Warn),
-            "disconnected" => ("○", Style::Muted), _ => ("●", Style::Bad),
-        };
-        let account = format!(" {} ", account_line(fr, &data.account.state, &data.account.portal));
-        let tail = 3 + UnicodeWidthStr::width(account.as_str());
-        frame.region(title_row, cols.saturating_sub(tail), cols);
-        frame.span(&format!(" {dot} "), dot_style);
-        frame.span(&account, Style::Header);
         if logo { frame.region(tabs_row, 0, cols); icon(frame, 2); }
         frame.region(tabs_row, offset, cols);
         frame.tab(tr("1 Catalogues", "1 Catalogs"), Self::push(actions, Intent::Catalogs), active == Tab::Catalogs, ready);
@@ -1380,7 +1393,7 @@ impl Dashboard {
         let Some(data) = self.data.as_ref() else { return frame; };
         let Some(req) = self.confirmation.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, data, fr, false, cat_ok,
+        Self::chrome(&mut frame, &mut actions, fr, false, cat_ok,
             if self.catalog_view { Tab::Catalogs } else { Tab::Labs });
         frame.newline();
         let w = (cols.saturating_sub(8)).min(84);
@@ -1432,7 +1445,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok,
+        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok,
             if view == AdminView::Settings { Tab::Settings } else { Tab::Logs });
         self.status_line(&mut frame, fr);
         frame.full_width();
@@ -1525,7 +1538,7 @@ impl Dashboard {
         let ready = self.allowed && !self.pending;
         let Some(data) = self.data.as_ref() else { return frame; };
         let cat_ok = self.catalog().is_some_and(|c| c.installed);
-        Self::chrome(&mut frame, &mut actions, data, fr, ready, cat_ok, Tab::Search);
+        Self::chrome(&mut frame, &mut actions, fr, ready, cat_ok, Tab::Search);
         self.status_line(&mut frame, fr);
         frame.full_width();
         let y = frame.row();
@@ -1773,10 +1786,30 @@ mod tests {
     }
 
     #[test]
-    fn the_account_line_has_no_dangling_separator_without_a_portal() {
-        assert_eq!(account_line(true, "unavailable", ""), "Portail indisponible");
-        assert_eq!(account_line(true, "unavailable", "  "), "Portail indisponible");
-        assert_eq!(account_line(true, "local_session", "portail.fr"), "Session locale valide · portail.fr");
+    fn the_account_is_a_green_or_red_badge_without_the_portal_address() {
+        assert_eq!(account_badge(true, "local_session"), Some(("● Connecté", Style::BadgeOk)));
+        assert_eq!(account_badge(true, "disconnected"), Some(("○ Non connecté", Style::BadgeBad)));
+        assert_eq!(account_badge(false, "expired").map(|b| b.1), Some(Style::BadgeWarn));
+        assert_eq!(account_badge(true, "unavailable"), None, "no portal, no account to show");
+        // The demo data declares a portal and a valid session.
+        let rows = Dashboard::demo("dashboard").build(36, 120).visible_rows();
+        let screen = rows.join("\n");
+        assert!(!screen.contains("portail.exemple.fr"), "the address is gone:\n{screen}");
+        assert!(!screen.contains("Session locale valide"), "not in the header any more:\n{screen}");
+        assert!(rows.iter().filter(|r| r.contains("● Connecté")).count() == 1, "{screen}");
+    }
+
+    #[test]
+    fn a_red_badge_logs_in_when_clicked() {
+        let mut d = Dashboard::demo("dashboard");
+        let json = Dashboard::preview_json().replace(r#""state":"local_session""#, r#""state":"disconnected""#);
+        d.receive(json.as_bytes());
+        let frame = d.build(36, 120);
+        let rows = frame.visible_rows();
+        let (row, line) = rows.iter().enumerate().find(|(_, r)| r.contains("○ Non connecté")).expect("red badge");
+        let col = UnicodeWidthStr::width(&line[..line.find("○ Non connecté").unwrap()]) + 1;
+        let Some(Control::Dashboard(i)) = frame.click(row as isize, col) else { panic!("the badge is a button") };
+        assert!(matches!(d.actions.get(i), Some(Intent::Request("login"))));
     }
 
     #[test]
@@ -1944,7 +1977,7 @@ mod tests {
         let (_, wide) = preview_rows(36, 120, "dashboard");
         let (_, small) = preview_rows(22, 70, "dashboard");
         for rows in [&wide, &small] {
-            assert!(rows.iter().any(|r| r.contains("⬢ dsoxlab   Espace de formation")), "{rows:?}");
+            assert!(rows.iter().any(|r| r.contains("⬢ DSOXLab   Espace de formation")), "{rows:?}");
             // The title of the active lab, never its bare identifier.
             let band = rows.iter().find(|r| r.contains("LAB ACTIF")).unwrap();
             assert!(band.contains("DEMONSTRATION Permissions et utilisateurs"), "{band}");

@@ -9,7 +9,107 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.1] - 2026-12-11
+
+### Modifié
+
+- **`dsoxlab tui` et `--immersive` passent en bêta**, et ne sont plus
+  expérimentaux : testés et maintenus, avec des touches et des écrans qui
+  peuvent encore changer d'une version à l'autre. L'aide et le guide de
+  l'apprenant le disent ; la section du guide devient « Mode immersif et espace
+  de formation (bêta) ».
+- **Les boutons copier et coller d'un bloc de code ont leurs propres couleurs**
+  dans le cours : bleu pour copier, vert pour coller. Ils partageaient le gris
+  des indications et se lisaient comme des étiquettes.
+- **Un bloc `text` n'a plus de boutons copier et coller** (de même pour `txt`,
+  `plain`, `plaintext`, `output`) : il montre une sortie ou un fichier, pas une
+  commande à lancer. Un clic copie toujours ses lignes.
+- **Un message sur le cadre du cours ne recouvre plus son titre.** Après un
+  collage, « Texte envoyé : Terminal local - F6 colonne / F7 F8 panneau / F10
+  quitter #1 » passait par-dessus le titre « Cours », coupé au milieu d'un mot.
+  Le message nomme désormais le terminal sans l'aide de son titre (« Texte
+  envoyé : Terminal local »), n'affiche le numéro du panneau que s'il y a
+  plusieurs terminaux, et se coupe avec `…` avant le titre quand le cadre est
+  trop étroit.
+- **Le compte est une pastille de couleur dans l'espace de formation** : verte
+  « Connecté », rouge « Non connecté », orange « Session à renouveler ». Un clic
+  sur une pastille rouge ou orange lance la connexion. L'adresse du portail n'y
+  figure plus, et l'état du compte a quitté l'en-tête, où il répétait le bloc
+  Compte.
+- **L'en-tête de l'espace de formation écrit le nom DSOXLab**, et non
+  `dsoxlab`, qui reste le nom de la commande.
+
+### Ajouté
+
+- **`doctor --fix --zellij` installe Zellij seul**, le seul composant dont
+  `dsoxlab tui` a besoin : la release éprouvée avec dsoxlab (0.45.1), somme
+  SHA256 contrôlée, dans `~/.local/bin`, sans sudo. Rien d'autre n'entre au
+  plan : ni Docker, ni Incus, ni KVM, pas même une étape requise qui manque au
+  catalogue. `--fix --clients` installait Zellij aussi, mais avec Docker et
+  Incus par sudo. `--zellij` est refusé sans `--fix`, et avec `--clients` ou
+  `--all`, qui le contiennent déjà.
+
+### Corrigé
+
+- **Sur un compte neuf, `dsoxlab tui` ouvrait un shell nu au lieu de l'espace
+  de formation.** Zellij 0.45.1, la version qu'installe `doctor`, ignore
+  `--layout` quand `~/.config/zellij` n'existe pas : il ouvrait sa disposition
+  par défaut et le plugin ne se chargeait jamais. Mesuré sur une VM Ubuntu
+  24.04 neuve, quatre fois sur quatre ; un poste de développement ne le voit
+  jamais, le dossier y existe. dsoxlab passe désormais `--config-dir` (le
+  dossier jetable de la session) à chaque Zellij qu'il lance, `tui` comme
+  `--immersive`.
+- **`doctor` affiche la commande qui installe Zellij seul** quand il manque :
+  `dsoxlab doctor --fix --zellij`. Seul `--fix --clients` s'affichait.
+- **`dsoxlab tui` nomme la commande tapée quand il refuse.** Sans Zellij, dans
+  une session Zellij ou hors d'un terminal interactif, il parlait de
+  `--immersive`, une option que personne n'avait écrite, et renvoyait vers
+  zellij.dev. Il donne désormais `dsoxlab doctor --fix --zellij`, et rappelle
+  que chaque lab se joue aussi sans lui (`dsoxlab start <lab>`). Les messages
+  de `--immersive` donnent la même commande.
+- **L'installateur de Zellij refuse hors de Linux.** La release téléchargée
+  est un binaire Linux ; sur un Mac à processeur Intel, le contrôle
+  d'architecture passait, et un exécutable que macOS ne sait pas lancer aurait
+  été installé.
+- **Le guide de l'apprenant donne la version de Zellij éprouvée** (0.45.1 ;
+  la 0.46 fonctionne aussi) au lieu de « 0.41 ou plus récente », qu'aucun test
+  n'appuyait, et précise que `doctor` ne contrôle aucune version minimale.
+- **Le message d'un type de lab non pris en charge n'exige plus un lab VM** :
+  les labs shell s'ouvrent aussi en mode immersif.
+- **`login` : Entrée sur une ligne vide colle le presse-papiers.** Dans l'espace
+  de formation, un collage au clavier n'arrivait pas toujours dans le panneau de
+  connexion, et l'invite redemandait à chaque Entrée. L'invite lit désormais le
+  presse-papiers elle-même (`wl-paste`, `xclip`, `xsel`, `pbpaste`, ou
+  `powershell.exe` sous WSL), dit combien de caractères elle a lus, et le dit
+  quand le presse-papiers est vide. En SSH rien n'est lu : ce presse-papiers
+  serait celui de la machine distante.
+- **Zellij ne redemande plus les droits du plugin à chaque lancement.** Le
+  tableau de bord, le cours du lab et la barre de collage sont le même fichier
+  de plugin, et chacun demandait une liste de droits différente. Zellij garde
+  une entrée par fichier et la remplace à chaque demande : dès qu'un lab était
+  ouvert, les deux droits de la barre de collage remplaçaient les sept accordés
+  au lancement, et le `dsoxlab tui` suivant redemandait. Les trois demandent
+  désormais les mêmes sept droits. Mesuré sur Zellij 0.45.1 avec un cache neuf :
+  le plugin de la 0.13.0 redemande au second lancement, celui-ci non.
+- **Le panneau survolé par la souris prend le focus** (`focus_follows_mouse`,
+  quand la souris de Zellij est active). Un collage (Maj+clic droit,
+  Ctrl+Maj+V) arrivait dans le panneau qui avait le focus, souvent le cours, et
+  non dans le terminal pointé. Zellij ne colle pas sur un simple clic droit : ce
+  clic va à Zellij, qui l'ignore dans un panneau de shell (mesuré sur 0.45.1).
+- **Plus de menu au clic droit avec Zellij 0.46.** Zellij 0.46 ouvre un menu au
+  clic droit, absent de la 0.45. L'espace de formation le coupe
+  (`context_menu_enabled false`) pour se comporter de la même façon avec les
+  deux versions ; la 0.45.1 ignore l'option et démarre normalement (mesuré).
+
 ## [0.13.0] - 2026-12-10
+
+### Ajouté
+
+- **`dsoxlab tui` : l'espace de formation.** Catalogues, labs, recherche,
+  réglages et journaux dans une seule interface Zellij plein écran ; `s` lance
+  le lab sélectionné dans son propre onglet (cours, challenge et résultats à
+  gauche, terminal du lab à droite), Alt+q y revient. Cette entrée manquait
+  aux notes de la 0.13.0.
 
 ### Modifié
 

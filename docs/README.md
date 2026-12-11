@@ -21,8 +21,8 @@ thirty seconds; these pages say how it works.
 | **[For the trainer](./trainer.md)** | You run the machines and providers the labs need |
 
 There is a fourth door for those who would rather not install anything: **[the
-appliance](./appliance.md)**, a ready-to-play virtual machine, for Windows and
-macOS.
+appliance](./appliance.md)**, a ready-to-play virtual machine, for Windows.
+dsoxlab does not work on macOS for now: neither the tool nor the appliance.
 
 ## References
 

@@ -45,10 +45,12 @@ locally, per catalog.
 
 | | **Install the tool** | **Download the appliance** |
 | --- | --- | --- |
-| For | Linux, Windows 11 under WSL2 (`vm` labs included), and macOS with Python at hand | Windows and macOS, or anyone who prefers a throwaway machine |
+| For | Linux, and Windows 11 under WSL2 (`vm` labs included) | Windows, or anyone who prefers a throwaway machine |
 | You need | Python 3.11+ and `uv` or `pipx` | VirtualBox or VMware, and 8 GB of RAM to spare |
 | You get | one command, a few megabytes | a Debian 13 VM with desktop, Ansible and Terraform, ~450 MB to download |
 | Read | the section right below | **[The appliance](docs/appliance.md)** |
+
+dsoxlab does not work on macOS for now: neither the tool nor the appliance.
 
 On Linux, installing the tool is the right answer: downloading half a gigabyte
 to avoid one command makes no sense, and this README says so rather than
@@ -133,8 +135,8 @@ clipboard, WSL, a second terminal) is in the
 
 ## Or: the appliance, in four steps
 
-For Windows and macOS, where `uv tool install` is not an option. No knowledge
-of virtualization required.
+For Windows, where `uv tool install` is not an option. No knowledge of
+virtualization required.
 
 1. **Install VirtualBox** from <https://www.virtualbox.org/wiki/Downloads>. The
    *Extension Pack* it offers is not needed.
@@ -238,7 +240,7 @@ Every page names its audience in its first lines, and
 | --- | --- |
 | Install dsoxlab, play labs, understand my score | **[For the learner](docs/learner.md)** |
 | Hand a result over: a link, a file, or an account to `push` to | [For the learner](docs/learner.md#handing-your-result-over) |
-| Play labs on Windows or macOS, without installing anything | **[The appliance](docs/appliance.md)**, a ready-to-play VM |
+| Play labs on Windows, without installing anything | **[The appliance](docs/appliance.md)**, a ready-to-play VM |
 | Write my own catalog of labs | **[For the catalog author](docs/catalog-author.md)**, then [the v1 contract](docs/contract-v1.md) field by field |
 | Run the machines the labs need | **[For the trainer](docs/trainer.md)** |
 | Get throwaway VMs, with no exercise to write | [Infrastructure without labs](docs/infra-only.md) |
@@ -337,7 +339,7 @@ persistent, and four releases come from his reports:
 [#91](https://github.com/stephrobert/dsoxlab/issues/91). The one dsoxlab ships
 today is directly inspired by his — the idea and the approach both. It is the
 contribution a changelog shows least and the product owes most: without it,
-there would be nothing to offer anyone working on Windows or macOS.
+there would be nothing to offer anyone working on Windows.
 
 **[@Gedd18](https://github.com/Gedd18)** found that the lab catalog's
 `conftest.py` failed to load whenever no infrastructure provider was resolved,

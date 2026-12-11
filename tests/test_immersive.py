@@ -86,8 +86,9 @@ def test_launch_uses_selected_target_and_removes_private_files(
     created: list[Path] = []
 
     def launch(argv, **kwargs):
-        config = Path(argv[2])
-        layout = Path(argv[4])
+        config = Path(argv[argv.index("--config") + 1])
+        layout = Path(argv[argv.index("--layout") + 1])
+        assert Path(argv[argv.index("--config-dir") + 1]) == config.parent
         created.extend([config, layout])
         assert config.is_file() and layout.is_file()
         assert "clear-defaults=true" in config.read_text(encoding="utf-8")

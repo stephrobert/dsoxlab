@@ -82,8 +82,8 @@ joue dans un répertoire de votre machine : le lab de démonstration en est un,
 et tout le catalogue Terraform aussi. Un lab **`vm`** démarre de vraies
 machines virtuelles à côté de vous, et votre machine doit donc pouvoir les
 faire tourner. Il lui faut **Linux avec KVM** : les hyperviseurs packagés sont
-KVM/libvirt et Incus. Sous macOS, aucun des deux n'existe, et les labs `vm`
-passent par [l'appliance](./appliance.fr.md). Dans une machine virtuelle, ils
+KVM/libvirt et Incus. Sous Windows, les labs `vm` passent par WSL2 ou par
+[l'appliance](./appliance.fr.md). Dans une machine virtuelle, ils
 réclament en plus la virtualisation imbriquée, qui s'active sur l'hôte et non
 dans l'invité.
 
@@ -112,8 +112,9 @@ d'Ansible. Chaque étape est revérifiée juste après, et le premier échec arr
 tout.
 
 `--fix` installe le socle KVM. Deux options l'élargissent : `--fix --clients`
-ajoute Docker et Incus, et `--fix --all` installe tous les composants pris en
-charge (KVM, Docker, Incus, Terraform, Ansible et ses collections).
+ajoute Docker, Incus et Zellij, et `--fix --all` installe tous les composants pris en
+charge (KVM, Docker, Incus, Zellij, Terraform, Ansible et ses collections).
+`--fix --zellij` installe Zellij seul, sans sudo, pour `dsoxlab tui`.
 
 Les mêmes étapes à la main. Sur **Debian ou Ubuntu** :
 
@@ -207,8 +208,8 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
-Zellij ne sert qu'à `run --immersive` et `start --immersive` ; sans lui, la
-session ordinaire reste utilisée. `dsoxlab doctor --fix --clients` l'installe
+Zellij ne sert qu'à `dsoxlab tui`, `run --immersive` et `start --immersive` ;
+chaque lab se joue aussi sans lui. `dsoxlab doctor --fix --zellij` l'installe seul
 dans `~/.local/bin` (ce dossier doit être dans votre `PATH`). Aucun dépôt de
 base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04). `doctor`
 télécharge la release éprouvée avec dsoxlab (0.45.1) et contrôle sa somme SHA256 avant de
@@ -479,9 +480,13 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
 
-## Mode immersif expérimental
+## Mode immersif et espace de formation (bêta)
 
-Installez [Zellij](https://zellij.dev/) (version 0.41 ou plus récente recommandée) sur le poste qui exécute dsoxlab, pas dans la VM. Dans un terminal interactif, hors d'une session Zellij existante :
+`dsoxlab tui` et `--immersive` sont en bêta : ils sont testés et maintenus,
+et leurs touches comme leurs écrans peuvent encore changer d'une version à
+l'autre. Chaque lab se joue aussi sans eux, en ligne de commande.
+
+Installez [Zellij](https://zellij.dev/) sur le poste qui exécute dsoxlab, pas dans la VM : `dsoxlab doctor --fix --zellij` installe la version éprouvée avec dsoxlab, la 0.45.1, sans sudo (Linux seulement). Zellij 0.46 fonctionne aussi ; aucune version plus ancienne n'a été testée, et `doctor` n'en contrôle aucune. Dans un terminal interactif, hors d'une session Zellij existante :
 
 ```bash
 dsoxlab start --immersive       # prochain lab suggéré, prérequis et VM
@@ -534,7 +539,10 @@ Un indice fermé ne se relit pas dans le panneau : le moteur ne donne que le sui
 
 **Souris et presse-papier.** Zellij capte la souris : le clic droit de votre
 console ne colle donc plus le presse-papier. Maintenez Maj en cliquant, ou
-utilisez Ctrl+Maj+V, pour coller comme d'habitude. Pour rendre la souris à la
+utilisez Ctrl+Maj+V, pour coller comme d'habitude. Le panneau survolé par la
+souris prend le focus : le texte arrive donc dans le terminal que vous pointez,
+et non dans le cours. Dans le cours, un clic sur une commande la copie, et un
+glisser sur les lignes d'un bloc de code les copie. Pour rendre la souris à la
 console, lancez avec `DSOXLAB_IMMERSIVE_MOUSE=0` : les boutons du panneau ne
 répondent alors qu'au clavier (`n p v s / f`).
 
