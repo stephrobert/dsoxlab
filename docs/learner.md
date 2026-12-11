@@ -529,7 +529,10 @@ the panel once closed: the engine only gives the next one.
 
 **Mouse and clipboard.** Zellij captures the mouse, so the right click of your
 console no longer pastes the clipboard. Hold Shift while you click or use
-Ctrl+Shift+V to paste as usual. To give the mouse back to the console, start with
+Ctrl+Shift+V to paste as usual. The pane under the mouse takes the focus, so the
+text lands in the terminal you point at, not in the course. In the course, a
+click on a command copies it, and dragging over the lines of a code block copies
+them. To give the mouse back to the console, start with
 `DSOXLAB_IMMERSIVE_MOUSE=0`: the panel buttons then answer to the keyboard only
 (`n p v s / f`).
 

@@ -539,7 +539,10 @@ Un indice fermé ne se relit pas dans le panneau : le moteur ne donne que le sui
 
 **Souris et presse-papier.** Zellij capte la souris : le clic droit de votre
 console ne colle donc plus le presse-papier. Maintenez Maj en cliquant, ou
-utilisez Ctrl+Maj+V, pour coller comme d'habitude. Pour rendre la souris à la
+utilisez Ctrl+Maj+V, pour coller comme d'habitude. Le panneau survolé par la
+souris prend le focus : le texte arrive donc dans le terminal que vous pointez,
+et non dans le cours. Dans le cours, un clic sur une commande la copie, et un
+glisser sur les lignes d'un bloc de code les copie. Pour rendre la souris à la
 console, lancez avec `DSOXLAB_IMMERSIVE_MOUSE=0` : les boutons du panneau ne
 répondent alors qu'au clavier (`n p v s / f`).
 

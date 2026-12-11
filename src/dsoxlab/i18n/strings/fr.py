@@ -2581,6 +2581,14 @@ hors ligne, elle se tait.
         "d'arrivée restera blanche, ou dira qu'elle ne peut pas se connecter, "
         "et c'est normal : dans ce mode, rien n'écoute à l'adresse de retour. "
         "Seule compte l'adresse où vous arrivez.",
+    'login_entree_colle':
+        '[Entrée seule : coller le presse-papiers]',
+    'login_presse_papiers_lu':
+        'Presse-papiers lu : {taille} caractères.',
+    'login_presse_papiers_vide':
+        "Le presse-papiers est vide : copiez le code affiché par la page, puis appuyez sur Entrée.",
+    'login_saisie_vide':
+        "Rien n'a été saisi : collez le code affiché par la page, ou tapez-le.",
     'login_coller_le_retour':
         "Collez l'adresse où le navigateur est arrivé, lue dans sa barre "
         "d'adresse (ou le code seul)",

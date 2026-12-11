@@ -102,16 +102,30 @@ struct SectionJson {
     total: usize,
 }
 
+/// A pane title without the key help that follows ` - `: "Terminal local - F6 …" -> "Terminal local".
+fn short_title(title: &str) -> &str {
+    title.split(" - ").next().map_or(title, str::trim)
+}
+
 fn parse_doc(stdout: &[u8]) -> Option<DocJson> {
     serde_json::from_slice::<DocJson>(stdout).ok().filter(|d| d.schema == 1)
 }
 
 /// What to put on the clipboard for lines `from..=to` of a code block: the
 /// source as written, minus a leading shell prompt (`$ `) that would not run.
-/// What the paste bar needs: the panes of its tab, and to message the reader.
+/// The permissions every role of this file asks for: dashboard, lab reader and paste bar.
+///
+/// Zellij keeps one cached entry per plugin file and REPLACES it with each role's
+/// request. Three different lists meant the paste bar's two permissions overwrote
+/// the dashboard's seven, and the prompt came back at every launch (measured on
+/// Zellij 0.45.1). One list, asked by all, keeps the cached entry stable.
 #[cfg(target_arch = "wasm32")]
-const PASTEBAR_PERMISSIONS: [PermissionType; 2] =
-    [PermissionType::ReadApplicationState, PermissionType::MessageAndLaunchOtherPlugins];
+const PERMISSIONS: [PermissionType; 7] = [
+    PermissionType::RunCommands, PermissionType::ChangeApplicationState,
+    PermissionType::OpenTerminalsOrPlugins, PermissionType::ReadApplicationState,
+    PermissionType::WriteToClipboard, PermissionType::WriteToStdin,
+    PermissionType::MessageAndLaunchOtherPlugins,
+];
 
 /// Choose the terminal pane that receives a paste, among the panes of the
 /// plugin's own tab: `(id, is_plugin, is_focused, is_selectable, is_suppressed)`.
@@ -649,7 +663,7 @@ impl Ui {
                 if self.allowed { self.send_paste(); }
                 else {
                     self.click_pending = true;
-                    request_permission(&PASTEBAR_PERMISSIONS);
+                    request_permission(&PERMISSIONS);
                 }
             }
             _ => {}
@@ -695,8 +709,10 @@ impl Ui {
         self.pasted = payload;
         self.sel = None;
         self.inline_sel = None;
-        let destination = self.terminals.iter().find(|(i, _)| *i == id).map(|(_, n)| n.as_str()).unwrap_or("terminal");
-        self.copy_note = if self.config.fr() { format!("Texte envoyé : {destination} #{id}") } else { format!("Text sent: {destination} #{id}") };
+        let destination = self.terminals.iter().find(|(i, _)| *i == id).map_or("terminal", |(_, n)| short_title(n));
+        // The pane number only helps when there is more than one terminal to tell apart.
+        let number = if self.terminals.len() > 1 { format!(" #{id}") } else { String::new() };
+        self.copy_note = if self.config.fr() { format!("Texte envoyé : {destination}{number}") } else { format!("Text sent: {destination}{number}") };
     }
 
     fn nav(&self) -> Option<&Nav> {
@@ -1234,7 +1250,7 @@ impl Ui {
                     if *style == Style::CodeInline && !text.trim().is_empty() {
                         inlines.entry(i).or_default().push((col, col + w, text.clone()));
                     }
-                    if *style == Style::Hint { chips.entry(i).or_default().push((col, col + w, text.clone())); }
+                    if matches!(style, Style::CodeCopy | Style::CodePaste) { chips.entry(i).or_default().push((col, col + w, text.clone())); }
                     col += w;
                 }
             }
@@ -1338,11 +1354,7 @@ impl ZellijPlugin for Ui {
                         EventType::CommandPaneExited,
                         EventType::Key, EventType::Mouse, EventType::Timer]);
             if valid {
-                request_permission(&[PermissionType::RunCommands, PermissionType::ChangeApplicationState,
-                                     PermissionType::OpenTerminalsOrPlugins, PermissionType::ReadApplicationState,
-                                     // The lab reader of the same file asks for these two: grant once, for both roles.
-                                     PermissionType::WriteToClipboard, PermissionType::WriteToStdin,
-                                     PermissionType::MessageAndLaunchOtherPlugins]);
+                request_permission(&PERMISSIONS);
             }
             return;
         }
@@ -1352,7 +1364,7 @@ impl ZellijPlugin for Ui {
             // Inside the dashboard session the permissions are already granted (same file): ask now.
             // Elsewhere ask at the first click, since a prompt cannot be read in a one-row pane.
             subscribe(&[EventType::PermissionRequestResult, EventType::Mouse, EventType::PaneUpdate]);
-            if self.config.tabs { request_permission(&PASTEBAR_PERMISSIONS); }
+            if self.config.tabs { request_permission(&PERMISSIONS); }
             return;
         }
         if matches!(self.config.role.as_str(), "header" | "footer") {
@@ -1363,11 +1375,7 @@ impl ZellijPlugin for Ui {
                     EventType::Key, EventType::Mouse, EventType::PaneUpdate]);
         if self.config.valid() {
             self.notice = "Autorisation / Permission: RunCommands".into();
-            request_permission(&[
-                PermissionType::RunCommands, PermissionType::WriteToClipboard,
-                PermissionType::WriteToStdin, PermissionType::ReadApplicationState,
-                PermissionType::ChangeApplicationState, PermissionType::MessageAndLaunchOtherPlugins,
-            ]);
+            request_permission(&PERMISSIONS);
         } else {
             self.notice = "Configuration DSOXLab invalide / Invalid configuration".into();
         }

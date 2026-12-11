@@ -32,6 +32,7 @@ from ..reporting.console import console
 from ..security import IdentifiantRefuse
 from ..security.terminal import texte_affichable
 from ..sync import ChargeRefusee, ErreurPortail, SansSession, SyncIndisponible
+from ..utils import presse_papiers
 from ._commun import (
     LabHomeOption,
     _catalogue,
@@ -61,6 +62,29 @@ def _portail(root: Path) -> Portail:
     except Exception:  # noqa: BLE001 — un meta.yml illisible se dit par la suite
         repo_meta = None
     return sync_service.configuration(repo_meta)
+
+
+def _lire_le_retour() -> str:
+    """Le code ou l'adresse de retour ; Entrée sur une ligne vide colle le presse-papiers.
+
+    Dans un panneau Zellij, le collage au clavier n'arrive pas toujours, et
+    l'invite redemandait sans fin (vécu en 0.13.0). `typer.prompt` n'est pas
+    typé : on fixe le type ici plutôt que de laisser un `Any` traverser la
+    frontière vers le service.
+    """
+    lisible = presse_papiers.commande_de_lecture() is not None
+    question = _("login_coller_le_retour")
+    if lisible:
+        question = f"{question} {_('login_entree_colle')}"
+    while True:
+        saisie = str(typer.prompt(question, default="", show_default=False)).strip()
+        if saisie:
+            return saisie
+        lu = presse_papiers.lire() if lisible else None
+        if lu:
+            info(_("login_presse_papiers_lu", taille=len(lu)))
+            return lu
+        warn(_("login_presse_papiers_vide") if lisible else _("login_saisie_vide"))
 
 
 def _dire_indisponible(refus: SyncIndisponible) -> None:
@@ -109,9 +133,7 @@ def login(
         # `markup=False` pour la même raison que `guide --print` : des crochets
         # dans une URL ne sont pas des balises.
         console.print(url, soft_wrap=True, markup=False)
-        # `typer.prompt` n'est pas typé : on fixe le type ici plutôt que de
-        # laisser un `Any` traverser la frontière vers le service.
-        return str(typer.prompt(_("login_coller_le_retour")))
+        return _lire_le_retour()
 
     try:
         session = sync_service.connecter(

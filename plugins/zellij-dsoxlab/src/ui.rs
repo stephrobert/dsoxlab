@@ -25,6 +25,10 @@ pub enum Style {
     // Document styles (Markdown reader).
     H1, H2, H3, Strong, Em, Strike, CodeInline, Code, CodeBar, CodeComment, CodeString, CodeNumber,
     Link, Quote, Note, Tip, Important, Warn, Danger, TableHead, Selected,
+    // The copy / paste buttons on a code block's top border.
+    CodeCopy, CodePaste,
+    // The account state: connected, session to refresh, not connected.
+    BadgeOk, BadgeWarn, BadgeBad,
 }
 
 impl Style {
@@ -59,6 +63,11 @@ impl Style {
             Self::CodeString => base.fg(fg(150)).bg(bg(235)),
             Self::CodeNumber => base.fg(fg(216)).bg(bg(235)),
             Self::Selected => base.fg(fg(231)).bg(bg(31)).add_modifier(Modifier::BOLD),
+            Self::CodeCopy => base.fg(fg(16)).bg(bg(117)).add_modifier(Modifier::BOLD),
+            Self::CodePaste => base.fg(fg(16)).bg(bg(114)).add_modifier(Modifier::BOLD),
+            Self::BadgeOk => base.fg(fg(16)).bg(bg(114)).add_modifier(Modifier::BOLD),
+            Self::BadgeWarn => base.fg(fg(16)).bg(bg(214)).add_modifier(Modifier::BOLD),
+            Self::BadgeBad => base.fg(fg(16)).bg(bg(203)).add_modifier(Modifier::BOLD),
             Self::Link => base.fg(fg(75)).add_modifier(Modifier::UNDERLINED),
             Self::Quote => base.fg(fg(245)),
             Self::Note => base.fg(fg(75)).add_modifier(Modifier::BOLD),
@@ -186,6 +195,14 @@ pub fn clip(text: &str, width: usize) -> String {
     }).collect()
 }
 
+/// `clip`, with `…` as the last cell when something was cut.
+pub fn clip_ellipsis(text: &str, width: usize) -> String {
+    let line = safe_line(text);
+    if UnicodeWidthStr::width(line.as_str()) <= width { return line; }
+    if width == 0 { return String::new(); }
+    format!("{}…", clip(&line, width - 1))
+}
+
 impl Default for Frame {
     fn default() -> Self { Self::new(0, 0) }
 }
@@ -310,12 +327,16 @@ impl Frame {
         if self.cols < 6 || top + 3 > self.rows.saturating_sub(1) { return 0; }
         let height = self.rows - 1 - top;
         let area = Rect::new(0, top as u16, self.cols as u16, height as u16);
+        let title = clip(title, self.cols.saturating_sub(12));
         let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(Style::CodeBar.rat(self.theme).bg(self.theme.background()))
-            .title(Line::styled(format!(" {} ", clip(title, self.cols.saturating_sub(12))), Style::H2.rat(self.theme)));
+            .title(Line::styled(format!(" {title} "), Style::H2.rat(self.theme)));
+        // Room left for the right-hand text: never over the title, a gap of border between them.
+        let room = self.cols.saturating_sub(UnicodeWidthStr::width(title.as_str()) + 10);
+        let right = clip_ellipsis(right, room);
         if !right.is_empty() {
-            block = block.title(Line::styled(format!(" {} ", safe_line(right)), Style::Muted.rat(self.theme)).right_aligned());
+            block = block.title(Line::styled(format!(" {right} "), Style::Muted.rat(self.theme)).right_aligned());
         }
         block.render(area, &mut self.buffer);
         self.row = top + 1;
@@ -438,7 +459,7 @@ impl Frame {
         let area = Rect::new(self.margin as u16, self.row as u16, self.limit.saturating_sub(self.margin) as u16, 1);
         Paragraph::new("").style(Style::Header.rat(self.theme)).render(area, &mut self.buffer);
         self.col = self.margin;
-        self.span(if self.theme == Theme::Classic { " dsoxlab " } else { " ⬢ dsoxlab " }, Style::Active);
+        self.span(if self.theme == Theme::Classic { " DSOXLab " } else { " ⬢ DSOXLab " }, Style::Active);
         self.span(&format!("  {} ", safe_line(context)), Style::Header);
         self.newline();
     }
@@ -681,6 +702,23 @@ mod tests {
     }
 
     #[test]
+    fn a_long_right_text_never_covers_the_box_title() {
+        let mut f = Frame::new(10, 50);
+        f.boxed("Cours", "Texte envoyé : Terminal local - F6 colonne / F7 F8 panneau / F10 quitter #1");
+        let top: String = (0..50u16).map(|x| f.buffer[(x, 0u16)].symbol().to_owned()).collect();
+        assert!(top.contains(" Cours "), "{top}");
+        assert!(top.contains('…'), "the cut is shown: {top}");
+        assert!(top.starts_with("╭ Cours ") && top.ends_with('╮'), "{top}");
+    }
+
+    #[test]
+    fn clip_ellipsis_only_marks_a_real_cut() {
+        assert_eq!(clip_ellipsis("court", 10), "court");
+        assert_eq!(clip_ellipsis("abcdef", 4), "abc…");
+        assert_eq!(clip_ellipsis("abc", 0), "");
+    }
+
+    #[test]
     fn the_translator_picks_one_language() {
         assert_eq!(translator(true)("Choisir", "Choose"), "Choisir");
         assert_eq!(translator(false)("Choisir", "Choose"), "Choose");
@@ -762,7 +800,7 @@ mod tests {
         let mut f = Frame::themed(2, 40, Theme::Dark, None);
         f.brand_bar("Espace de formation");
         let row = &f.visible_rows()[0];
-        assert!(row.starts_with(" ⬢ dsoxlab   Espace de formation"));
+        assert!(row.starts_with(" ⬢ DSOXLab   Espace de formation"));
         assert_eq!(f.buffer[(1, 0)].bg, Style::Active.rat(Theme::Dark).bg.unwrap());
         assert_eq!(f.buffer[(39, 0)].bg, Style::Header.rat(Theme::Dark).bg.unwrap());
         assert_eq!(f.row(), 1);

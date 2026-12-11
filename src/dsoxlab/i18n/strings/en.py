@@ -2525,6 +2525,14 @@ silent.
         'will stay blank, or report that it cannot connect, and that is '
         'expected: in this mode nothing listens at the return address. Only '
         'the address you land on matters.',
+    'login_entree_colle':
+        '[Enter alone: paste the clipboard]',
+    'login_presse_papiers_lu':
+        'Clipboard read: {taille} characters.',
+    'login_presse_papiers_vide':
+        'The clipboard is empty: copy the code shown by the page, then press Enter.',
+    'login_saisie_vide':
+        'Nothing was typed: paste the code shown by the page, or type it.',
     'login_coller_le_retour':
         'Paste the address the browser ends up on, read from its address bar '
         '(or just the code)',

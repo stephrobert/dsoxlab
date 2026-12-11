@@ -1,6 +1,6 @@
 ### dashboard dashboard 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -28,7 +28,7 @@
 │                                                                ││                                                    │
 │                                                                ││────────────────────────────────────────────────────│
 │                                                                ││ Compte                                             │
-│                                                                ││ Session locale valide · portail.exemple.fr         │
+│                                                                ││  ● Connecté                                        │
 │                                                                ││ Dernier envoi : 2026-12-09 18:20 · envoyé · +3     │
 │                                                                ││  l  Se connecter                                   │
 │                                                                ││  p  Envoyer mes résultats                          │
@@ -38,7 +38,7 @@
 
 ### dashboard dashboard 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -69,7 +69,7 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard dashboard 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
  ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
@@ -83,7 +83,7 @@
 ○        —  DEMONSTRATION Gestion des paquets
  linux / l1 · B1 · lab · 30m
  s  Lancer  r  Reprendre  x  Nettoyer
- Session locale valide · portail.exemple.fr
+ ● Connecté
  l  Connexion  p  Envoyer  o  Déconnexion
 
 
@@ -93,7 +93,7 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard dashboard 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
  ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
@@ -105,14 +105,14 @@
 ✓  100/100  DEMONSTRATION Services systemd
  linux / l1 · B1 · lab · 30m
  s  Lancer  r  Reprendre  x  Nettoyer
- Session locale valide · portail.exemple.fr
+ ● Connecté
  l  Connexion  p  Envoyer  o  Déconnexion
 
  ↑↓  Choisir   Entrée  Ouvrir   q  Quitter
 
 ### dashboard catalogs 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -140,7 +140,7 @@
 │                                                                ││                                                    │
 │                                                                ││────────────────────────────────────────────────────│
 │                                                                ││ Compte                                             │
-│                                                                ││ Session locale valide · portail.exemple.fr         │
+│                                                                ││  ● Connecté                                        │
 │                                                                ││ Dernier envoi : 2026-12-09 18:20 · envoyé · +3     │
 │────────────────────────────────────────────────────────────────││  l  Se connecter                                   │
 │  e  Ajouter un catalogue externe                               ││  p  Envoyer mes résultats                          │
@@ -150,7 +150,7 @@
 
 ### dashboard catalogs 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -181,7 +181,7 @@
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard catalogs 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
  ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
@@ -195,7 +195,7 @@ Administration Linux : RHCSA et LFCS, en laboratoires pratiques.
  Dernières refs Git locales : ↓2 a1b2c3d
 Vérifié · 2026-12-09 18:00
  U  Vérifier  i  Installer  u  Mettre à jour  a  Activer  d  Retirer
- Session locale valide · portail.exemple.fr
+ ● Connecté
  l  Connexion  p  Envoyer  o  Déconnexion
 
 
@@ -205,7 +205,7 @@ Vérifié · 2026-12-09 18:00
  ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
 
 ### dashboard catalogs 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  4 Paramètres   5 Journaux
  ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
@@ -224,7 +224,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard search 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -262,7 +262,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard search 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -293,7 +293,7 @@ Vérifié · 2026-12-09 18:00
  /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
 
 ### dashboard search 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  Recherche dans les catalogues installés
   / demo
@@ -317,7 +317,7 @@ Vérifié · 2026-12-09 18:00
  /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
 
 ### dashboard search 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Catalogues   2 Labs   3 Recherche
  Recherche dans les catalogues installés
   / demo
@@ -336,7 +336,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard settings 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -374,7 +374,7 @@ Vérifié · 2026-12-09 18:00
 
 ### dashboard settings 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -405,7 +405,7 @@ Vérifié · 2026-12-09 18:00
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard settings 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Préférences effectives · valeur / provenance
  lang = fr [user]
@@ -429,7 +429,7 @@ Env: DSOXLAB_LANG
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard settings 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Préférences effectives · valeur / provenance
  lang = fr [user]
@@ -448,7 +448,7 @@ Env: DSOXLAB_LANG
 
 ### dashboard logs 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -486,7 +486,7 @@ Env: DSOXLAB_LANG
 
 ### dashboard logs 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -517,7 +517,7 @@ Env: DSOXLAB_LANG
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard logs 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-181500-setup
@@ -541,7 +541,7 @@ ansible-20261209-181500-setup
  ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
 
 ### dashboard logs 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  1 Retour   4 Paramètres   5 Journaux
  Traces Ansible locales · date UTC / taille
  2026-12-09 18:15 48213 B ansible-20261209-1
@@ -560,7 +560,7 @@ ansible-20261209-181500-setup
 
 ### dashboard confirm 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -598,7 +598,7 @@ ansible-20261209-181500-setup
 
 ### dashboard confirm 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -629,7 +629,7 @@ ansible-20261209-181500-setup
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  Confirmer l'action
  Lancer le lab · DEMONSTRATION Réseau et pare-feu · DEMONSTRATION Linu
 github.com/exemple/linux-training
@@ -653,7 +653,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  Confirmer l'action
  Lancer le lab · DEMONSTRATION Réseau et pare-
 github.com/exemple/linux-training
@@ -672,7 +672,7 @@ github.com/exemple/linux-training
 
 ### dashboard confirm-clean 120x36
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation                                ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -710,7 +710,7 @@ github.com/exemple/linux-training
 
 ### dashboard confirm-clean 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Espace de formation            ●  Session locale valide · portail.exemple.fr
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -741,7 +741,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm-clean 70x22
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  Confirmer l'action
  Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs · DEMONST
 github.com/exemple/linux-training
@@ -765,7 +765,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### dashboard confirm-clean 46x16
- ⬢ dsoxlab   Espace de formation
+ ⬢ DSOXLab   Espace de formation
  Confirmer l'action
  Nettoyer le lab · DEMONSTRATION Permissions e
 github.com/exemple/linux-training
@@ -783,7 +783,7 @@ github.com/exemple/linux-training
  Entrée  Confirmer   Esc  Annuler
 
 ### reader classic course 100x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
 ╭ Cours ─────────────────────────────────────────────────────────────────────────────────────── 0% ╮
 │ DEMONSTRATION · Les services systemd                                                             ┃
@@ -815,7 +815,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic course 79x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
 ╭ Cours ────────────────────────────────────────────────────────────────── 0% ╮
 │ DEMONSTRATION · Les services systemd                                        ┃
@@ -847,7 +847,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic course 75x24
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
 ╭ Cours ────────────────────────────────────────────────────────────── 0% ╮
 │ DEMONSTRATION · Les services systemd                                    ┃
@@ -873,7 +873,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic course 46x16
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services sy
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
  1 Cours   2 Défi   3 Rés.    4   g   h   v
  ?
 ╭ Cours ───────────────────────────────── 0% ╮
@@ -891,7 +891,7 @@ github.com/exemple/linux-training
  ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic challenge 100x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
 ╭ Challenge ───────────────────────────────────────────────────────────────────────────────────────╮
 │ DEMONSTRATION · Réparer le service nginx                                                         │
@@ -923,7 +923,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic challenge 79x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
 ╭ Challenge ──────────────────────────────────────────────────────────────────╮
 │ DEMONSTRATION · Réparer le service nginx                                    │
@@ -955,7 +955,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic challenge 75x24
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
 ╭ Challenge ──────────────────────────────────────────────────────────────╮
 │ DEMONSTRATION · Réparer le service nginx                                │
@@ -981,7 +981,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic challenge 46x16
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services sy
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
  1 Cours   2 Défi   3 Rés.    4   g   h   v
  ?
 ╭ Challenge ───────────────────────────── 0% ╮
@@ -999,7 +999,7 @@ github.com/exemple/linux-training
  ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic results 100x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
  Dernier score : 60/100 pts
 ██████████████████████████████████████████████████ █████████
@@ -1031,7 +1031,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic results 79x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
  Dernier score : 60/100 pts
 ███████████████████████████████████████ ███████▍
@@ -1063,7 +1063,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic results 75x24
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
  Dernier score : 60/100 pts
 █████████████████████████████████████ ███████
@@ -1089,7 +1089,7 @@ github.com/exemple/linux-training
  Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic results 46x16
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services sy
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
  1 Cours   2 Défi   3 Rés.    4   g   h   v
  ?
  Dernier score : 60/100 pts
@@ -1107,7 +1107,7 @@ github.com/exemple/linux-training
  ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic failed 100x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
 ╭ Cours ───────────────────────────────────────────────────────────────────────────────────────────╮
 │ La commande n'a pas abouti (code 2).                                                             │
@@ -1139,7 +1139,7 @@ github.com/exemple/linux-training
  R  Réessayer   Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
 
 ### reader classic failed 79x30
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
 ╭ Cours ──────────────────────────────────────────────────────────────────────╮
 │ La commande n'a pas abouti (code 2).                                        │
@@ -1171,7 +1171,7 @@ github.com/exemple/linux-training
  R  Réessayer   Tab  Vue suivante   F6  Terminal   Alt+q  Quitter
 
 ### reader classic failed 75x24
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
  1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
 ╭ Cours ──────────────────────────────────────────────────────────────────╮
 │ La commande n'a pas abouti (code 2).                                    │
@@ -1197,7 +1197,7 @@ github.com/exemple/linux-training
  R  Réessayer   Tab  Vue suivante   F6  Terminal   Alt+q  Quitter
 
 ### reader classic failed 46x16
- ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services sy
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
  1 Cours   2 Défi   3 Rés.    4   g   h   v
  ?
 ╭ Cours ─────────────────────────────────────╮
@@ -1216,7 +1216,7 @@ github.com/exemple/linux-training
 
 ### reader classic header 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -1248,7 +1248,7 @@ github.com/exemple/linux-training
 
 ### reader classic header 79x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -1280,7 +1280,7 @@ github.com/exemple/linux-training
 
 ### reader classic header 75x24
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -1306,7 +1306,7 @@ github.com/exemple/linux-training
 
 ### reader classic header 46x16
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION S
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION S
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -1972,7 +1972,7 @@ github.com/exemple/linux-training
 
 ### reader tabs header 100x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -2004,7 +2004,7 @@ github.com/exemple/linux-training
 
 ### reader tabs header 79x30
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -2036,7 +2036,7 @@ github.com/exemple/linux-training
 
 ### reader tabs header 75x24
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
@@ -2062,7 +2062,7 @@ github.com/exemple/linux-training
 
 ### reader tabs header 46x16
   ⠠⣤⣤⣤⣤⠄
-   ⢸⡇⢸⡇    ⬢ dsoxlab   Lab  ▸  DEMONSTRATION S
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION S
   ⢀⡿⣅⠈⢿⡀
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
