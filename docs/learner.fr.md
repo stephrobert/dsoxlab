@@ -512,6 +512,19 @@ Dans le panneau du cours : les flèches ou
 `j` `k` avancent d'une ligne, Page Up/Down, Espace et `b` d'un écran (moins deux
 lignes), la molette de trois lignes par cran, Début et Fin vont aux extrémités.
 
+**Scinder le terminal.** Le bouton « s Scinder le terminal », dans la barre
+au-dessus du terminal d'un lab, ouvre un « Terminal 2 » sous le premier, avec la
+même session : le même dossier pour un lab shell, la même connexion SSH pour un
+lab VM. On édite un fichier en haut et on tape ses commandes en bas. `exit`
+ferme le terminal du bas. Ce bouton marche aussi dans l'espace de formation, où
+F9 n'est pas liée.
+
+**Aide.** Le bouton « ? Aide », en haut à droite de chaque écran, ouvre l'aide
+complète : ce qu'est DSOXLab, le déroulé d'un lab, le démarrage, le
+copier-coller, le terminal scindé, les touches et un tableau « quand ça coince ».
+Dans l'espace de formation, la touche `?` l'ouvre aussi. Échap ou `q` la ferme.
+La version de dsoxlab s'affiche juste à gauche du bouton.
+
 **Sortir.** Les trois mêmes touches font la même chose sur tous les écrans :
 
 | Touche | Où | Effet |

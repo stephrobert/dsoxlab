@@ -119,12 +119,14 @@ fn parse_doc(stdout: &[u8]) -> Option<DocJson> {
 /// request. Three different lists meant the paste bar's two permissions overwrote
 /// the dashboard's seven, and the prompt came back at every launch (measured on
 /// Zellij 0.45.1). One list, asked by all, keeps the cached entry stable.
+///
+/// `RunActionsAsUser` serves the paste bar's split button (`Action::NewTiledPane`).
 #[cfg(target_arch = "wasm32")]
-const PERMISSIONS: [PermissionType; 7] = [
+const PERMISSIONS: [PermissionType; 8] = [
     PermissionType::RunCommands, PermissionType::ChangeApplicationState,
     PermissionType::OpenTerminalsOrPlugins, PermissionType::ReadApplicationState,
     PermissionType::WriteToClipboard, PermissionType::WriteToStdin,
-    PermissionType::MessageAndLaunchOtherPlugins,
+    PermissionType::MessageAndLaunchOtherPlugins, PermissionType::RunActionsAsUser,
 ];
 
 /// Choose the terminal pane that receives a paste, among the panes of the
@@ -138,6 +140,78 @@ fn choose_terminal(panes: &[(u32, bool, bool, bool, bool)], previous: Option<u32
     if previous.is_some() { return None; }
     let first = candidates.next()?;
     if candidates.next().is_none() { Some(first.0) } else { None }
+}
+
+/// The full help of the learning workspace, shown in a floating pane (`help` role).
+const HELP_FR: &str = include_str!("aide.fr.md");
+const HELP_EN: &str = include_str!("aide.en.md");
+
+/// The full help page: logo, band with a Close button, then the help, scrollable. Drawn by
+/// the floating help pane of a lab, and inside the learning workspace's own pane.
+pub(crate) fn help_page(frame: Frame, rows: usize, cols: usize, theme: Theme, fr: bool,
+                        scroll: &mut usize, max: &mut usize) -> Frame {
+    let tr = ui::translator(fr);
+    let band = tr("Aide de l'espace de formation", "Learning workspace help");
+    let mut frame = Ui::brand_frame(frame, rows, cols, theme, band,
+        Some(("Esc", tr("Fermer", "Close"), Control::CloseHelp)), "");
+    let body = markdown::render_doc(if fr { HELP_FR } else { HELP_EN }, cols.saturating_sub(4).max(1), fr).lines;
+    let available = rows.saturating_sub(frame.row().saturating_add(3));
+    *max = body.len().saturating_sub(available.max(1));
+    *scroll = (*scroll).min(*max);
+    let right = if *max > 0 { format!("{}%", *scroll * 100 / *max) } else { String::new() };
+    let inner = frame.boxed(tr("Aide", "Help"), &right);
+    if inner > 0 {
+        let top = frame.row();
+        for line in body.iter().skip(*scroll).take(inner) { frame.inner_spans(line); }
+        frame.scrollbar(top, inner, *max, *scroll);
+    }
+    frame.footer(tr("↑ ↓ molette  défiler   Esc q  fermer", "↑ ↓ wheel  scroll   Esc q  close"));
+    frame
+}
+
+/// Open the full help in a floating pane: this same plugin file, `help` role. Borderless:
+/// the help draws its own frame, and Zellij's border would title the pane with the file path.
+/// Shared by the lab header and the learning workspace.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn open_help_pane(url: &str, lang: &str, theme: &str) {
+    if url.is_empty() { return; }
+    let configuration = BTreeMap::from([
+        ("role".to_owned(), "help".to_owned()),
+        ("lang".to_owned(), lang.to_owned()),
+        ("theme".to_owned(), theme.to_owned()),
+    ]);
+    let place = FloatingPaneCoordinates::new(Some("10%".into()), Some("5%".into()),
+        Some("80%".into()), Some("90%".into()), None, Some(true));
+    open_plugin_pane_floating(url, configuration, place, BTreeMap::new());
+}
+
+/// Terminal the split button cuts in two: the focused terminal of the tab, else the
+/// first one. Same tuple as `choose_terminal`.
+fn split_target(panes: &[(u32, bool, bool, bool, bool)]) -> Option<u32> {
+    let usable = |p: && (u32, bool, bool, bool, bool)| !p.1 && p.3 && !p.4;
+    panes.iter().filter(usable).find(|p| p.2).or_else(|| panes.iter().find(usable)).map(|p| p.0)
+}
+
+/// The split: a new tiled pane BELOW the focused one, running the lab's own session
+/// (same folder for a shell lab, same SSH connection for a VM lab). `None` without a
+/// session command: the layout did not provide one, so nothing is offered.
+fn split_action(config: &Config, name: &str) -> Option<zellij_tile::prelude::actions::Action> {
+    use zellij_tile::prelude::{actions, Direction};
+    let (command, args) = config.split_cmd.split_first()?;
+    let cwd = (!config.split_cwd.is_empty()).then(|| PathBuf::from(&config.split_cwd));
+    Some(actions::Action::NewTiledPane {
+        direction: Some(Direction::Down),
+        command: Some(actions::RunCommandAction {
+            command: PathBuf::from(command),
+            args: args.to_vec(),
+            cwd,
+            ..Default::default()
+        }),
+        pane_name: Some(name.to_owned()),
+        near_current_pane: false,
+        borderless: None,
+        tab_id: None,
+    })
 }
 
 /// Direct input is not the same as a clipboard paste. A program may not
@@ -227,6 +301,18 @@ struct Ui {
     // Paste bar only: the reader pane of this tab (it holds the copied text), and a click waiting for the permission.
     reader_id: Option<u32>,
     click_pending: bool,
+    split_target: Option<u32>,
+    split_pending: bool,
+    // The split waits for Zellij to confirm the focus on the lab's terminal: the new pane
+    // goes below the FOCUSED pane, and a focus request is applied after an action sent with it.
+    split_after_focus: bool,
+    split_target_focused: bool,
+    split_focus_requested: bool,
+    // Help role: scroll position and its bound at the last frame. Header: a click waiting
+    // for the permission before opening the help.
+    help_scroll: usize,
+    help_max: usize,
+    help_pending: bool,
     // Code the reader can copy: line index -> source, and the blocks.
     refs: BTreeMap<usize, markdown::CodeRef>,
     blocks: Vec<Vec<String>>,
@@ -535,7 +621,7 @@ impl Ui {
         self.inline_sel = None;
         self.drag = None;
         match control {
-            Control::Dashboard(_) => {},
+            Control::Dashboard(_) | Control::Split => {},
             Control::Guide => if !self.restricted { self.start(Action::Guide) },
             Control::Challenge => self.select(View::Challenge),
             Control::Course => self.select(View::Course),
@@ -651,24 +737,113 @@ impl Ui {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.allowed = true;
                 if std::mem::take(&mut self.click_pending) { self.send_paste(); }
+                if std::mem::take(&mut self.split_pending) { self.split(); }
             }
             Event::PaneUpdate(manifest) => {
                 let own = get_plugin_ids().plugin_id;
-                self.reader_id = manifest.panes.values()
-                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own))
+                let tab = manifest.panes.values()
+                    .find(|panes| panes.iter().any(|p| p.is_plugin && p.id == own));
+                self.reader_id = tab
                     .and_then(|panes| panes.iter().find(|p| p.is_plugin && p.is_selectable && p.id != own))
                     .map(|p| p.id);
+                let terminals: Vec<_> = tab.into_iter().flatten().filter(|p| !p.is_floating)
+                    .map(|p| (p.id, p.is_plugin, p.is_focused, p.is_selectable, p.is_suppressed)).collect();
+                self.split_target = split_target(&terminals);
+                self.split_target_focused = terminals.iter()
+                    .any(|p| Some(p.0) == self.split_target && p.2 && !p.1);
+                self.advance_split();
             }
-            Event::Mouse(Mouse::LeftClick(..)) => {
-                if self.allowed { self.send_paste(); }
-                else {
-                    self.click_pending = true;
-                    request_permission(&PERMISSIONS);
+            Event::Mouse(Mouse::LeftClick(row, col)) => {
+                let split = self.frame.click(row, col) == Some(Control::Split);
+                match (self.allowed, split) {
+                    (true, true) => self.split(),
+                    (true, false) => self.send_paste(),
+                    (false, true) => { self.split_pending = true; request_permission(&PERMISSIONS); }
+                    (false, false) => { self.click_pending = true; request_permission(&PERMISSIONS); }
                 }
             }
             _ => {}
         }
         false
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn header_update(&mut self, event: Event) -> bool {
+        match event {
+            Event::PermissionRequestResult(PermissionStatus::Granted) => {
+                self.allowed = true;
+                if std::mem::take(&mut self.help_pending) { self.open_help(); }
+            }
+            Event::Mouse(Mouse::LeftClick(row, col)) if self.frame.click(row, col) == Some(Control::Help) => {
+                if self.allowed { self.open_help(); }
+                else { self.help_pending = true; request_permission(&PERMISSIONS); }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn open_help(&self) {
+        open_help_pane(&self.config.self_url, &self.config.lang, &self.config.theme_name);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn help_update(&mut self, event: Event) -> bool {
+        let page = 10;
+        match event {
+            Event::Key(key) => match key.bare_key {
+                BareKey::Esc | BareKey::Char('q') => { close_self(); return false; }
+                BareKey::Down | BareKey::Char('j') => self.help_scroll += 1,
+                BareKey::Up | BareKey::Char('k') => self.help_scroll = self.help_scroll.saturating_sub(1),
+                BareKey::PageDown | BareKey::Char(' ') => self.help_scroll += page,
+                BareKey::PageUp | BareKey::Char('b') => self.help_scroll = self.help_scroll.saturating_sub(page),
+                BareKey::Home => self.help_scroll = 0,
+                BareKey::End => self.help_scroll = self.help_max,
+                _ => return false,
+            },
+            Event::Mouse(Mouse::ScrollDown(n)) => self.help_scroll += n.max(1) * 3,
+            Event::Mouse(Mouse::ScrollUp(n)) => self.help_scroll = self.help_scroll.saturating_sub(n.max(1) * 3),
+            Event::Mouse(Mouse::LeftClick(row, col)) => {
+                if self.frame.click(row, col) == Some(Control::CloseHelp) { close_self(); }
+                return false;
+            }
+            _ => return false,
+        }
+        self.help_scroll = self.help_scroll.min(self.help_max);
+        true
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn split(&mut self) {
+        if self.config.split_cmd.is_empty() { return; }
+        self.split_after_focus = true;
+        self.split_focus_requested = false;
+        self.advance_split();
+    }
+
+    /// One step of a requested split, run at the click and at each PaneUpdate. The pane list
+    /// only arrives once the permissions are granted, which may be after the click; the new
+    /// pane goes below the FOCUSED pane, and a focus request is applied after an action sent
+    /// in the same breath. So: wait for the list, focus the lab's terminal, wait for Zellij
+    /// to report it focused, then split.
+    #[cfg(target_arch = "wasm32")]
+    fn advance_split(&mut self) {
+        if !self.split_after_focus { return; }
+        let Some(id) = self.split_target else { return };
+        if self.split_target_focused {
+            self.split_after_focus = false;
+            self.open_split();
+        } else if !std::mem::replace(&mut self.split_focus_requested, true) {
+            focus_terminal_pane(id, false, false);
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn open_split(&self) {
+        if let Some(action) = split_action(&self.config, "Terminal 2") {
+            run_action(action, BTreeMap::new());
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -941,28 +1116,57 @@ impl Ui {
     fn pastebar_frame(&self, mut frame: Frame) -> Frame {
         let fr = self.config.fr();
         let tr = ui::translator(fr);
-        frame.action("v", tr("Coller le code copié dans ce terminal", "Paste the copied code into this terminal"),
-            Control::Paste, true, false);
+        let paste = tr("Coller le code copié", "Paste the copied code");
+        frame.action("v", paste, Control::Paste, true, false);
+        // Split: a second terminal below, for an editor above and commands below. The bar has
+        // one row: on a narrow pane the short label keeps the button on it.
+        let long = tr("Scinder le terminal", "Split the terminal");
+        let fits = Frame::action_width("v", paste) + Frame::action_width("s", long) + 3 <= frame.width();
+        let split = if fits { long } else { tr("Scinder", "Split") };
+        frame.action("s", split, Control::Split, !self.config.split_cmd.is_empty(), false);
         frame
     }
 
-    fn header_frame(&self, mut frame: Frame, rows: usize, cols: usize) -> Frame {
-        // Same chip and same band as the dashboard: one application, two screens.
+    fn header_frame(&self, frame: Frame, rows: usize, cols: usize) -> Frame {
         let context = self.config.context();
-        if rows >= brand::ICON.len() && cols >= 32 && self.config.theme != Theme::Classic {
+        let tr = ui::translator(self.config.fr());
+        // The help button sits at the right end of the band, on every lab screen.
+        let help = (!self.config.self_url.is_empty())
+            .then(|| ("?", tr("Aide", "Help"), Control::Help));
+        Self::brand_frame(frame, rows, cols, self.config.theme, &format!("Lab  ▸  {context}"), help,
+            &self.config.version)
+    }
+
+    /// The logo and the band, the same on the lab header and on the help pane, with one
+    /// optional button at the right end of the band.
+    fn brand_frame(mut frame: Frame, rows: usize, cols: usize, theme: Theme, band: &str,
+                   button: Option<(&str, &str, Control)>, version: &str) -> Frame {
+        // Same chip and same band as the dashboard: one application, two screens.
+        let mut band_row = 0;
+        if rows >= brand::ICON.len() && cols >= 32 && theme != Theme::Classic {
             let offset = brand::ICON[0].chars().count();
             for (i, glyphs) in brand::ICON.iter().enumerate() {
                 frame.span(glyphs, Style::H2);
                 if i == 1 {
                     frame.region(1, offset, cols);
-                    frame.brand_bar(&format!("Lab  ▸  {context}"));
+                    frame.brand_bar(band);
+                    band_row = 1;
                     frame.region(2, 0, cols);
                 } else { frame.newline(); }
             }
         } else {
-            frame.brand_bar(&format!("Lab  ▸  {context}"));
+            frame.brand_bar(band);
         }
+        if let Some((key, label, control)) = button {
+            frame.band_end(band_row, version, key, label, control);
+        }
+        frame.full_width();
         frame
+    }
+
+    /// The floating help: logo, band with a Close button, then the help page, scrollable.
+    fn help_page_frame(&mut self, frame: Frame, rows: usize, cols: usize) -> Frame {
+        help_page(frame, rows, cols, self.config.theme, self.config.fr(), &mut self.help_scroll, &mut self.help_max)
     }
 
     fn footer_frame(&self, mut frame: Frame) -> Frame {
@@ -1068,6 +1272,7 @@ impl Ui {
         // They do not execute actions, grade or show cached results.
         if self.config.role == "pastebar" { return self.pastebar_frame(frame); }
         if self.config.role == "header" { return self.header_frame(frame, rows, cols); }
+        if self.config.role == "help" { return self.help_page_frame(frame, rows, cols); }
         if self.config.role == "footer" { return self.footer_frame(frame); }
         if rows < 16 || cols < 24 {
             frame.brand_bar("Lab");
@@ -1367,7 +1572,21 @@ impl ZellijPlugin for Ui {
             if self.config.tabs { request_permission(&PERMISSIONS); }
             return;
         }
-        if matches!(self.config.role.as_str(), "header" | "footer") {
+        if self.config.role == "header" {
+            set_selectable(false);
+            if !self.config.self_url.is_empty() {
+                // Same rule as the paste bar: inside the dashboard session the permissions are
+                // already granted, ask now; elsewhere ask at the first click.
+                subscribe(&[EventType::PermissionRequestResult, EventType::Mouse]);
+                if self.config.tabs { request_permission(&PERMISSIONS); }
+            }
+            return;
+        }
+        if self.config.role == "help" {
+            subscribe(&[EventType::Key, EventType::Mouse]);
+            return;
+        }
+        if self.config.role == "footer" {
             set_selectable(false);
             return;
         }
@@ -1383,7 +1602,9 @@ impl ZellijPlugin for Ui {
 
     fn update(&mut self, event: Event) -> bool {
         if self.config.role == "pastebar" { return self.pastebar_update(event); }
-        if matches!(self.config.role.as_str(), "header" | "footer") { return false; }
+        if self.config.role == "header" { return self.header_update(event); }
+        if self.config.role == "help" { return self.help_update(event); }
+        if self.config.role == "footer" { return false; }
         if let Some(dashboard) = &mut self.dashboard { return dashboard.update(event); }
         match event {
             Event::PermissionRequestResult(PermissionStatus::Granted) => {

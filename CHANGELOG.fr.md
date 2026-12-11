@@ -9,6 +9,46 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.2] - 2026-12-11
+
+### Ajouté
+
+- **Scinder le terminal d'un lab.** La barre au-dessus du terminal porte un
+  bouton « s Scinder le terminal ». Un clic coupe le terminal en deux : celui
+  du haut reste en place, un « Terminal 2 » s'ouvre dessous et prend la main.
+  Il rouvre la même session que le terminal du lab : le même dossier pour un
+  lab shell, la même connexion SSH pour un lab VM. On peut ainsi éditer un
+  fichier en haut et taper ses commandes en bas. `exit` ferme le terminal du
+  bas. Le plugin demande pour cela une permission de plus, « exécuter des
+  actions » (`RunActionsAsUser`) : Zellij la demande une fois.
+- **Une aide complète, accessible sur tous les écrans.** Un bouton « ? Aide »
+  en haut à droite, sur l'espace de formation comme sur l'onglet d'un lab, et
+  la touche `?` dans l'espace de formation. L'aide présente DSOXLab et ce qu'on
+  y gagne, le déroulé d'un lab, le démarrage et les onglets de l'espace de
+  formation, l'écran d'un lab, un premier lab pas à pas, le copier-coller,
+  le terminal scindé, les résultats, les indices, les déplacements, le compte
+  et un tableau « quand ça coince », avec des schémas en texte. Dans un lab,
+  elle s'ouvre dans un panneau flottant ; dans l'espace de formation, elle
+  remplace l'écran le temps de la lecture. Échap ou `q` la ferme.
+- **La version en cours s'affiche dans l'en-tête**, à gauche du bouton d'aide.
+
+### Modifié
+
+- **L'en-tête de l'espace de formation dit « Votre espace de formation ».**
+- **Le titre du terminal d'un lab ne répète plus les raccourcis** : « Terminal
+  local » ou « SSH », puisque la barre du bas les affiche déjà. Sans le plugin,
+  où il n'y a pas de barre du bas, le titre garde ses raccourcis.
+
+### Corrigé
+
+- **La barre au-dessus du terminal n'était jamais visible.** Zellij traçait la
+  bordure du terminal sur la seule ligne de ce panneau sans cadre : le bouton
+  « Coller le code copié » existait depuis la 0.13.0 sans qu'on le voie. La
+  barre prend désormais deux lignes (mesuré sur Zellij 0.45.1 et 0.46.1).
+- **La ligne du lab en cours n'est plus décalée d'une colonne** dans la liste
+  des labs. Son repère `▶` a une forme emoji que certains terminaux dessinent
+  sur deux colonnes ; il devient `►`, qui n'en a pas.
+
 ## [0.13.1] - 2026-12-11
 
 ### Modifié

@@ -499,3 +499,13 @@ def test_no_recorded_send_gives_an_empty_line(tmp_path: Path, monkeypatch: pytes
     monkeypatch.setattr(evidence, "identifiant_de_catalogue", lambda root, repo_id: "demo")
     monkeypatch.setattr(historique_envois, "lire", lambda repo_id, limite=20: [])
     assert workspace._last_sync(tmp_path) == ""
+
+
+def test_le_tableau_de_bord_connait_son_plugin_pour_ouvrir_l_aide(tmp_path: Path) -> None:
+    """Le bouton « ? Aide » de l'espace de formation rouvre le même plugin en pane flottant."""
+    plugin = tmp_path / "ui.wasm"
+    text = workspace._layout(plugin, tmp_path / "request.json", "demo", "notice")
+    assert f'self_url "file:{plugin}"' in text
+    from dsoxlab import __version__
+
+    assert f'version "{__version__}"' in text

@@ -244,6 +244,15 @@ pub(crate) struct Config {
     pub(crate) global_chrome: bool,
     pub(crate) tabs: bool,
     pub(crate) multiline_paste: bool,
+    // Paste bar only: argv and folder of the lab's terminal, reopened by the split button.
+    pub(crate) split_cmd: Vec<String>,
+    pub(crate) split_cwd: String,
+    // Header only: this plugin's own location, reopened floating with the `help` role.
+    pub(crate) self_url: String,
+    // The running dsoxlab version, shown left of the help button.
+    pub(crate) version: String,
+    // The theme as received, passed on unchanged to the help pane.
+    pub(crate) theme_name: String,
     pub(crate) python: String,
     pub(crate) root: String,
     pub(crate) lab: String,
@@ -263,6 +272,12 @@ impl Config {
             global_chrome: get("global_chrome") == "true",
             tabs: get("tabs") == "true",
             multiline_paste: get("multiline_paste") == "true",
+            // A malformed list offers no split rather than a broken command.
+            split_cmd: serde_json::from_str::<Vec<String>>(&get("split_cmd")).unwrap_or_default(),
+            split_cwd: get("split_cwd"),
+            self_url: get("self_url"),
+            version: ui::safe_line(&get("version")),
+            theme_name: get("theme"),
             python: get("python"),
             root: get("root"),
             lab: get("lab"),

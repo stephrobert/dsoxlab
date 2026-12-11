@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .. import __version__
 from ..config import get_lab_home, read_context
 from ..discovery.repo import read_repo_metadata
 from ..discovery.scanner import discover_labs
@@ -457,7 +458,11 @@ def _layout(
               "lang": langue_a_transmettre(),
               # Le même thème que celui des onglets de lab : sans lui, le tableau de bord
               # restait sombre quand le lecteur suivait le thème choisi.
-              "theme": immersive.theme_actif()}
+              "theme": immersive.theme_actif(),
+              # Le bouton « ? Aide » rouvre ce même plugin en pane flottant, rôle `help`.
+              "self_url": "file:" + str(plugin),
+              # La version en cours, affichée à gauche du bouton d'aide.
+              "version": __version__}
     config = "".join(f"        {key} {immersive._quote(value)}\n" for key, value in fields.items())
     return ("layout {\n    pane borderless=true focus=true {\n"
             f"        plugin location={immersive._quote('file:' + str(plugin))} {{\n"
