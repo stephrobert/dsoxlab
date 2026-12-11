@@ -9,7 +9,7 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
-## [0.13.1] - 2026-12-10
+## [0.13.1] - 2026-12-11
 
 ### Modifié
 
@@ -18,6 +18,26 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   peuvent encore changer d'une version à l'autre. L'aide et le guide de
   l'apprenant le disent ; la section du guide devient « Mode immersif et espace
   de formation (bêta) ».
+- **Les boutons copier et coller d'un bloc de code ont leurs propres couleurs**
+  dans le cours : bleu pour copier, vert pour coller. Ils partageaient le gris
+  des indications et se lisaient comme des étiquettes.
+- **Un bloc `text` n'a plus de boutons copier et coller** (de même pour `txt`,
+  `plain`, `plaintext`, `output`) : il montre une sortie ou un fichier, pas une
+  commande à lancer. Un clic copie toujours ses lignes.
+- **Un message sur le cadre du cours ne recouvre plus son titre.** Après un
+  collage, « Texte envoyé : Terminal local - F6 colonne / F7 F8 panneau / F10
+  quitter #1 » passait par-dessus le titre « Cours », coupé au milieu d'un mot.
+  Le message nomme désormais le terminal sans l'aide de son titre (« Texte
+  envoyé : Terminal local »), n'affiche le numéro du panneau que s'il y a
+  plusieurs terminaux, et se coupe avec `…` avant le titre quand le cadre est
+  trop étroit.
+- **Le compte est une pastille de couleur dans l'espace de formation** : verte
+  « Connecté », rouge « Non connecté », orange « Session à renouveler ». Un clic
+  sur une pastille rouge ou orange lance la connexion. L'adresse du portail n'y
+  figure plus, et l'état du compte a quitté l'en-tête, où il répétait le bloc
+  Compte.
+- **L'en-tête de l'espace de formation écrit le nom DSOXLab**, et non
+  `dsoxlab`, qui reste le nom de la commande.
 
 ### Ajouté
 
@@ -56,6 +76,30 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   n'appuyait, et précise que `doctor` ne contrôle aucune version minimale.
 - **Le message d'un type de lab non pris en charge n'exige plus un lab VM** :
   les labs shell s'ouvrent aussi en mode immersif.
+- **`login` : Entrée sur une ligne vide colle le presse-papiers.** Dans l'espace
+  de formation, un collage au clavier n'arrivait pas toujours dans le panneau de
+  connexion, et l'invite redemandait à chaque Entrée. L'invite lit désormais le
+  presse-papiers elle-même (`wl-paste`, `xclip`, `xsel`, `pbpaste`, ou
+  `powershell.exe` sous WSL), dit combien de caractères elle a lus, et le dit
+  quand le presse-papiers est vide. En SSH rien n'est lu : ce presse-papiers
+  serait celui de la machine distante.
+- **Zellij ne redemande plus les droits du plugin à chaque lancement.** Le
+  tableau de bord, le cours du lab et la barre de collage sont le même fichier
+  de plugin, et chacun demandait une liste de droits différente. Zellij garde
+  une entrée par fichier et la remplace à chaque demande : dès qu'un lab était
+  ouvert, les deux droits de la barre de collage remplaçaient les sept accordés
+  au lancement, et le `dsoxlab tui` suivant redemandait. Les trois demandent
+  désormais les mêmes sept droits. Mesuré sur Zellij 0.45.1 avec un cache neuf :
+  le plugin de la 0.13.0 redemande au second lancement, celui-ci non.
+- **Le panneau survolé par la souris prend le focus** (`focus_follows_mouse`,
+  quand la souris de Zellij est active). Un collage (Maj+clic droit,
+  Ctrl+Maj+V) arrivait dans le panneau qui avait le focus, souvent le cours, et
+  non dans le terminal pointé. Zellij ne colle pas sur un simple clic droit : ce
+  clic va à Zellij, qui l'ignore dans un panneau de shell (mesuré sur 0.45.1).
+- **Plus de menu au clic droit avec Zellij 0.46.** Zellij 0.46 ouvre un menu au
+  clic droit, absent de la 0.45. L'espace de formation le coupe
+  (`context_menu_enabled false`) pour se comporter de la même façon avec les
+  deux versions ; la 0.45.1 ignore l'option et démarre normalement (mesuré).
 
 ## [0.13.0] - 2026-12-10
 
