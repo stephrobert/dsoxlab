@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-11
+
+### Fixed
+
+- **The learning workspace now shows what dsoxlab runs on this computer**
+  (#443). A "6 Resources" tab, or the `6` key, opens a window over the
+  workspace. Its top draws the computer's state as coloured bars: CPU, memory
+  (dsoxlab's share in another colour), load against the number of cores, the
+  root disk and each libvirt pool. Below, the machines and containers dsoxlab
+  runs, all catalogs together: KVM machines, Incus instances and the
+  containers of lab services, each with its catalog, its state (running,
+  paused, stopped) and its memory. Pick one with the arrows, then `a` stops
+  it, `p` pauses it, `s` starts it, and `d` destroys it after a confirmation
+  that says it cannot be undone; you come back to the window afterwards. A
+  machine goes through the commands of the catalog that provisioned it
+  (`infra stop|pause|start --host`, `destroy --host`), run from that catalog:
+  Terraform and the lock stay consistent. A `dsoxlab-*` container goes
+  through docker. A machine is only attributed to a catalog when it confirms
+  it itself (the domain's UUID for KVM, the `user.dsoxlab.*` keys for Incus):
+  a machine created by hand under the name of an old dsoxlab machine is
+  neither listed nor touched. A source whose tool does not answer shows as
+  "not measured", never as an empty list. The same inventory is available on
+  the command line, read-only: `dsoxlab infra resources`, and `--json` for a
+  script.
+- **A score is no longer a success** (#444). `dsoxlab status` said
+  "validated" as soon as a lab had a score, even 0 or 67 out of 100, and
+  `dsoxlab progress` counted it among the validated labs. A lab is now
+  validated when an attempt passed every check, or, for a lab that declares
+  `exam_passing_score`, when an attempt reached that mark without a failed
+  blocking check. The score alone does not decide, because hints lower the
+  maximum: a lab fully passed with a hint scores less than the maximum and is
+  validated. A lab with a score but no success shows a new state, "attempted",
+  with its best score. `progress --json` adds a `passed` count next to
+  `attempted`. `next` is unchanged: it still moves past a lab already scored.
+- **`q` asks before quitting the learning workspace, like F10.** F10 asked for
+  a confirmation, `q` closed every lab tab at once. Both now ask; Esc keeps
+  the workspace open.
+
 ## [0.13.2] - 2026-12-11
 
 ### Added

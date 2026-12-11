@@ -42,6 +42,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab hint` | Affiche le prochain indice du challenge (son coût réduit le maximum de points atteignable). |
 | `dsoxlab infra origin` | D'où vient une ressource provisionnée : quel catalogue, et depuis quel répertoire. Lecture seule. |
 | `dsoxlab infra pause` | Gèle les machines du catalogue : le CPU est rendu, la mémoire reste occupée. |
+| `dsoxlab infra resources` | Les machines et conteneurs que dsoxlab fait tourner sur ce poste, leur état et leur mémoire. Lecture seule. |
 | `dsoxlab infra start` | Relance les machines arrêtées du catalogue, et reprend celles qui sont gelées. |
 | `dsoxlab infra status` | Vérifie la connectivité SSH des hôtes déclarés dans meta.yml, et nomme la cause quand l'un reste muet. |
 | `dsoxlab infra stop` | Arrête proprement les machines du catalogue, sans les détruire : disques gardés, mémoire rendue. |
@@ -66,7 +67,7 @@ complet de la plateforme dans le terminal, `dsoxlab fullhelp`.
 | `dsoxlab show` | Affiche le détail et le statut d'un lab. |
 | `dsoxlab ssh` | Ouvre une session SSH interactive sur un hôte du lab. |
 | `dsoxlab start` | Jouer un lab de bout en bout : contexte, prérequis, infrastructure si besoin, puis la session. Chaque étape est annoncée avec la commande unique qui la rejoue seule. |
-| `dsoxlab status` | Où en est le lab actif : non commencé, prêt, en cours, validé. |
+| `dsoxlab status` | Où en est le lab actif : non commencé, prêt, en cours, tenté, validé. |
 | `dsoxlab submit` | Soumission finale : lance les tests, enregistre le score, puis tapez 'exit' pour quitter la session. |
 | `dsoxlab support` | Produit un rapport de diagnostic anonymisé, à coller dans une issue. |
 | `dsoxlab tui` | Ouvre l’espace de formation interactif (catalogues, labs et compte). Bêta. |

@@ -45,8 +45,10 @@ NOT_STARTED = "not_started"
 READY = "ready"
 #: Le travail a commencé : le répertoire de travail diffère de ce que `run` y a posé.
 IN_PROGRESS = "in_progress"
-#: Une note a été obtenue par `check` ou `submit`.
+#: Une tentative a réussi : tous ses tests, ou le seuil d'une épreuve.
 VALIDATED = "validated"
+#: Une note existe, mais aucune tentative n'a encore réussi (issue #444).
+ATTEMPTED = "attempted"
 #: Une dépendance déclarée est tombée : le lab est injouable en l'état.
 DEGRADED = "degraded"
 
@@ -235,17 +237,10 @@ def _services_degrades(lab: LabDefinition, repo_id: str) -> list[str]:
     return tombes
 
 
-def calculer(root: Path, lab: LabDefinition, repo_id: str) -> LabState:
-    """L'état d'un lab, et lui seul : aucune commande ne doit le recalculer.
-
-    L'ordre des questions est l'ordre de ce qui prime. Une dégradation d'abord,
-    puisqu'elle appelle un geste immédiat quel que soit l'avancement ; la note
-    ensuite, parce qu'un lab validé le reste ; puis le travail, puis la simple
-    préparation.
-    """
-    scores = store.get_best_scores(root, [lab.id])
-    meilleur, maximum = scores.get(lab.id, (None, None))
-
+def _etat_degrade(
+    lab: LabDefinition, repo_id: str, meilleur: int | None, maximum: int | None,
+) -> LabState | None:
+    """L'état dégradé du lab, ou None s'il ne l'est pas."""
     # Un lab qui DÉCLARE des services et dont le moteur ne répond pas est
     # injouable, quelle que soit la note déjà obtenue : le dire avant de lire
     # le score évite d'annoncer « validé » sur un lab qu'on ne peut plus jouer.
@@ -270,14 +265,50 @@ def calculer(root: Path, lab: LabDefinition, repo_id: str) -> LabState:
             detail=_("lab_state_degraded_detail", services=", ".join(sorted(tombes))),
             best_score=meilleur, max_score=maximum,
         )
+    return None
 
-    if meilleur is not None:
+
+def _etat_note(root: Path, lab: LabDefinition, meilleur: int, maximum: int | None) -> LabState:
+    """L'état d'un lab qui a au moins une note : validé ou tenté.
+
+    UNE NOTE N'EST PAS UNE RÉUSSITE (issue #444). Cette branche lisait « une
+    note existe » : un `check` à 0 ou à 67 sur 100 marquait le lab validé. La
+    réussite se juge par la règle commune de `get_lab_outcomes` ; un lab noté
+    sans réussite est « tenté », avec sa meilleure note.
+    """
+    reussi = store.get_lab_outcomes(root, {lab.id: lab.exam_passing_score}).get(lab.id, False)
+    if reussi:
         return LabState(
             lab_id=lab.id, state=VALIDATED,
             label=_("lab_state_validated"),
             detail=_("lab_state_validated_detail", score=meilleur, max=maximum),
             best_score=meilleur, max_score=maximum,
         )
+    return LabState(
+        lab_id=lab.id, state=ATTEMPTED,
+        label=_("lab_state_attempted"),
+        detail=_("lab_state_attempted_detail", score=meilleur, max=maximum),
+        best_score=meilleur, max_score=maximum,
+    )
+
+
+def calculer(root: Path, lab: LabDefinition, repo_id: str) -> LabState:
+    """L'état d'un lab, et lui seul : aucune commande ne doit le recalculer.
+
+    L'ordre des questions est l'ordre de ce qui prime. Une dégradation d'abord,
+    puisqu'elle appelle un geste immédiat quel que soit l'avancement ; la note
+    ensuite, parce qu'un lab validé le reste ; puis le travail, puis la simple
+    préparation.
+    """
+    scores = store.get_best_scores(root, [lab.id])
+    meilleur, maximum = scores.get(lab.id, (None, None))
+
+    degrade = _etat_degrade(lab, repo_id, meilleur, maximum)
+    if degrade is not None:
+        return degrade
+
+    if meilleur is not None:
+        return _etat_note(root, lab, meilleur, maximum)
 
     if lab.runtime.type is RuntimeType.SHELL:
         workdir = (lab.path / lab.runtime.workdir).resolve()

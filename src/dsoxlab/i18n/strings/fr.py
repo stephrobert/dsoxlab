@@ -434,7 +434,7 @@ STRINGS: dict[str, str] = {
 
     # ── catalog : découvrir, installer et retrouver un catalogue ────────────
     "cmd_lab_status_help":
-        "Où en est le lab actif : non commencé, prêt, en cours, validé.",
+        "Où en est le lab actif : non commencé, prêt, en cours, tenté, validé.",
     "arg_lab_id_optionnel":
         "Identifiant du lab. Par défaut, le lab actif.",
     "lab_state_not_started": "non commencé",
@@ -448,6 +448,9 @@ STRINGS: dict[str, str] = {
         "Préparé, le travail se fait sur la machine du lab.",
     "lab_state_validated": "validé",
     "lab_state_validated_detail": "Note obtenue : {score} / {max}",
+    "lab_state_attempted": "tenté",
+    "lab_state_attempted_detail":
+        "Meilleure note : {score} / {max}. Aucune tentative n'a encore réussi tous les contrôles.",
     "lab_state_degraded": "dégradé",
     "lab_state_docker_absent":
         "docker n'est pas installé : ce lab déclare des services et ne peut "
@@ -738,6 +741,46 @@ STRINGS: dict[str, str] = {
         "Quelles machines ? Nommez-les avec --host (répétable), ou visez-les toutes avec --all : dsoxlab infra {action} --all",
     "alim_cible_ambigue":
         "--host et --all s'excluent : nommez des machines, ou visez-les toutes, pas les deux.",
+    # ── infra resources : les ressources du poste (issue #443) ──────────────
+    "cmd_infra_resources_help":
+        "Les machines et conteneurs que dsoxlab fait tourner sur ce poste, leur état et leur mémoire. Lecture seule.",
+    "ressources_intro":
+        "Ce que dsoxlab fait tourner sur ce poste, tous catalogues confondus.",
+    "ressources_source_kvm": "Machines KVM",
+    "ressources_source_incus": "Instances Incus",
+    "ressources_source_docker": "Conteneurs des services",
+    "ressources_source_absente": "Non installé sur ce poste.",
+    "ressources_source_non_mesuree": "Non mesuré : {detail}",
+    "ressources_source_vide": "Aucune ressource dsoxlab.",
+    "ressources_raison_delai": "la commande n'a pas répondu à temps",
+    "ressources_raison_code": "la commande a échoué (code {code})",
+    "ressources_raison_illisible": "la réponse est illisible",
+    "ressources_col_nom": "Ressource",
+    "ressources_col_catalogue": "Catalogue",
+    "ressources_col_etat": "État",
+    "ressources_col_allouee": "Mémoire allouée",
+    "ressources_col_occupee": "Mémoire occupée",
+    "ressources_catalogue_inconnu": "inconnu",
+    "ressources_etat_en_cours": "en cours",
+    "ressources_etat_en_pause": "en pause",
+    "ressources_etat_arrete": "arrêtée",
+    "ressources_taille_gio": "{valeur} Gio",
+    "ressources_taille_mio": "{valeur} Mio",
+    "ressources_taille_kio": "{valeur} Kio",
+    "ressources_non_mesure_court": "non mesurée",
+    "ressources_titre_poste": "Mémoire du poste",
+    "ressources_poste":
+        "Totale : {total} · disponible : {disponible} · occupée par dsoxlab : {dsoxlab}",
+    "ressources_cpu_charge":
+        "CPU : {cpu} % · charge sur une minute : {charge} pour {coeurs} cœurs",
+    "ressources_disque": "Disque {libelle} : {utilise} sur {total} ({pct} %)",
+    "ressources_action_refusee": "Action refusée sur la ressource {ident}.",
+    "ressources_action_introuvable": "La ressource {ident} n'existe plus : actualisez la liste.",
+    "ressources_action_origine":
+        "Impossible de retrouver le catalogue qui a provisionné {ident} : dsoxlab infra origin {ident} dit pourquoi.",
+    "ressources_lecture_seule":
+        "Cette commande n'arrête ni ne supprime rien. La fenêtre Ressources de l'espace de formation le fait, ressource par ressource ; en ligne de commande, `dsoxlab infra stop` et `dsoxlab destroy`, depuis le catalogue concerné.",
+
     # ── infra origin : d'ou vient une machine (issue #345) ────────────────────
     "cmd_infra_origin_help":
         "D'où vient une ressource provisionnée : quel catalogue, et depuis quel répertoire. Lecture seule.",
@@ -1213,10 +1256,14 @@ Chaque lab déclare :
                        (code 12) et les nomme : un autre checkout s'en sert.
 
   [cyan]status [lab][/cyan]         Où en est le lab actif, ou celui qu'on nomme :
-                       [bold]non commencé[/bold], [bold]prêt[/bold], [bold]en cours[/bold], [bold]validé[/bold], ou [bold]dégradé[/bold]
-                       quand un service déclaré ne tourne plus. Prêt et en cours
+                       [bold]non commencé[/bold], [bold]prêt[/bold], [bold]en cours[/bold], [bold]tenté[/bold],
+                       [bold]validé[/bold], ou [bold]dégradé[/bold] quand un service déclaré ne
+                       tourne plus. Prêt et en cours
                        se distinguent par le contenu du répertoire de travail,
                        comparé à ce que [cyan]run[/cyan] y avait posé.
+                       Validé veut dire qu'une tentative a réussi tous ses
+                       contrôles, ou le seuil d'une épreuve ; tenté, qu'une
+                       note existe sans cette réussite.
     [dim]--json[/dim]               L'état sous une clé stable, lisible sans traduire.
 
   [cyan]infra status[/cyan]         Vérifie la connectivité SSH des hôtes déclarés, et dit
@@ -1226,6 +1273,13 @@ Chaque lab déclare :
                        boote appellent trois gestes différents.
                        [dim]Portait le nom « status » jusqu'en 0.1.67.[/dim]
     [dim]--json[/dim]               La joignabilité des hôtes, en document.
+
+  [cyan]infra resources[/cyan]      Les machines et conteneurs que dsoxlab fait tourner sur ce
+                       poste, tous catalogues confondus : état (en cours, en pause,
+                       arrêtée), mémoire allouée et occupée, et mémoire du poste.
+                       Lecture seule, et sans catalogue. Une source qui ne répond
+                       pas se dit « non mesurée », jamais vide.
+    [dim]--json[/dim]               La même chose, en document.
 
   [cyan]infra origin <res>[/cyan]   D'où vient une ressource provisionnée : quel catalogue, et
                        depuis quel répertoire. Lecture seule, et sans catalogue :

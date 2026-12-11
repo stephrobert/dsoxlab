@@ -9,6 +9,46 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.3] - 2026-12-11
+
+### Corrigé
+
+- **L'espace de formation montre ce que dsoxlab fait tourner sur le poste**
+  (#443). Un onglet « 6 Ressources », ou la touche `6`, ouvre une fenêtre
+  par-dessus l'espace de formation. Son haut dessine l'état du poste en barres
+  colorées : CPU, mémoire (la part de dsoxlab dans une autre couleur), charge
+  rapportée au nombre de cœurs, disque racine et chaque pool libvirt. En
+  dessous, les machines et conteneurs que dsoxlab fait tourner, tous
+  catalogues confondus : machines KVM, instances Incus et conteneurs des
+  services de labs, chacun avec son catalogue, son état (en cours, en pause,
+  arrêtée) et sa mémoire. On en choisit un avec les flèches, puis `a`
+  l'arrête, `p` le met en pause, `s` le démarre, et `d` le détruit après une
+  confirmation qui dit que c'est irréversible ; on revient ensuite sur la
+  fenêtre. Une machine passe par les commandes du catalogue qui l'a
+  provisionnée (`infra stop|pause|start --host`, `destroy --host`), lancées
+  depuis ce catalogue : Terraform et le verrou restent cohérents. Un
+  conteneur `dsoxlab-*` passe par docker. Une machine n'est attribuée à un
+  catalogue que si elle le confirme elle-même (l'UUID du domaine pour KVM,
+  les clés `user.dsoxlab.*` pour Incus) : une machine créée à la main sous le
+  nom d'une ancienne machine de dsoxlab n'est ni listée ni touchée. Une source
+  dont l'outil ne répond pas se dit « non mesurée », jamais vide. Le même
+  inventaire existe en ligne de commande, en lecture seule :
+  `dsoxlab infra resources`, et `--json` pour un script.
+- **Une note n'est plus une réussite** (#444). `dsoxlab status` affichait
+  « validé » dès qu'un lab avait une note, même 0 ou 67 sur 100, et
+  `dsoxlab progress` le comptait parmi les labs validés. Un lab est désormais
+  validé quand une tentative a réussi tous ses contrôles, ou, pour un lab qui
+  déclare `exam_passing_score`, quand une tentative a atteint ce seuil sans
+  contrôle bloquant en échec. La note seule ne décide pas, parce que les
+  indices abaissent le maximum : un lab entièrement réussi avec un indice vaut
+  moins que le maximum, et il est validé. Un lab noté sans réussite affiche un
+  nouvel état, « tenté », avec sa meilleure note. `progress --json` ajoute un
+  compte `passed` à côté d'`attempted`. `next` ne change pas : il passe
+  toujours au lab suivant dès qu'un lab est noté.
+- **`q` demande confirmation avant de quitter l'espace de formation, comme
+  F10.** F10 demandait confirmation, `q` fermait d'un coup tous les onglets de
+  lab. Les deux demandent désormais ; Esc garde l'espace ouvert.
+
 ## [0.13.2] - 2026-12-11
 
 ### Ajouté

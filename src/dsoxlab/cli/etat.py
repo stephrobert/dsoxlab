@@ -252,3 +252,25 @@ def infra_origin(
         warn(_("infra_origin_homonymes", count=len(origines)))
     for origine in origines:
         print_provenance(origine, autres=prov.catalogues_de_meme_id(origine))
+
+
+@infra_app.command("resources", help=_("cmd_infra_resources_help"))
+def infra_resources(
+    as_json: Annotated[bool, typer.Option("--json", help=_("opt_json"))] = False,
+) -> None:
+    """Les machines et conteneurs que dsoxlab fait tourner sur ce poste (issue #443).
+
+    EN LECTURE SEULE, et sans catalogue : comme `infra origin`, elle répond de
+    n'importe où, puisque son objet est le poste entier, tous catalogues
+    confondus. Une source injoignable se dit « non mesurée », jamais vide.
+    """
+    from ..services import ressources
+
+    inventaire = ressources.inventorier()
+    if as_json:
+        machine.emit(inventaire.en_json())
+        return
+
+    from ..reporting.console import print_markdown_document
+
+    print_markdown_document(ressources.en_markdown(inventaire))

@@ -151,21 +151,40 @@ const HELP_EN: &str = include_str!("aide.en.md");
 pub(crate) fn help_page(frame: Frame, rows: usize, cols: usize, theme: Theme, fr: bool,
                         scroll: &mut usize, max: &mut usize) -> Frame {
     let tr = ui::translator(fr);
-    let band = tr("Aide de l'espace de formation", "Learning workspace help");
-    let mut frame = Ui::brand_frame(frame, rows, cols, theme, band,
+    let page = DocPage {
+        band: tr("Aide de l'espace de formation", "Learning workspace help"),
+        title: tr("Aide", "Help"),
+        footer: tr("↑ ↓ molette  défiler   Esc q  fermer", "↑ ↓ wheel  scroll   Esc q  close"),
+    };
+    doc_page(frame, rows, cols, theme, fr, &page, if fr { HELP_FR } else { HELP_EN }, scroll, max)
+}
+
+/// The words around a scrollable document: band, box title and footer.
+pub(crate) struct DocPage<'a> {
+    pub band: &'a str,
+    pub title: &'a str,
+    pub footer: &'a str,
+}
+
+/// A scrollable Markdown document inside the brand frame, with a Close button: the help,
+/// and the resources window of the learning workspace (issue #443).
+pub(crate) fn doc_page(frame: Frame, rows: usize, cols: usize, theme: Theme, fr: bool,
+                       page: &DocPage, markdown_text: &str, scroll: &mut usize, max: &mut usize) -> Frame {
+    let tr = ui::translator(fr);
+    let mut frame = Ui::brand_frame(frame, rows, cols, theme, page.band,
         Some(("Esc", tr("Fermer", "Close"), Control::CloseHelp)), "");
-    let body = markdown::render_doc(if fr { HELP_FR } else { HELP_EN }, cols.saturating_sub(4).max(1), fr).lines;
+    let body = markdown::render_doc(markdown_text, cols.saturating_sub(4).max(1), fr).lines;
     let available = rows.saturating_sub(frame.row().saturating_add(3));
     *max = body.len().saturating_sub(available.max(1));
     *scroll = (*scroll).min(*max);
     let right = if *max > 0 { format!("{}%", *scroll * 100 / *max) } else { String::new() };
-    let inner = frame.boxed(tr("Aide", "Help"), &right);
+    let inner = frame.boxed(page.title, &right);
     if inner > 0 {
         let top = frame.row();
         for line in body.iter().skip(*scroll).take(inner) { frame.inner_spans(line); }
         frame.scrollbar(top, inner, *max, *scroll);
     }
-    frame.footer(tr("↑ ↓ molette  défiler   Esc q  fermer", "↑ ↓ wheel  scroll   Esc q  close"));
+    frame.footer(page.footer);
     frame
 }
 

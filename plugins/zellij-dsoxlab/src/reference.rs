@@ -15,7 +15,7 @@ use crate::dashboard::Dashboard;
 
 const FILE: &str = "tests/reference/ecrans.txt";
 
-const DASHBOARD_SCREENS: [&str; 7] = ["dashboard", "catalogs", "search", "settings", "logs", "confirm", "confirm-clean"];
+const DASHBOARD_SCREENS: [&str; 9] = ["dashboard", "catalogs", "search", "settings", "logs", "confirm", "confirm-clean", "resources", "resources-confirm"];
 const DASHBOARD_SIZES: [(usize, usize); 4] = [(36, 120), (30, 100), (22, 70), (16, 46)];
 
 const READER_SCREENS: [&str; 7] = ["course", "challenge", "results", "failed", "header", "footer", "pastebar"];

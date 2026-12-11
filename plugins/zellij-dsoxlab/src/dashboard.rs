@@ -31,6 +31,86 @@ mod hints {
     }
 }
 
+/// The inventory the host bridge returns for the Resources window (issue #443).
+#[derive(Clone, Debug, Default, Deserialize)]
+struct ResDoc {
+    schema: u32,
+    #[serde(default)]
+    host: ResHost,
+    #[serde(default)]
+    sources: Vec<ResSource>,
+    #[serde(default)]
+    dsoxlab_memory_used: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct ResHost {
+    memory_total: Option<u64>,
+    memory_available: Option<u64>,
+    cpu_percent: Option<f64>,
+    #[serde(default)]
+    cpus: u64,
+    load: Option<Vec<f64>>,
+    #[serde(default)]
+    disks: Vec<ResDisk>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct ResDisk { label: String, total: u64, used: u64 }
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct ResSource {
+    #[serde(rename = "type")]
+    kind: String,
+    status: String,
+    #[serde(default)]
+    detail: String,
+    #[serde(default)]
+    resources: Vec<ResItem>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct ResItem {
+    id: String,
+    name: String,
+    catalog: Option<String>,
+    state: String,
+    memory_allocated: Option<u64>,
+    memory_used: Option<u64>,
+}
+
+/// One row of styled spans at the current margin, then a new line.
+fn spans_line(frame: &mut Frame, spans: &[(String, Style)]) {
+    for (text, style) in spans { frame.span(text, *style); }
+    frame.newline();
+}
+
+/// `1.5 Gio`, `640 Mio`: the size as the window shows it.
+fn human_size(bytes: u64, fr: bool) -> String {
+    let (g, m, k) = if fr { ("Gio", "Mio", "Kio") } else { ("GiB", "MiB", "KiB") };
+    let b = bytes as f64;
+    if b >= 1024.0 * 1024.0 * 1024.0 { format!("{:.1} {g}", b / (1024.0 * 1024.0 * 1024.0)) }
+    else if b >= 1024.0 * 1024.0 { format!("{:.0} {m}", b / (1024.0 * 1024.0)) }
+    else { format!("{} {k}", bytes / 1024) }
+}
+
+/// Green below 60 %, orange below 85 %, red above: the colour of a gauge.
+fn gauge_style(pct: f64) -> Style {
+    if pct >= 85.0 { Style::Bad } else if pct >= 60.0 { Style::Warn } else { Style::Good }
+}
+
+/// A bar of `width` cells: `filled` then `share` (a second colour inside it) then empty.
+fn bar_spans(width: usize, pct: f64, share_pct: f64, style: Style) -> Vec<(String, Style)> {
+    let cells = |p: f64| ((p.clamp(0.0, 100.0) / 100.0) * width as f64).round() as usize;
+    let filled = cells(pct).min(width);
+    let share = cells(share_pct).min(filled);
+    vec![
+        ("█".repeat(filled - share), style),
+        ("█".repeat(share), Style::Link),
+        ("░".repeat(width - filled), Style::Muted),
+    ]
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct Catalog {
     id: String,
@@ -229,6 +309,11 @@ fn action_label(fr: bool, action: &'static str) -> &'static str {
         "show_log" => ("Lire la trace", "Read the trace"),
         "config_edit" => ("Modifier la valeur", "Edit the value"),
         "config_reset" => ("Revenir à la valeur par défaut", "Reset to default"),
+        "resource_stop" => ("Arrêter la ressource", "Stop the resource"),
+        "resource_pause" => ("Mettre la ressource en pause", "Pause the resource"),
+        "resource_start" => ("Démarrer la ressource", "Start the resource"),
+        "resource_destroy" => ("Détruire la ressource", "Destroy the resource"),
+        "quit" => ("Quitter DSOXLab", "Quit DSOXLab"),
         other => (other, other),
     };
     if fr { f } else { e }
@@ -256,7 +341,7 @@ enum Intent {
     Catalogs, Labs, Catalog(usize), Lab(usize), Search, Filter, Refresh,
     Request(&'static str), Confirm, Cancel, TargetNext, TargetPrev,
     Global, GlobalHit(usize), CopyGuide, CheckUpdates, Admin(AdminView), AdminRow(usize), AdminAction(&'static str),
-    Help,
+    Help, Resources, ResourceRow(usize), ResourceAction(&'static str), ResourceRefresh,
 }
 
 #[derive(Clone, Debug)]
@@ -268,9 +353,10 @@ struct Request {
 }
 
 /// Actions the host may run in a pane beside the dashboard (mirrors `PANE_ACTIONS`).
-const PANE_ACTIONS: [&str; 17] = ["start", "resume", "clean", "install", "update", "remove",
+const PANE_ACTIONS: [&str; 21] = ["start", "resume", "clean", "install", "update", "remove",
     "use", "login", "logout", "push", "install_external", "update_all", "doctor", "support",
-    "show_log", "config_edit", "config_reset"];
+    "show_log", "config_edit", "config_reset",
+    "resource_stop", "resource_pause", "resource_start", "resource_destroy"];
 
 /// Address without scheme or `www.`, cut in the middle when too long so the end stays visible.
 fn short_url(url: &str, width: usize) -> String {
@@ -294,6 +380,14 @@ pub struct Dashboard {
     help_open: bool,
     help_scroll: usize,
     help_max: usize,
+    // The resources window (issue #443): read-only, drawn inside this pane like the help.
+    // `None` while the host bridge answers; the text is the Markdown it renders.
+    resources_open: bool,
+    resources_doc: Option<ResDoc>,
+    resources_failed: bool,
+    resources_cursor: usize,
+    // The pending confirmation came from the Resources window: go back there after it.
+    resources_return: bool,
     python: String,
     root: String,
     mailbox: String,
@@ -395,6 +489,214 @@ impl Dashboard {
     fn selected_lab(&self) -> Option<&Lab> {
         let i = *self.matches().get(self.cursor)?;
         self.data.as_ref()?.labs.get(i)
+    }
+
+    /// Open the resources window and ask the host bridge for a fresh inventory (#443).
+    /// A refresh already running keeps the window open; the probe starts when it ends.
+    fn open_resources(&mut self) {
+        self.resources_open = true;
+        self.resources_doc = None;
+        self.resources_failed = false;
+        self.command("resources", &["resources".into()]);
+    }
+
+    /// After a confirmation asked from the Resources window, show the window again. The
+    /// inventory refreshes when the action's pane ends (`CommandPaneExited`).
+    fn back_to_resources(&mut self) {
+        if std::mem::take(&mut self.resources_return) { self.resources_open = true; }
+    }
+
+    fn receive_resources(&mut self, stdout: &[u8]) {
+        match serde_json::from_slice::<ResDoc>(stdout) {
+            Ok(doc) if doc.schema == 1 => {
+                let count = doc.sources.iter().map(|s| s.resources.len()).sum::<usize>();
+                self.resources_cursor = self.resources_cursor.min(count.saturating_sub(1));
+                self.resources_doc = Some(doc);
+            }
+            _ => self.resources_failed = true,
+        }
+    }
+
+    /// Every resource of every source, in display order: what the cursor walks.
+    fn resource_items(&self) -> Vec<&ResItem> {
+        self.resources_doc.as_ref().map_or(Vec::new(), |d| d.sources.iter().flat_map(|s| s.resources.iter()).collect())
+    }
+
+    /// Which actions a resource in this state accepts: stop, pause, start, destroy.
+    fn resource_allows(state: &str, action: &str) -> bool {
+        match action {
+            "resource_stop" => matches!(state, "running" | "paused"),
+            "resource_pause" => state == "running",
+            "resource_start" => matches!(state, "stopped" | "paused"),
+            "resource_destroy" => true,
+            _ => false,
+        }
+    }
+
+    /// Ask the host to act on the selected resource. Destroying asks first; the other
+    /// actions are reversible and run at once, in a pane beside the workspace.
+    fn resource_action(&mut self, action: &'static str) {
+        if self.pending || !self.allowed { return; }
+        let Some(item) = self.resource_items().get(self.resources_cursor).copied() else { return };
+        if !Self::resource_allows(&item.state, action) { return; }
+        let request = Request { action, catalog: "@resources".into(), lab: item.id.clone(), target: None };
+        self.confirmation = Some(request);
+        if action == "resource_destroy" {
+            // The confirmation draws over the workspace; Enter or Esc brings the window back.
+            self.resources_open = false;
+            self.resources_return = true;
+        } else {
+            self.confirm();
+        }
+    }
+
+    fn resources_page(&mut self, frame: Frame, rows: usize, cols: usize) -> Frame {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let mut actions = Vec::new();
+        let mut frame = crate::Ui::brand_frame(frame, rows, cols, self.theme,
+            tr("Ressources du poste", "Resources of this computer"),
+            Some(("Esc", tr("Fermer", "Close"), Control::CloseHelp)), "");
+        let Some(doc) = self.resources_doc.clone() else {
+            let text = if self.resources_failed {
+                tr(" L'inventaire n'a pas pu être lu. R pour réessayer, ou dsoxlab infra resources dans un terminal.",
+                   " The inventory could not be read. R to retry, or dsoxlab infra resources in a terminal.")
+            } else { tr(" Inventaire en cours…", " Taking the inventory…") };
+            frame.line(text, if self.resources_failed { Style::Warn } else { Style::Muted });
+            Self::act(&mut actions, &mut frame, "R", tr("Actualiser", "Refresh"), Intent::ResourceRefresh, !self.pending, false);
+            frame.end_buttons();
+            self.actions = actions;
+            return frame;
+        };
+        Self::resource_gauges(&mut frame, &doc, cols, fr);
+        frame.newline();
+        let items = self.resource_items().into_iter().cloned().collect::<Vec<_>>();
+        let selected = items.get(self.resources_cursor).cloned();
+        // The list takes the rows left between the gauges and the action bar.
+        let room = rows.saturating_sub(frame.row() + 4).max(1);
+        self.resource_list(&mut frame, &mut actions, &doc, room, cols);
+        frame.newline();
+        let state = selected.as_ref().map_or("", |i| i.state.as_str());
+        let ready = !self.pending && selected.is_some();
+        for (key, fr_label, en_label, action) in [
+            ("a", "Arrêter", "Stop", "resource_stop"), ("p", "Pause", "Pause", "resource_pause"),
+            ("s", "Démarrer", "Start", "resource_start"), ("d", "Détruire", "Destroy", "resource_destroy"),
+        ] {
+            Self::act(&mut actions, &mut frame, key, tr(fr_label, en_label), Intent::ResourceAction(action),
+                ready && Self::resource_allows(state, action), action == "resource_destroy");
+        }
+        Self::act(&mut actions, &mut frame, "R", tr("Actualiser", "Refresh"), Intent::ResourceRefresh, !self.pending, false);
+        frame.end_buttons();
+        frame.footer(tr("↑ ↓  choisir   a p s d  agir   R  actualiser   Esc  fermer",
+                        "↑ ↓  choose   a p s d  act   R  refresh   Esc  close"));
+        self.actions = actions;
+        frame
+    }
+
+    /// CPU, memory (with dsoxlab's share in another colour), load and disks, as bars.
+    fn resource_gauges(frame: &mut Frame, doc: &ResDoc, cols: usize, fr: bool) {
+        let tr = ui::translator(fr);
+        let width = cols.saturating_sub(48).clamp(10, 40);
+        let mut gauge = |label: &str, pct: Option<f64>, share: f64, text: String| {
+            let mut spans = vec![(format!(" {label:<14}"), Style::Strong)];
+            match pct {
+                Some(p) => {
+                    spans.extend(bar_spans(width, p, share, gauge_style(p)));
+                    spans.push((format!(" {p:>3.0} %  "), gauge_style(p)));
+                }
+                None => spans.push((format!("{:<w$}", tr("non mesuré", "not measured"), w = width + 7), Style::Muted)),
+            }
+            spans.push((text, Style::Normal));
+            spans_line(frame, &spans);
+        };
+        let h = &doc.host;
+        let cores = if fr { format!("{} cœurs", h.cpus) } else { format!("{} cores", h.cpus) };
+        gauge("CPU", h.cpu_percent, 0.0, cores.clone());
+        if let (Some(total), Some(available)) = (h.memory_total, h.memory_available) {
+            let used = total.saturating_sub(available);
+            let pct = used as f64 * 100.0 / total.max(1) as f64;
+            let share = doc.dsoxlab_memory_used as f64 * 100.0 / total.max(1) as f64;
+            gauge(tr("Mémoire", "Memory"), Some(pct), share, format!("{} / {} · dsoxlab {}",
+                human_size(used, fr), human_size(total, fr), human_size(doc.dsoxlab_memory_used, fr)));
+        } else {
+            gauge(tr("Mémoire", "Memory"), None, 0.0, String::new());
+        }
+        match h.load.as_deref() {
+            Some([one, five, fifteen, ..]) => {
+                let pct = one * 100.0 / h.cpus.max(1) as f64;
+                gauge(tr("Charge", "Load"), Some(pct), 0.0, format!("{one:.2} · {five:.2} · {fifteen:.2}   ({cores})"));
+            }
+            _ => gauge(tr("Charge", "Load"), None, 0.0, String::new()),
+        }
+        for disk in &h.disks {
+            let pct = disk.used as f64 * 100.0 / disk.total.max(1) as f64;
+            let label = match disk.label.strip_prefix("pool ") {
+                Some(pool) => format!("Pool {pool}"),
+                None => format!("{} {}", tr("Disque", "Disk"), disk.label),
+            };
+            gauge(&ui::clip_ellipsis(&label, 13), Some(pct), 0.0,
+                format!("{} / {}", human_size(disk.used, fr), human_size(disk.total, fr)));
+        }
+    }
+
+    /// One heading per source, then its resources, the selected one highlighted. Only the
+    /// rows that fit are drawn, kept around the cursor.
+    fn resource_list(&self, frame: &mut Frame, actions: &mut Vec<Intent>, doc: &ResDoc, room: usize, cols: usize) {
+        let fr = self.fr();
+        let tr = ui::translator(fr);
+        let name_w = cols.saturating_sub(60).clamp(14, 32);
+        let mut lines: Vec<(Option<usize>, Vec<(String, Style)>)> = Vec::new();
+        let mut index = 0;
+        for source in &doc.sources {
+            let title = match source.kind.as_str() {
+                "kvm" => tr("Machines KVM", "KVM machines"),
+                "incus" => tr("Instances Incus", "Incus instances"),
+                "docker" => tr("Conteneurs des services", "Service containers"),
+                _ => "?",
+            };
+            let note = match source.status.as_str() {
+                "absent" => tr("non installé sur ce poste", "not installed on this computer").to_owned(),
+                "not_measured" => format!("{} : {}", tr("non mesuré", "not measured"), source.detail),
+                _ if source.resources.is_empty() => tr("aucune ressource dsoxlab", "no dsoxlab resource").to_owned(),
+                _ => String::new(),
+            };
+            let mut head = vec![(format!(" {title}"), Style::H2)];
+            if !note.is_empty() { head.push((format!("  {note}"), if source.status == "not_measured" { Style::Warn } else { Style::Muted })); }
+            lines.push((None, head));
+            for item in &source.resources {
+                let (mark, state_style, state) = match item.state.as_str() {
+                    "running" => ("●", Style::Good, tr("en cours", "running")),
+                    "paused" => ("◐", Style::Warn, tr("en pause", "paused")),
+                    "stopped" => ("○", Style::Muted, tr("arrêtée", "stopped")),
+                    other => ("?", Style::Muted, if other.is_empty() { "?" } else { "…" }),
+                };
+                let used = item.memory_used.map_or_else(|| tr("non mesurée", "not measured").to_owned(),
+                    |b| if b == 0 { "-".to_owned() } else { human_size(b, fr) });
+                let alloc = item.memory_allocated.map_or("-".to_owned(), |b| human_size(b, fr));
+                lines.push((Some(index), vec![
+                    (format!("   {mark} "), state_style),
+                    (padded(&item.name, name_w), Style::Strong),
+                    (format!(" {}", padded(item.catalog.as_deref().unwrap_or(tr("inconnu", "unknown")), 28)), Style::Normal),
+                    (format!(" {}", padded(state, 9)), state_style),
+                    (format!(" {:>10}", used), Style::Normal),
+                    (format!(" / {alloc}"), Style::Muted),
+                ]));
+                index += 1;
+            }
+        }
+        // Keep the cursor's line in view.
+        let cursor_line = lines.iter().position(|(i, _)| *i == Some(self.resources_cursor)).unwrap_or(0);
+        let (first, last) = ui::window(room.min(lines.len()).max(1), cursor_line);
+        let first = first.min(lines.len().saturating_sub(room));
+        for (i, spans) in lines.iter().skip(first).take(room.min(last.max(room))) {
+            match i {
+                Some(i) => {
+                    let control = Self::push(actions, Intent::ResourceRow(*i));
+                    frame.item(spans, control, *i == self.resources_cursor, true);
+                }
+                None => spans_line(frame, spans),
+            }
+        }
     }
 
     fn command(&mut self, kind: &str, args: &[String]) {
@@ -559,6 +861,12 @@ impl Dashboard {
     }
 
     fn confirm(&mut self) {
+        if self.confirmation.as_ref().is_some_and(|r| r.action == "quit") {
+            self.confirmation = None;
+            #[cfg(target_arch = "wasm32")]
+            quit_zellij();
+            return;
+        }
         let Some(req) = self.confirmation.as_ref() else { return };
         let Some(target) = self.request_target(req) else { return };
         let Some(req) = self.confirmation.take() else { return };
@@ -600,6 +908,7 @@ impl Dashboard {
             Key::Char('3') => self.activate(Intent::Global),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Up => self.admin_cursor = self.admin_cursor.saturating_sub(1),
             Key::Down => self.admin_cursor = (self.admin_cursor + 1).min(self.admin_rows().saturating_sub(1)),
             Key::Home => self.admin_cursor = 0,
@@ -617,6 +926,12 @@ impl Dashboard {
     fn activate(&mut self, intent: Intent) {
         // The help needs no data and no command: it answers even while a refresh runs.
         if matches!(intent, Intent::Help) { self.help_open = true; return; }
+        // The resources window opens at once and fills in when the probe answers.
+        if matches!(intent, Intent::Resources) { self.open_resources(); return; }
+        if self.resources_open && matches!(intent, Intent::ResourceRow(_)) {
+            if let Intent::ResourceRow(i) = intent { self.resources_cursor = i; }
+            return;
+        }
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
         match intent {
@@ -649,16 +964,36 @@ impl Dashboard {
                 self.notice = format!("{} {url}", if self.fr() { "Lien du guide copié :" } else { "Guide link copied:" });
             },
             Intent::CheckUpdates => self.check_updates(),
-            Intent::Help => {}
+            Intent::Help | Intent::Resources => {}
+            Intent::ResourceRow(i) => self.resources_cursor = i,
+            Intent::ResourceAction(action) => self.resource_action(action),
+            Intent::ResourceRefresh => self.open_resources(),
             Intent::Request(action) => self.request(action),
-            Intent::Confirm => self.confirm(),
-            Intent::Cancel => self.confirmation = None,
+            Intent::Confirm => { self.confirm(); self.back_to_resources(); }
+            Intent::Cancel => { self.confirmation = None; self.back_to_resources(); }
             Intent::TargetNext => self.change_target(true),
             Intent::TargetPrev => self.change_target(false),
         }
     }
 
     fn key(&mut self, key: Key) -> bool {
+        if self.resources_open {
+            let count = self.resource_items().len();
+            match key {
+                Key::Esc | Key::Char('q') | Key::Char('6') => self.resources_open = false,
+                Key::Char('R') => self.open_resources(),
+                Key::Down | Key::Char('j') => self.resources_cursor = (self.resources_cursor + 1).min(count.saturating_sub(1)),
+                Key::Up | Key::Char('k') => self.resources_cursor = self.resources_cursor.saturating_sub(1),
+                Key::Home => self.resources_cursor = 0,
+                Key::End => self.resources_cursor = count.saturating_sub(1),
+                Key::Char('a') => self.resource_action("resource_stop"),
+                Key::Char('p') => self.resource_action("resource_pause"),
+                Key::Char('s') => self.resource_action("resource_start"),
+                Key::Char('d') => self.resource_action("resource_destroy"),
+                _ => return false,
+            }
+            return true;
+        }
         if self.help_open {
             match key {
                 Key::Esc | Key::Char('q') | Key::Char('?') => self.help_open = false,
@@ -685,8 +1020,11 @@ impl Dashboard {
             return true;
         }
         // Alt+q goes back to this tab from a lab tab, so the dashboard quits on its own key.
-        #[cfg(target_arch = "wasm32")]
-        if key == Key::Char('q') && !self.search { quit_zellij(); return false; }
+        // It asks first, like F10 (Zellij's Quit): one key must not close every lab tab.
+        if key == Key::Char('q') && !self.search {
+            self.confirmation = Some(Request { action: "quit", catalog: "@quit".into(), lab: String::new(), target: None });
+            return true;
+        }
         if self.admin_view.is_some() { return self.admin_key(key); }
         if self.global_view { return self.global_key(key); }
         if self.search {
@@ -717,6 +1055,7 @@ impl Dashboard {
             Key::Char('3') => self.activate(Intent::Global),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Char('/') => self.activate(Intent::Search),
             Key::Char('?') => self.activate(Intent::Help),
             Key::Char('f') => self.activate(Intent::Filter),
@@ -763,6 +1102,7 @@ impl Dashboard {
             Key::Char('2') => self.activate(Intent::Labs),
             Key::Char('4') => self.activate(Intent::Admin(AdminView::Settings)),
             Key::Char('5') => self.activate(Intent::Admin(AdminView::Logs)),
+            Key::Char('6') => self.activate(Intent::Resources),
             Key::Char('R') => self.refresh(),
             _ => return false,
         }
@@ -798,6 +1138,8 @@ impl Dashboard {
                 self.notice = format!("{} · {}", context.get("title").map_or("dsoxlab", String::as_str),
                     code.map_or("?".to_owned(), |c| format!("exit {c}")));
                 self.refresh();
+                // An action of the Resources window: show the new state of the machines.
+                if self.resources_open { self.resources_doc = None; self.resources_failed = false; }
             }
             #[cfg(target_arch = "wasm32")]
             Event::RunCommandResult(code, stdout, _, context) if context.get("dashboard").map(String::as_str) == Some("layout") => {
@@ -815,8 +1157,11 @@ impl Dashboard {
                 self.pending = false;
                 if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
                     self.notice = "Action failed / Action en échec".into();
+                    if kind == "resources" { self.resources_failed = true; }
                 } else if kind == "snapshot" || kind == "check-updates" || kind == "periodic" {
                     self.receive(&stdout);
+                } else if kind == "resources" {
+                    self.receive_resources(&stdout);
                 } else if kind == "pane" {
                     self.open_pane(&stdout);
                 } else if kind == "request" {
@@ -825,9 +1170,27 @@ impl Dashboard {
                     if valid { quit_zellij(); }
                     else { self.notice = "Invalid handoff / Transfert invalide".into(); }
                 }
+                // The window opened while another command ran: probe now that it is done.
+                if self.resources_open && self.resources_doc.is_none() && !self.resources_failed && kind != "resources" {
+                    self.command("resources", &["resources".into()]);
+                }
             }
             Event::Key(key) if key.key_modifiers.iter().all(|m| *m == KeyModifier::Shift) => {
                 return self.key(crate::key_of(key.bare_key));
+            }
+            Event::Mouse(Mouse::LeftClick(row, col)) if self.resources_open => {
+                match self.frame.click(row, col) {
+                    Some(Control::CloseHelp) => self.resources_open = false,
+                    Some(Control::Dashboard(i)) => {
+                        if let Some(intent) = self.actions.get(i).cloned() { self.activate(intent); }
+                    }
+                    _ => return false,
+                }
+            }
+            Event::Mouse(Mouse::ScrollUp(n)) if self.resources_open => self.resources_cursor = self.resources_cursor.saturating_sub(n.max(1)),
+            Event::Mouse(Mouse::ScrollDown(n)) if self.resources_open => {
+                let count = self.resource_items().len();
+                self.resources_cursor = (self.resources_cursor + n.max(1)).min(count.saturating_sub(1));
             }
             Event::Mouse(Mouse::LeftClick(row, col)) if self.help_open => {
                 if self.frame.click(row, col) != Some(Control::CloseHelp) { return false; }
@@ -1030,6 +1393,9 @@ impl Dashboard {
             self.actions.clear();
             return crate::help_page(frame, rows, cols, self.theme, self.fr(), &mut self.help_scroll, &mut self.help_max);
         }
+        if self.resources_open {
+            return self.resources_page(frame, rows, cols);
+        }
         let mut actions = Vec::new();
         let fr = self.fr();
         let tr = ui::translator(fr);
@@ -1061,6 +1427,7 @@ impl Dashboard {
         frame.end_buttons();
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), Style::Button, ready);
+        Self::button(&mut actions, &mut frame, tr("6 Ressources", "6 Resources"), Intent::Resources, Style::Button, self.allowed);
         frame.end_buttons();
         if let Some(data) = &self.data { Self::active_banner(&mut frame, data, fr); }
         if self.catalog_view {
@@ -1340,6 +1707,7 @@ impl Dashboard {
         frame.tab(tr("3 Recherche", "3 Search"), Self::push(actions, Intent::Global), active == Tab::Search, ready);
         frame.tab(tr("4 Paramètres", "4 Settings"), Self::push(actions, Intent::Admin(AdminView::Settings)), active == Tab::Settings, ready);
         frame.tab(tr("5 Journaux", "5 Logs"), Self::push(actions, Intent::Admin(AdminView::Logs)), active == Tab::Logs, ready);
+        frame.tab(tr("6 Ressources", "6 Resources"), Self::push(actions, Intent::Resources), false, true);
         if logo { frame.full_width(); }
         frame.end_buttons();
         if logo {
@@ -1405,7 +1773,7 @@ impl Dashboard {
             (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
             (format!(" {}", self.request_summary(req, fr)), Style::Normal),
         ];
-        if let Some(c) = self.catalog() {
+        if let Some(c) = self.catalog().filter(|_| !matches!(req.catalog.as_str(), "@resources" | "@quit")) {
             out.push((c.repository.clone(), Style::Muted));
             if matches!(req.action, "login" | "logout" | "push") {
                 if let Some(d) = &self.data { out.push((d.account.portal.clone(), Style::Note)); }
@@ -1417,6 +1785,10 @@ impl Dashboard {
             "install" | "install_external" => out.push(warn(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog.")),
             "show_log" => out.push(warn(" Trace locale potentiellement sensible. Ne pas partager sans relecture.", " Potentially sensitive local trace. Review before sharing.")),
             "update_all" => out.push(warn(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs.")),
+            "quit" => out.push(warn(" Les onglets de lab se ferment. Les machines des labs restent allumées.",
+                " The lab tabs close. The lab machines keep running.")),
+            "resource_destroy" => out.push(warn(" Attention : la ressource et ses disques sont supprimés, sans retour possible.",
+                " Warning: the resource and its disks are removed, with no way back.")),
             _ => {}
         }
         let info = |text: &'static str, en: &'static str| (if fr { text } else { en }.to_owned(), Style::Normal);
@@ -1652,6 +2024,7 @@ impl Dashboard {
         Self::button(&mut actions, &mut frame, tr("1 Retour", "1 Back"), Intent::Catalogs, Style::Button, ready);
         Self::button(&mut actions, &mut frame, tr("4 Paramètres", "4 Settings"), Intent::Admin(AdminView::Settings), if view == AdminView::Settings { Style::Active } else { Style::Button }, ready);
         Self::button(&mut actions, &mut frame, tr("5 Journaux", "5 Logs"), Intent::Admin(AdminView::Logs), if view == AdminView::Logs { Style::Active } else { Style::Button }, ready);
+        Self::button(&mut actions, &mut frame, tr("6 Ressources", "6 Resources"), Intent::Resources, Style::Button, self.allowed);
         frame.end_buttons();
         if self.pending {
             frame.line(tr(" Chargement…", " Loading…"), Style::Muted);
@@ -1800,15 +2173,165 @@ impl Dashboard {
             "search" => { d.global_view = true; d.global_query = "demo".into(); }
             "confirm" => d.confirmation = Some(Request { action: "start", catalog: "demo".into(), lab: "d".into(), target: None }),
             "confirm-clean" => d.confirmation = Some(Request { action: "clean", catalog: "demo".into(), lab: "b".into(), target: None }),
+            "resources" => {
+                d.resources_open = true;
+                d.receive_resources(Self::preview_resources().as_bytes());
+            }
+            "resources-confirm" => {
+                d.resources_open = true;
+                d.receive_resources(Self::preview_resources().as_bytes());
+                d.resource_action("resource_destroy");
+            }
             _ => {}
         }
         d
+    }
+
+    /// A bridge answer as `dsoxlab.services.workspace resources` prints it, for the previews.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preview_resources() -> String {
+        serde_json::json!({"schema": 1,
+            "host": {"memory_total": 50_000_000_000u64, "memory_available": 12_000_000_000u64,
+                     "cpu_percent": 37.5, "cpus": 16, "load": [2.15, 1.88, 1.96],
+                     "disks": [{"label": "/", "total": 980_000_000_000u64, "used": 745_000_000_000u64},
+                               {"label": "pool default", "total": 983_000_000_000u64, "used": 365_000_000_000u64}]},
+            "dsoxlab_memory_used": 7_700_000_000u64,
+            "sources": [
+                {"type": "kvm", "status": "measured", "detail": "", "resources": [
+                    {"id": "kvm:alma-1.lab", "name": "alma-1.lab", "catalog": "linux", "state": "running",
+                     "memory_allocated": 2_147_483_648u64, "memory_used": 966_000_000u64},
+                    {"id": "kvm:web.lab", "name": "web.lab", "catalog": "dns", "state": "paused",
+                     "memory_allocated": 805_306_368u64, "memory_used": 400_000_000u64},
+                    {"id": "kvm:old.lab", "name": "old.lab", "catalog": "dns", "state": "stopped",
+                     "memory_allocated": 805_306_368u64, "memory_used": 0}]},
+                {"type": "incus", "status": "absent", "detail": "", "resources": []},
+                {"type": "docker", "status": "not_measured", "detail": "Cannot connect to the Docker daemon", "resources": []}]
+        }).to_string()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_six_opens_the_resources_window_and_esc_closes_it() {
+        let mut d = Dashboard::demo("dashboard");
+        assert!(d.key(Key::Char('6')));
+        assert!(d.resources_open && d.resources_doc.is_none(), "the window opens before the probe answers");
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("Inventaire en cours"), "{text}");
+        assert!(d.key(Key::Esc));
+        assert!(!d.resources_open);
+    }
+
+    #[test]
+    fn the_resources_window_draws_gauges_and_the_list() {
+        let text = Dashboard::demo("resources").build(36, 120).visible_rows().join("\n");
+        for expected in ["Ressources du poste", "CPU", "Mémoire", "Charge", "Disque", "█", "dsoxlab",
+                         "alma-1.lab", "en cours", "en pause", "arrêtée", "non mesuré", "Détruire"] {
+            assert!(text.contains(expected), "{expected} missing:\n{text}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_answer_says_so_instead_of_an_empty_window() {
+        let mut d = Dashboard::demo("dashboard");
+        d.resources_open = true;
+        d.receive_resources(b"not json");
+        assert!(d.resources_failed);
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("pas pu être lu"), "{text}");
+    }
+
+    #[test]
+    fn the_menu_offers_the_resources_window() {
+        for (rows, cols) in [(36, 120), (22, 70)] {
+            let text = Dashboard::demo("dashboard").build(rows, cols).visible_rows().join("\n");
+            assert!(text.contains("6 Ressources"), "{cols}x{rows}: {text}");
+        }
+    }
+
+    #[test]
+    fn actions_follow_the_state_of_the_selected_resource() {
+        assert!(Dashboard::resource_allows("running", "resource_stop"));
+        assert!(Dashboard::resource_allows("running", "resource_pause"));
+        assert!(!Dashboard::resource_allows("running", "resource_start"));
+        assert!(Dashboard::resource_allows("paused", "resource_start"));
+        assert!(!Dashboard::resource_allows("stopped", "resource_stop"));
+        assert!(!Dashboard::resource_allows("stopped", "resource_pause"));
+        for state in ["running", "paused", "stopped"] {
+            assert!(Dashboard::resource_allows(state, "resource_destroy"));
+        }
+    }
+
+    #[test]
+    fn a_refused_action_sends_nothing() {
+        let mut d = Dashboard::demo("resources");
+        d.resources_cursor = 2; // old.lab, stopped
+        d.resource_action("resource_stop");
+        assert!(d.confirmation.is_none() && !d.pending, "a stopped machine cannot be stopped");
+    }
+
+    #[test]
+    fn destroying_asks_first_with_a_warning() {
+        let mut d = Dashboard::demo("resources");
+        assert!(d.key(Key::Char('d')));
+        let req = d.confirmation.as_ref().expect("a confirmation");
+        assert_eq!((req.action, req.catalog.as_str(), req.lab.as_str()), ("resource_destroy", "@resources", "kvm:alma-1.lab"));
+        assert!(!d.pending, "nothing runs before the learner confirms");
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("sans retour possible") && text.contains("kvm:alma-1.lab"), "{text}");
+        assert!(d.key(Key::Esc));
+        assert!(d.confirmation.is_none());
+        assert!(d.resources_open, "cancelling brings the Resources window back");
+    }
+
+    #[test]
+    fn confirming_a_destruction_comes_back_to_the_resources_window() {
+        let mut d = Dashboard::demo("resources");
+        d.panes = true;
+        d.python = "/usr/bin/python3".into(); d.root = "/tmp".into(); d.mailbox = "/tmp/m".into();
+        assert!(d.key(Key::Char('d')));
+        assert!(!d.resources_open);
+        assert!(d.key(Key::Enter));
+        assert!(d.confirmation.is_none() && d.pending, "the destruction is on its way");
+        assert!(d.resources_open, "the window is back, it refreshes when the pane ends");
+    }
+
+    #[test]
+    fn stopping_runs_at_once_in_a_pane() {
+        let mut d = Dashboard::demo("resources");
+        d.panes = true;
+        d.python = "/usr/bin/python3".into(); d.root = "/tmp".into(); d.mailbox = "/tmp/m".into();
+        assert!(d.key(Key::Char('a')));
+        assert!(d.confirmation.is_none(), "stop is reversible: no confirmation");
+        assert!(d.pending, "the pane request is on its way");
+    }
+
+    #[test]
+    fn q_asks_before_quitting_like_f10() {
+        let mut d = Dashboard::demo("dashboard");
+        assert!(d.key(Key::Char('q')));
+        let req = d.confirmation.as_ref().expect("q asks first");
+        assert_eq!(req.action, "quit");
+        let text = d.build(30, 100).visible_rows().join("\n");
+        assert!(text.contains("Quitter DSOXLab") && text.contains("restent allumées"), "{text}");
+        assert!(d.key(Key::Esc));
+        assert!(d.confirmation.is_none(), "Esc keeps the workspace open");
+        d.key(Key::Char('q'));
+        assert!(d.key(Key::Enter));
+        assert!(d.confirmation.is_none() && !d.pending, "Enter quits, without any host command");
+    }
+
+    #[test]
+    fn the_cursor_walks_the_resources_and_stays_in_bounds() {
+        let mut d = Dashboard::demo("resources");
+        for _ in 0..10 { d.key(Key::Down); }
+        assert_eq!(d.resources_cursor, 2);
+        d.key(Key::Home);
+        assert_eq!(d.resources_cursor, 0);
+    }
+
     #[test]
     fn refresh_is_an_action_of_the_bottom_bar_not_a_tab() {
         for screen in ["dashboard", "catalogs"] {
