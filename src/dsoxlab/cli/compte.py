@@ -27,11 +27,12 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from ..i18n import _
-from ..reporting import error, info, note, success, warn
+from ..reporting import error, info, machine, note, success, warn
 from ..reporting.console import console
 from ..security import IdentifiantRefuse
 from ..security.terminal import texte_affichable
 from ..sync import ChargeRefusee, ErreurPortail, SansSession, SyncIndisponible
+from ..utils import presse_papiers
 from ._commun import (
     LabHomeOption,
     _catalogue,
@@ -61,6 +62,29 @@ def _portail(root: Path) -> Portail:
     except Exception:  # noqa: BLE001 — un meta.yml illisible se dit par la suite
         repo_meta = None
     return sync_service.configuration(repo_meta)
+
+
+def _lire_le_retour() -> str:
+    """Le code ou l'adresse de retour ; Entrée sur une ligne vide colle le presse-papiers.
+
+    Dans un panneau Zellij, le collage au clavier n'arrive pas toujours, et
+    l'invite redemandait sans fin (vécu en 0.13.0). `typer.prompt` n'est pas
+    typé : on fixe le type ici plutôt que de laisser un `Any` traverser la
+    frontière vers le service.
+    """
+    lisible = presse_papiers.commande_de_lecture() is not None
+    question = _("login_coller_le_retour")
+    if lisible:
+        question = f"{question} {_('login_entree_colle')}"
+    while True:
+        saisie = str(typer.prompt(question, default="", show_default=False)).strip()
+        if saisie:
+            return saisie
+        lu = presse_papiers.lire() if lisible else None
+        if lu:
+            info(_("login_presse_papiers_lu", taille=len(lu)))
+            return lu
+        warn(_("login_presse_papiers_vide") if lisible else _("login_saisie_vide"))
 
 
 def _dire_indisponible(refus: SyncIndisponible) -> None:
@@ -109,9 +133,7 @@ def login(
         # `markup=False` pour la même raison que `guide --print` : des crochets
         # dans une URL ne sont pas des balises.
         console.print(url, soft_wrap=True, markup=False)
-        # `typer.prompt` n'est pas typé : on fixe le type ici plutôt que de
-        # laisser un `Any` traverser la frontière vers le service.
-        return str(typer.prompt(_("login_coller_le_retour")))
+        return _lire_le_retour()
 
     try:
         session = sync_service.connecter(
@@ -168,6 +190,10 @@ def push(
     dry_run: Annotated[bool, typer.Option(
         "--dry-run", help=_("opt_push_dry_run"),
     )] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=_("opt_json"))] = False,
+    history: Annotated[bool, typer.Option(
+        "--history", help=_("opt_push_history"),
+    )] = False,
 ) -> None:
     """Envoie les preuves locales vers le compte, en les fusionnant.
 
@@ -184,6 +210,10 @@ def push(
     from ..sync import magasin as construction
 
     root = _root(lab_home)
+    if history:
+        # Local file only: readable with no portal and no session.
+        _historique_du_catalogue(root, as_json)
+        return
     try:
         portail = _portail(root)
     except SyncIndisponible as refus:
@@ -207,26 +237,97 @@ def push(
 
     if dry_run:
         conversion = construction.convertir(document)
-        info(_("push_essai", preuves=len(conversion["preuves"])))
-        _dire_les_ecarts(conversion["ecartees"])
+        if as_json:
+            machine.emit({"dry_run": True, "eligible": len(conversion["preuves"]),
+                          "excluded": conversion["ecartees"]})
+        else:
+            info(_("push_essai", preuves=len(conversion["preuves"])))
+            _dire_les_ecarts(conversion["ecartees"])
         return
 
     try:
         envoi = sync_service.pousser(portail, document)
-    except SansSession as absence:
-        error(_(absence.cle))
-        note(_("push_connectez_vous"))
-        raise typer.Exit(1) from None
-    except ChargeRefusee as refus:
-        error(_(refus.cle, **refus.params))
-        note(_("push_charge_refusee_suite"))
-        raise typer.Exit(1) from None
-    except ErreurPortail as erreur:
-        error(_("push_refuse", statut=erreur.statut, code=erreur.code))
-        note(_(_CONSIGNES.get(erreur.code, "push_refuse_suite")))
+    except (SansSession, ChargeRefusee, ErreurPortail) as echec:
+        _echec_d_envoi(catalog_id, portail, echec)
         raise typer.Exit(1) from None
 
-    _dire_l_envoi(envoi)
+    _noter_l_envoi(catalog_id, portail, "written" if envoi.ecrit else "current", envoi)
+    if as_json:
+        machine.emit({
+            "dry_run": False, "added": envoi.ajoutees, "duplicates": envoi.doublons,
+            "excluded": envoi.ecartees, "revision": envoi.revision,
+            "replayed": envoi.rejoue, "total": envoi.total,
+            "degraded": envoi.degradees, "written": envoi.ecrit,
+        })
+    else:
+        _dire_l_envoi(envoi)
+
+
+def _noter_l_envoi(catalog_id: str, portail: object, issue: str,
+                   envoi: Envoi | None = None, *, error_code: str | None = None) -> None:
+    """Garde une trace locale de l'envoi ; ne change jamais son résultat."""
+    from urllib.parse import urlsplit
+
+    from ..services import historique_envois
+
+    hote = urlsplit(str(getattr(getattr(portail, "identite", None), "api", ""))).hostname or ""
+    historique_envois.enregistrer(
+        catalog_id, outcome=issue, portal=hote, error=error_code,
+        **({} if envoi is None else {
+            "added": envoi.ajoutees, "duplicates": envoi.doublons,
+            "excluded": sum(envoi.ecartees.values()), "total": envoi.total,
+            "revision": envoi.revision,
+        }),
+    )
+
+
+def _echec_d_envoi(catalog_id: str, portail: object,
+                   echec: SansSession | ChargeRefusee | ErreurPortail) -> None:
+    """Dit pourquoi l'envoi a échoué, et le garde dans l'historique local."""
+    if isinstance(echec, SansSession):
+        _noter_l_envoi(catalog_id, portail, "failed", error_code="no_session")
+        error(_(echec.cle))
+        note(_("push_connectez_vous"))
+    elif isinstance(echec, ChargeRefusee):
+        _noter_l_envoi(catalog_id, portail, "failed", error_code="payload_refused")
+        error(_(echec.cle, **echec.params))
+        note(_("push_charge_refusee_suite"))
+    else:
+        _noter_l_envoi(catalog_id, portail, "failed", error_code=str(echec.code))
+        error(_("push_refuse", statut=echec.statut, code=echec.code))
+        note(_(_CONSIGNES.get(echec.code, "push_refuse_suite")))
+
+
+def _historique_du_catalogue(root: Path, as_json: bool) -> None:
+    from ..discovery.repo import read_repo_metadata
+    from ..services.evidence import identifiant_de_catalogue
+
+    try:
+        meta = read_repo_metadata(root)
+    except Exception:  # noqa: BLE001 - same tolerance as `export`
+        meta = None
+    try:
+        _dire_l_historique(identifiant_de_catalogue(root, meta.id if meta else None), as_json)
+    except IdentifiantRefuse as refus:
+        error(_("export_identifiant_refuse", field=refus.champ,
+                reason=_(refus.cle, **refus.params)))
+        raise typer.Exit(1) from None
+
+
+def _dire_l_historique(catalog_id: str, as_json: bool) -> None:
+    from ..services import historique_envois
+
+    lignes = historique_envois.lire(catalog_id)
+    if as_json:
+        machine.emit({"schema": 1, "syncs": lignes})
+        return
+    if not lignes:
+        info(_("push_historique_vide"))
+        return
+    for ligne in lignes:
+        console.print(_("push_historique_ligne", **{
+            **ligne, "outcome": _("push_historique_" + ligne["outcome"]),
+            "error": ligne["error"] or "-", "portal": ligne["portal"] or "-"}), markup=False)
 
 
 def _dire_l_envoi(envoi: Envoi) -> None:

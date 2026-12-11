@@ -109,6 +109,7 @@ from .doctor_controles.outillage import (
     _check_shell,
     _check_terraform,
     _check_tf_providers,
+    _check_zellij,
     _sonder,
 )
 from .doctor_controles.pools import (
@@ -199,6 +200,7 @@ __all__ = [
     "_check_ssh_include",
     "_check_terraform",
     "_check_tf_providers",
+    "_check_zellij",
     "_current_user",
     "_fix",
     "_hebergement",
@@ -270,6 +272,11 @@ class _CeQueLeDepotDemande:
     #: `start <lab>` y met les hôtes de son lab (issue #358). C'est le seul fait
     #: d'ici qui vienne de l'APPELANT et non du dépôt.
     hotes_demandes: list[str] | None = None
+    #: Le meta.yml n'a aucun bloc `infra:` : ni provider, ni hôte. Aucun lab
+    #: n'y monte de machine, et les hyperviseurs ou l'accès aux dépôts d'images
+    #: n'y ont rien à dire, même à titre informatif : une salle de formation
+    #: sous WSL2 lisait « virsh/KVM » et « incus » sans jamais en avoir besoin.
+    sans_infra: bool = False
 
 
 def _ranger_docker(report: DoctorReport, labs: list[LabDefinition]) -> None:
@@ -283,6 +290,12 @@ def _ranger_docker(report: DoctorReport, labs: list[LabDefinition]) -> None:
         return
     report.optional.append(_check_docker())
     report.notes.append(_("reason_docker_no_services"))
+
+
+def _ranger_clients(report: DoctorReport, labs: list[LabDefinition]) -> None:
+    """Docker, selon le catalogue ; Zellij, toujours informatif (``--immersive``)."""
+    _ranger_docker(report, labs)
+    report.optional.append(_check_zellij())
 
 
 def _ranger_sortie_reseau(report: DoctorReport, ctx: _CeQueLeDepotDemande) -> None:
@@ -481,6 +494,9 @@ def _ranger_providers(
     if ctx.needs_vm and _aucun_provider_possible(ctx):
         _ranger_sans_provider(report, ctx)
         return replace(ctx, needs_vm=False)
+    if not ctx.needs_vm and ctx.sans_infra:
+        # Ni hyperviseur ni accès sortant, même informatifs : rien ne s'y monte.
+        return ctx
     _ranger_sortie_reseau(report, ctx)
     _ranger_hyperviseurs(report, ctx, hypervisors)
     return ctx
@@ -607,6 +623,18 @@ def _exige_des_machines(
     return uses_vm(juges) or (lab is None and declare_des_hotes)
 
 
+def _sans_infra(repo_meta: RepoMetadata | None) -> bool:
+    """Le catalogue n'a aucun bloc ``infra:`` : ni provider, ni hôte.
+
+    Sans catalogue du tout, c'est le poste de ``dsoxlab vm`` : ce n'est pas ce
+    cas, et les hyperviseurs y restent à dire.
+    """
+    if repo_meta is None:
+        return False
+    infra = repo_meta.infra
+    return not (infra.provider or infra.providers_available or infra.hosts)
+
+
 def collect_checks(
     root: Path, repo_meta: RepoMetadata | None, hosts: list[str] | None = None,
     *, lab: LabDefinition | None = None,
@@ -647,6 +675,7 @@ def collect_checks(
         active=repo_meta.infra.provider if repo_meta else "",
         candidates=list(repo_meta.infra.providers_available) if repo_meta else [],
         hotes_demandes=list(hosts) if hosts is not None else None,
+        sans_infra=_sans_infra(repo_meta),
     )
     hypervisors = _hypervisor_checks()
 
@@ -660,7 +689,7 @@ def collect_checks(
     # git sert au parcours d'accueil (`catalog add` clone), quel que soit le
     # domaine du dépôt : il est requis partout.
     report.required.append(_check_git())
-    _ranger_docker(report, juges)
+    _ranger_clients(report, juges)
     ctx = _ranger_providers(report, ctx, hypervisors)
     if ctx.needs_vm and not ctx.active and report.provider_a_confirmer:
         ctx = replace(ctx, active=provider_recommande(ctx.candidates, hypervisors))

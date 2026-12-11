@@ -1,0 +1,2280 @@
+### dashboard dashboard 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ Tentés 3/7  ·  Validés 2  ·  À reprendre 1
+██████████████████████████████████▎                    2/7 · 28 %
+╭ Labs · 7 ───────────────────────────────────────────────── 1/7 ╮╭ Détails ───────────────────────────────────────────╮
+│  / rechercher   f Tous                                         ││ DEMONSTRATION Services systemd                     │
+│      Score  Titre                                    Niv Durée ││ linux / l1 · B1 · lab · 30m                        │
+│ ✓  100/100  DEMONSTRATION Services systemd           l1    30m ││                                                    │
+│ ▶   40/100  DEMONSTRATION Permissions et utilisateur l1    30m ││ ✓ Validé · 100/100                                 │
+│ ○        —  DEMONSTRATION Gestion des paquets        l1    30m ││ █████████████████████100/100 █████████████████████ │
+│ ○        —  DEMONSTRATION Réseau et pare-feu         l2    30m ││ Compétences : systemd, journalctl                  │
+│ ○        —  DEMONSTRATION Stockage LVM               l2    30m ││  Guide : exemple.fr/guides/a  (clic : copier)      │
+│ ✓   80/100  DEMONSTRATION Épreuve : réparer un servi l2    30m ││ Exécution : shell                                  │
+│ ○        —  DEMONSTRATION Durcissement SSH           l3    30m ││                                                    │
+│                                                                ││  s  Lancer le lab                                  │
+│                                                                ││  r  Reprendre                                      │
+│                                                                ││  x  Nettoyer                                       │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││────────────────────────────────────────────────────│
+│                                                                ││ Compte                                             │
+│                                                                ││  ● Connecté                                        │
+│                                                                ││ Dernier envoi : 2026-12-09 18:20 · envoyé · +3     │
+│                                                                ││  l  Se connecter                                   │
+│                                                                ││  p  Envoyer mes résultats                          │
+│                                                                ││  o  Se déconnecter                                 │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard dashboard 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ Tentés 3/7  ·  Validés 2  ·  À reprendre 1
+████████████████████████████▋                2/7 · 28 %
+╭ Labs · 7 ────────────────────────────────────── 1/7 ╮╭ Détails ──────────────────────────────────╮
+│  / rechercher   f Tous                              ││ DEMONSTRATION Services systemd            │
+│      Score  Titre                         Niv Durée ││ linux / l1 · B1 · lab · 30m               │
+│ ✓  100/100  DEMONSTRATION Services system l1    30m ││                                           │
+│ ▶   40/100  DEMONSTRATION Permissions et  l1    30m ││ ✓ Validé · 100/100                        │
+│ ○        —  DEMONSTRATION Gestion des paq l1    30m ││ █████████████████100/100 ████████████████ │
+│ ○        —  DEMONSTRATION Réseau et pare- l2    30m ││ Compétences : systemd, journalctl         │
+│ ○        —  DEMONSTRATION Stockage LVM    l2    30m ││  Guide : exemp…guides/a  (clic : copier)  │
+│ ✓   80/100  DEMONSTRATION Épreuve : répar l2    30m ││ Exécution : shell                         │
+│ ○        —  DEMONSTRATION Durcissement SS l3    30m ││                                           │
+│                                                     ││  s  Lancer le lab                         │
+│                                                     ││  r  Reprendre                             │
+│                                                     ││  x  Nettoyer                              │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+╰─────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard dashboard 70x22
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ 4 Paramètres   5 Journaux
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
+ DEMONSTRATION Linux
+ Tentés 3/7 · Validés 2 · À reprendre 1
+████████████████████
+  /    f Tous
+ 7 labs · Titre / état / score
+✓  100/100  DEMONSTRATION Services systemd
+✗   40/100  DEMONSTRATION Permissions et utilisateurs
+○        —  DEMONSTRATION Gestion des paquets
+ linux / l1 · B1 · lab · 30m
+ s  Lancer  r  Reprendre  x  Nettoyer
+ ● Connecté
+ l  Connexion  p  Envoyer  o  Déconnexion
+
+
+
+
+
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard dashboard 46x16
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ 4 Paramètres   5 Journaux
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
+ DEMONSTRATION Linux
+ Tentés 3/7 · Validés 2 · À reprendre 1
+█████████████▏
+  /    f Tous
+ 7 labs · Titre / état / score
+✓  100/100  DEMONSTRATION Services systemd
+ linux / l1 · B1 · lab · 30m
+ s  Lancer  r  Reprendre  x  Nettoyer
+ ● Connecté
+ l  Connexion  p  Envoyer  o  Déconnexion
+
+ ↑↓  Choisir   Entrée  Ouvrir   q  Quitter
+
+### dashboard catalogs 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ Tentés 3/19  ·  Validés 2  ·  À reprendre 1
+████████████▋                                         2/19 · 10 %
+╭ Catalogues · 3 ────────────────────────────────────────────────╮╭ Détails ───────────────────────────────────────────╮
+│    Catalogue                               État        Validés ││ DEMONSTRATION Linux                                │
+│ ●  DEMONSTRATION Linux                     actif           2/7 ││ actif · validés 2/7                                │
+│ ●  DEMONSTRATION Kubernetes                installé       0/12 ││                                                    │
+│ ○  DEMONSTRATION Terraform                 disponible          ││ Administration Linux : RHCSA et LFCS, en           │
+│                                                                ││ laboratoires pratiques.                            │
+│                                                                ││ github.com/exemple/linux-training                  │
+│                                                                ││                                                    │
+│                                                                ││ Git : ↓2 a1b2c3d                                   │
+│                                                                ││ Vérifié · 2026-12-09 18:00                         │
+│                                                                ││                                                    │
+│                                                                ││  i  Installer                                      │
+│                                                                ││  a  Activer                                        │
+│                                                                ││  U  Vérifier les mises à jour                      │
+│                                                                ││  u  Mettre à jour                                  │
+│                                                                ││  d  Retirer                                        │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││────────────────────────────────────────────────────│
+│                                                                ││ Compte                                             │
+│                                                                ││  ● Connecté                                        │
+│                                                                ││ Dernier envoi : 2026-12-09 18:20 · envoyé · +3     │
+│────────────────────────────────────────────────────────────────││  l  Se connecter                                   │
+│  e  Ajouter un catalogue externe                               ││  p  Envoyer mes résultats                          │
+│  A  Tout mettre à jour                                         ││  o  Se déconnecter                                 │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard catalogs 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ Tentés 3/19  ·  Validés 2  ·  À reprendre 1
+██████████▌                                 2/19 · 10 %
+╭ Catalogues · 3 ─────────────────────────────────────╮╭ Détails ──────────────────────────────────╮
+│    Catalogue                    État        Validés ││ DEMONSTRATION Linux                       │
+│ ●  DEMONSTRATION Linux          actif           2/7 ││ actif · validés 2/7                       │
+│ ●  DEMONSTRATION Kubernetes     installé       0/12 ││                                           │
+│ ○  DEMONSTRATION Terraform      disponible          ││ Administration Linux : RHCSA et LFCS, en  │
+│                                                     ││ laboratoires pratiques.                   │
+│                                                     ││ github.com/exemple/linux-training         │
+│                                                     ││                                           │
+│                                                     ││ Git : ↓2 a1b2c3d                          │
+│                                                     ││ Vérifié · 2026-12-09 18:00                │
+│                                                     ││                                           │
+│                                                     ││  i  Installer                             │
+│                                                     ││  a  Activer                               │
+│                                                     ││  U  Vérifier les mises à jour             │
+│                                                     ││  u  Mettre à jour                         │
+│                                                     ││  d  Retirer                               │
+│                                                     ││                                           │
+│─────────────────────────────────────────────────────││                                           │
+│  e  Ajouter un catalogue externe                    ││                                           │
+│  A  Tout mettre à jour                              ││                                           │
+╰─────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard catalogs 70x22
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ 4 Paramètres   5 Journaux
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
+ e  Catalogue externe  A  Tout mettre à jour
+ Choisir un catalogue (↑↓ puis Entrée)
+ Validés 2/19 · Tentés 3 · À reprendre 1
+███████▍
+● DEMONSTRATION Linux                                      actif 2/7
+Sélection : DEMONSTRATION Linux
+Administration Linux : RHCSA et LFCS, en laboratoires pratiques.
+ Dernières refs Git locales : ↓2 a1b2c3d
+Vérifié · 2026-12-09 18:00
+ U  Vérifier  i  Installer  u  Mettre à jour  a  Activer  d  Retirer
+ ● Connecté
+ l  Connexion  p  Envoyer  o  Déconnexion
+
+
+
+
+
+ ↑↓  Choisir   Entrée  Ouvrir   R  Actualiser   q  Quitter
+
+### dashboard catalogs 46x16
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ 4 Paramètres   5 Journaux
+ ▶ LAB ACTIF  DEMONSTRATION Permissions et uti
+ e  Catalogue externe  A  Tout mettre à jour
+ Choisir un catalogue (↑↓ puis Entrée)
+ Validés 2/19 · Tentés 3 · À reprendre 1
+████▉
+● DEMONSTRATION Linux              actif 2/7
+Sélection : DEMONSTRATION Linux
+Administration Linux : RHCSA et LFCS, en labor
+ Dernières refs Git locales : ↓2 a1b2c3d
+Vérifié · 2026-12-09 18:00
+ U  Vérifier  i  Installer  u  Mettre à jour
+ a  Activer  d  Retirer
+ ↑↓  Choisir   Entrée  Ouvrir   q  Quitter
+
+### dashboard search 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Résultats · 3 ──────────────────────────────────────────── 1/3 ╮╭ Détails ───────────────────────────────────────────╮
+│  / demo                                                        ││ DEMONSTRATION Services systemd                     │
+│ ✓ DEMONSTRATION Services systemd            DEMONSTRATION  l1  ││ DEMONSTRATION Linux · linux / l1 · lab             │
+│ ○ DEMONSTRATION Réseau et pare-feu          DEMONSTRATION  l2  ││                                                    │
+│ ✗ DEMONSTRATION Premier déploiement         DEMONSTRATION  l1  ││ Compétences : systemd, journalctl                  │
+│                                                                ││ Difficulté : débutant                              │
+│                                                                ││                                                    │
+│                                                                ││  Entrée  Ouvrir ce lab                             │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+ /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
+
+### dashboard search 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Résultats · 3 ───────────────────────────────── 1/3 ╮╭ Détails ──────────────────────────────────╮
+│  / demo                                             ││ DEMONSTRATION Services systemd            │
+│ ✓ DEMONSTRATION Services systemd DEMONSTRATION  l1  ││ DEMONSTRATION Linux · linux / l1 · lab    │
+│ ○ DEMONSTRATION Réseau et pare-f DEMONSTRATION  l2  ││                                           │
+│ ✗ DEMONSTRATION Premier déploiem DEMONSTRATION  l1  ││ Compétences : systemd, journalctl         │
+│                                                     ││ Difficulté : débutant                     │
+│                                                     ││                                           │
+│                                                     ││  Entrée  Ouvrir ce lab                    │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+╰─────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
+
+### dashboard search 70x22
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ Recherche dans les catalogues installés
+  / demo
+ 3 résultats
+ ✓ [DEMONSTRATION Linux] DEMONSTRATION Services systemd
+ ○ [DEMONSTRATION Linux] DEMONSTRATION Réseau et pare-feu
+ ✗ [DEMONSTRATION Kubernetes] DEMONSTRATION Premier déploiement
+ linux / l1 · a
+
+
+
+
+
+
+
+
+
+
+
+
+ /  Rechercher   Entrée  Ouvrir   Esc  Retour   q  Quitter
+
+### dashboard search 46x16
+ ⬢ DSOXLab   Espace de formation
+ 1 Catalogues   2 Labs   3 Recherche
+ Recherche dans les catalogues installés
+  / demo
+ 3 résultats
+ ✓ [DEMONSTRATION Linux] DEMONSTRATION Servi
+ ○ [DEMONSTRATION Linux] DEMONSTRATION Résea
+ ✗ [DEMONSTRATION Kubernetes] DEMONSTRATION
+ linux / l1 · a
+
+
+
+
+
+
+ /  Rechercher   Esc  Retour   q  Quitter
+
+### dashboard settings 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Paramètres · 3 ──────────────────────────────────────────── ↑↓ ╮╭ Détails ───────────────────────────────────────────╮
+│   Clé                             Valeur · origine             ││ lang                                               │
+│ ● lang                            fr [user]                    ││ Valeur : fr                                        │
+│ ○ pager                           less -R [default]            ││ Origine : user                                     │
+│ ○ update_check                    true [default]               ││ Variable d'environnement : DSOXLAB_LANG            │
+│                                                                ││                                                    │
+│                                                                ││  Entrée  Modifier la valeur                        │
+│                                                                ││  x  Revenir à la valeur par défaut                 │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard settings 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Paramètres · 3 ───────────────────────────────── ↑↓ ╮╭ Détails ──────────────────────────────────╮
+│   Clé                       Valeur · origine        ││ lang                                      │
+│ ● lang                      fr [user]               ││ Valeur : fr                               │
+│ ○ pager                     less -R [default]       ││ Origine : user                            │
+│ ○ update_check              true [default]          ││ Variable d'environnement : DSOXLAB_LANG   │
+│                                                     ││                                           │
+│                                                     ││  Entrée  Modifier la valeur               │
+│                                                     ││  x  Revenir à la valeur par défaut        │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+╰─────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard settings 70x22
+ ⬢ DSOXLab   Espace de formation
+ 1 Retour   4 Paramètres   5 Journaux
+ Préférences effectives · valeur / provenance
+ lang = fr [user]
+ pager = less -R [default]
+ update_check = true [default]
+Env: DSOXLAB_LANG
+ Entrée  Modifier  x  Réinitialiser
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard settings 46x16
+ ⬢ DSOXLab   Espace de formation
+ 1 Retour   4 Paramètres   5 Journaux
+ Préférences effectives · valeur / provenance
+ lang = fr [user]
+ pager = less -R [default]
+ update_check = true [default]
+Env: DSOXLAB_LANG
+ Entrée  Modifier  x  Réinitialiser
+
+
+
+
+
+
+
+ ↑↓  Choisir   Esc  Retour   q  Quitter
+
+### dashboard logs 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Traces Ansible locales · 2 ──────────────────────────────── ↑↓ ╮╭ Détails ───────────────────────────────────────────╮
+│   Date (UTC)             Taille Identifiant                    ││ ansible-20261209-181500-setup                      │
+│ ▪ 2026-12-09 18:15      48213 o ansible-20261209-181500-setup  ││ 2026-12-09 18:15 · 48213 o                         │
+│ ▪ 2026-12-09 12:03       9120 o ansible-20261209-120300-clean  ││                                                    │
+│                                                                ││ Trace locale, potentiellement sensible :           │
+│                                                                ││ relisez-la avant de la partager.                   │
+│                                                                ││                                                    │
+│                                                                ││  Entrée  Lire la trace                             │
+│                                                                ││  d  Diagnostic de l'installation                   │
+│                                                                ││  b  Rapport de support                             │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard logs 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+╭ Traces Ansible locales · 2 ───────────────────── ↑↓ ╮╭ Détails ──────────────────────────────────╮
+│   Date (UTC)             Taille Identifiant         ││ ansible-20261209-181500-setup             │
+│ ▪ 2026-12-09 18:15      48213 o ansible-20261209-18 ││ 2026-12-09 18:15 · 48213 o                │
+│ ▪ 2026-12-09 12:03       9120 o ansible-20261209-12 ││                                           │
+│                                                     ││ Trace locale, potentiellement sensible :  │
+│                                                     ││ relisez-la avant de la partager.          │
+│                                                     ││                                           │
+│                                                     ││  Entrée  Lire la trace                    │
+│                                                     ││  d  Diagnostic de l'installation          │
+│                                                     ││  b  Rapport de support                    │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+│                                                     ││                                           │
+╰─────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard logs 70x22
+ ⬢ DSOXLab   Espace de formation
+ 1 Retour   4 Paramètres   5 Journaux
+ Traces Ansible locales · date UTC / taille
+ 2026-12-09 18:15 48213 B ansible-20261209-181500-setup
+ 2026-12-09 12:03 9120 B ansible-20261209-120300-clean
+ansible-20261209-181500-setup
+ Entrée  Lire  d  Diagnostic  b  Rapport de support
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↑↓  Choisir   R  Actualiser   Esc  Retour   q  Quitter
+
+### dashboard logs 46x16
+ ⬢ DSOXLab   Espace de formation
+ 1 Retour   4 Paramètres   5 Journaux
+ Traces Ansible locales · date UTC / taille
+ 2026-12-09 18:15 48213 B ansible-20261209-1
+ 2026-12-09 12:03 9120 B ansible-20261209-12
+ansible-20261209-181500-setup
+ Entrée  Lire  d  Diagnostic
+ b  Rapport de support
+
+
+
+
+
+
+
+ ↑↓  Choisir   Esc  Retour   q  Quitter
+
+### dashboard confirm 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+                  ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+                  │ Lancer le lab · DEMONSTRATION Réseau et pare-feu · DEMONSTRATION Linux           │
+                  │ github.com/exemple/linux-training                                                │
+                  │                                                                                  │
+                  │ Exécution : shell                                                                │
+                  │                                                                                  │
+                  │  Entrée  Confirmer                                                               │
+                  │  Esc  Annuler                                                                    │
+                  │                                                                                  │
+                  │                                                                                  │
+                  │                                                                                  │
+                  │                                                                                  │
+                  │                                                                                  │
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+        ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+        │ Lancer le lab · DEMONSTRATION Réseau et pare-feu · DEMONSTRATION Linux           │
+        │ github.com/exemple/linux-training                                                │
+        │                                                                                  │
+        │ Exécution : shell                                                                │
+        │                                                                                  │
+        │  Entrée  Confirmer                                                               │
+        │  Esc  Annuler                                                                    │
+        │                                                                                  │
+        │                                                                                  │
+        │                                                                                  │
+        │                                                                                  │
+        │                                                                                  │
+        ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm 70x22
+ ⬢ DSOXLab   Espace de formation
+ Confirmer l'action
+ Lancer le lab · DEMONSTRATION Réseau et pare-feu · DEMONSTRATION Linu
+github.com/exemple/linux-training
+ Exécution : shell
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm 46x16
+ ⬢ DSOXLab   Espace de formation
+ Confirmer l'action
+ Lancer le lab · DEMONSTRATION Réseau et pare-
+github.com/exemple/linux-training
+ Exécution : shell
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm-clean 120x36
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+                  ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+                  │ Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs · DEMONSTRATION Linu │
+                  │ github.com/exemple/linux-training                                                │
+                  │ Attention : le travail local peut être supprimé.                                 │
+                  │                                                                                  │
+                  │  Entrée  Confirmer                                                               │
+                  │  Esc  Annuler                                                                    │
+                  │                                                                                  │
+                  │                                                                                  │
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm-clean 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Espace de formation
+  ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+        ╭ Confirmer ───────────────────────────────────────────────────────────────────────╮
+        │ Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs · DEMONSTRATION Linu │
+        │ github.com/exemple/linux-training                                                │
+        │ Attention : le travail local peut être supprimé.                                 │
+        │                                                                                  │
+        │  Entrée  Confirmer                                                               │
+        │  Esc  Annuler                                                                    │
+        │                                                                                  │
+        │                                                                                  │
+        ╰──────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm-clean 70x22
+ ⬢ DSOXLab   Espace de formation
+ Confirmer l'action
+ Nettoyer le lab · DEMONSTRATION Permissions et utilisateurs · DEMONST
+github.com/exemple/linux-training
+ Attention : le travail local peut être supprimé.
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### dashboard confirm-clean 46x16
+ ⬢ DSOXLab   Espace de formation
+ Confirmer l'action
+ Nettoyer le lab · DEMONSTRATION Permissions e
+github.com/exemple/linux-training
+ Attention : le travail local peut être suppri
+
+ Entrée  Confirmer  Esc  Annuler
+
+
+
+
+
+
+
+
+ Entrée  Confirmer   Esc  Annuler
+
+### reader classic course 100x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
+╭ Cours ─────────────────────────────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                                             ┃
+│ ════════════════════════════════════                                                             ┃
+│                                                                                                  ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.                            ┃
+│                                                                                                  ┃
+│ Afficher le statut                                                                               ┃
+│ ──────────────────                                                                               ┃
+│                                                                                                  ┃
+│ ╭─ bash ───────────────────────────────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                                                     │ ┃
+│ │ journalctl -u nginx -n 20                                                                    │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                                                  ┃
+│ ▎ Attention                                                                                      ┃
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                                            ┃
+│ ▎                                                                                                ┃
+│                                                                                                  ┃
+│ ┌──────────┬─────────────────────────┐                                                           ┃
+│ │ Commande │ Effet                   │                                                           ┃
+│ ├──────────┼─────────────────────────┤                                                           ┃
+│ │ enable   │ démarre au boot         │                                                           ┃
+│ │ disable  │ ne démarre plus au boot │                                                           ┃
+│ └──────────┴─────────────────────────┘                                                           ┃
+│                                                                                                  │
+│ • Étape 1 : lire l'état                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic course 79x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
+╭ Cours ────────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                        ┃
+│ ════════════════════════════════════                                        ┃
+│                                                                             ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.       ┃
+│                                                                             ┃
+│ Afficher le statut                                                          ┃
+│ ──────────────────                                                          ┃
+│                                                                             ┃
+│ ╭─ bash ──────────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                                │ ┃
+│ │ journalctl -u nginx -n 20                                               │ ┃
+│ ╰─────────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                             ┃
+│ ▎ Attention                                                                 ┃
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                       ┃
+│ ▎                                                                           ┃
+│                                                                             ┃
+│ ┌──────────┬─────────────────────────┐                                      ┃
+│ │ Commande │ Effet                   │                                      ┃
+│ ├──────────┼─────────────────────────┤                                      ┃
+│ │ enable   │ démarre au boot         │                                      ┃
+│ │ disable  │ ne démarre plus au boot │                                      ┃
+│ └──────────┴─────────────────────────┘                                      ┃
+│                                                                             │
+│ • Étape 1 : lire l'état                                                     │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic course 75x24
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
+╭ Cours ────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                    ┃
+│ ════════════════════════════════════                                    ┃
+│                                                                         ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.   ┃
+│                                                                         ┃
+│ Afficher le statut                                                      ┃
+│ ──────────────────                                                      ┃
+│                                                                         ┃
+│ ╭─ bash ──────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                            │ ┃
+│ │ journalctl -u nginx -n 20                                           │ ┃
+│ ╰─────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                         ┃
+│ ▎ Attention                                                             │
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                   │
+│ ▎                                                                       │
+│                                                                         │
+│ ┌──────────┬─────────────────────────┐                                  │
+│ │ Commande │ Effet                   │                                  │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic course 46x16
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
+ 1 Cours   2 Défi   3 Rés.    4   g   h   v
+ ?
+╭ Cours ───────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd       ┃
+│ ════════════════════════════════════       ┃
+│                                            ┃
+│ Un service est une unité que systemd       │
+│ démarre, surveille et redémarre.           │
+│                                            │
+│ Afficher le statut                         │
+│ ──────────────────                         │
+│                                            │
+│ ╭─ bash ─────────────── copier ─ coller ─╮ │
+╰────────────────────────────────────────────╯
+ ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic challenge 100x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
+╭ Challenge ───────────────────────────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                                         │
+│ ════════════════════════════════════════                                                         │
+│                                                                                                  │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier la persistance.           │
+│                                                                                                  │
+│ 1. Diagnostiquer la panne.                                                                       │
+│ 2. Corriger la configuration.                                                                    │
+│ 3. Vérifier la persistance après redémarrage.                                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic challenge 79x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
+╭ Challenge ──────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                    │
+│ ════════════════════════════════════════                                    │
+│                                                                             │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier la   │
+│ persistance.                                                                │
+│                                                                             │
+│ 1. Diagnostiquer la panne.                                                  │
+│ 2. Corriger la configuration.                                               │
+│ 3. Vérifier la persistance après redémarrage.                               │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic challenge 75x24
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
+╭ Challenge ──────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                │
+│ ════════════════════════════════════════                                │
+│                                                                         │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier  │
+│ la persistance.                                                         │
+│                                                                         │
+│ 1. Diagnostiquer la panne.                                              │
+│ 2. Corriger la configuration.                                           │
+│ 3. Vérifier la persistance après redémarrage.                           │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic challenge 46x16
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
+ 1 Cours   2 Défi   3 Rés.    4   g   h   v
+ ?
+╭ Challenge ───────────────────────────── 0% ╮
+│ DEMONSTRATION · Réparer le service nginx   ┃
+│ ════════════════════════════════════════   ┃
+│                                            ┃
+│ Mission. Diagnostiquer la panne, corriger  ┃
+│ la configuration et vérifier la            ┃
+│ persistance.                               ┃
+│                                            ┃
+│ 1. Diagnostiquer la panne.                 ┃
+│ 2. Corriger la configuration.              ┃
+│ 3. Vérifier la persistance après           │
+╰────────────────────────────────────────────╯
+ ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic results 100x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
+ Dernier score : 60/100 pts
+██████████████████████████████████████████████████ █████████
+ f  Filtrer
+╭ Résultats ───────────────────────────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                                           │
+│ 3/5 tests · 60/100 points                                                                        │
+│                                                                                                  │
+│ Critères                                                                                         │
+│ ✓ Exécution du hook                                                                              │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                                                     │
+│ ✗ Gestion des erreurs                                                                            │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.                                 │
+│ ! Transmission du résultat  (non évalué)                                                         │
+│ — Journal                                                                                        │
+│                                                                                                  │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                                                │
+│ Un critère non évalué n'est pas une erreur de votre travail : un prérequis a empêché le          │
+│ contrôle. Relancez la validation.                                                                │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic results 79x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
+ Dernier score : 60/100 pts
+███████████████████████████████████████ ███████▍
+ f  Filtrer
+╭ Résultats ──────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                      │
+│ 3/5 tests · 60/100 points                                                   │
+│                                                                             │
+│ Critères                                                                    │
+│ ✓ Exécution du hook                                                         │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                                │
+│ ✗ Gestion des erreurs                                                       │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.            │
+│ ! Transmission du résultat  (non évalué)                                    │
+│ — Journal                                                                   │
+│                                                                             │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                           │
+│ Un critère non évalué n'est pas une erreur de votre travail : un prérequis  │
+│ a empêché le contrôle. Relancez la validation.                              │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic results 75x24
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
+ Dernier score : 60/100 pts
+█████████████████████████████████████ ███████
+╭ Résultats ──────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                  │
+│ 3/5 tests · 60/100 points                                               │
+│                                                                         │
+│ Critères                                                                │
+│ ✓ Exécution du hook                                                     │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                            │
+│ ✗ Gestion des erreurs                                                   │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.        │
+│ ! Transmission du résultat  (non évalué)                                │
+│ — Journal                                                               │
+│                                                                         │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                       │
+│ Un critère non évalué n'est pas une erreur de votre travail : un        │
+│ prérequis a empêché le contrôle. Relancez la validation.                │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic results 46x16
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
+ 1 Cours   2 Défi   3 Rés.    4   g   h   v
+ ?
+ Dernier score : 60/100 pts
+███████████████████████ ███▋
+╭ Résultats ───────────────────────────── 0% ╮
+│ DEMONSTRATION · Validation non réussie     ┃
+│ 3/5 tests · 60/100 points                  ┃
+│                                            ┃
+│ Critères                                   ┃
+│ ✓ Exécution du hook                        │
+│ ✓ Blocage d'une action  ⚠ nettoyage en éch │
+│ ✗ Gestion des erreurs                      │
+│   ↳ Le code de sortie 2 est attendu quand  │
+╰────────────────────────────────────────────╯
+ ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic failed 100x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v  Coller  ?  Aide
+╭ Cours ───────────────────────────────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                                             │
+│                                                                                                  │
+│ R : réessayer.                                                                                   │
+│                                                                                                  │
+│ Si l'erreur revient, lancez dans le terminal :                                                   │
+│     dsoxlab course linux-systemd-demo                                                            │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   ↑↓  Défiler   F6  Terminal   Alt+q  Quitter
+
+### reader classic failed 79x30
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  v   ?
+╭ Cours ──────────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                        │
+│                                                                             │
+│ R : réessayer.                                                              │
+│                                                                             │
+│ Si l'erreur revient, lancez dans le terminal :                              │
+│     dsoxlab course linux-systemd-demo                                       │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   F6  Terminal   Alt+q  Quitter
+
+### reader classic failed 75x24
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g   h   v   ?
+╭ Cours ──────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                    │
+│                                                                         │
+│ R : réessayer.                                                          │
+│                                                                         │
+│ Si l'erreur revient, lancez dans le terminal :                          │
+│     dsoxlab course linux-systemd-demo                                   │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   F6  Terminal   Alt+q  Quitter
+
+### reader classic failed 46x16
+ ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services sy
+ 1 Cours   2 Défi   3 Rés.    4   g   h   v
+ ?
+╭ Cours ─────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).       │
+│                                            │
+│ R : réessayer.                             │
+│                                            │
+│ Si l'erreur revient, lancez dans le        │
+│ terminal :                                 │
+│     dsoxlab course linux-systemd-demo      │
+│                                            │
+│                                            │
+│                                            │
+╰────────────────────────────────────────────╯
+ R  Réessayer   ↑↓  Défiler   F6  Terminal
+
+### reader classic header 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic header 79x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic header 75x24
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic header 46x16
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION S
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic footer 100x30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F5  Plein écran   F6  Changer de panneau   F7/F8  Haut/bas   F9  Terminal +   Alt+q  Quitter
+
+### reader classic footer 79x30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F5  Plein écran   F6  Changer de panneau   F9  Terminal +   Alt+q  Quitter
+
+### reader classic footer 75x24
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F5  Plein écran   F6  Changer de panneau   Alt+q  Quitter
+
+### reader classic footer 46x16
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F6  Changer de panneau   Alt+q  Quitter
+
+### reader classic pastebar 100x30
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic pastebar 79x30
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic pastebar 75x24
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader classic pastebar 46x16
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs course 100x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?  Aide
+╭ Cours ─────────────────────────────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                                             ┃
+│ ════════════════════════════════════                                                             ┃
+│                                                                                                  ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.                            ┃
+│                                                                                                  ┃
+│ Afficher le statut                                                                               ┃
+│ ──────────────────                                                                               ┃
+│                                                                                                  ┃
+│ ╭─ bash ───────────────────────────────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                                                     │ ┃
+│ │ journalctl -u nginx -n 20                                                                    │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                                                  ┃
+│ ▎ Attention                                                                                      ┃
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                                            ┃
+│ ▎                                                                                                ┃
+│                                                                                                  ┃
+│ ┌──────────┬─────────────────────────┐                                                           ┃
+│ │ Commande │ Effet                   │                                                           ┃
+│ ├──────────┼─────────────────────────┤                                                           ┃
+│ │ enable   │ démarre au boot         │                                                           ┃
+│ │ disable  │ ne démarre plus au boot │                                                           ┃
+│ └──────────┴─────────────────────────┘                                                           ┃
+│                                                                                                  ┃
+│ • Étape 1 : lire l'état                                                                          ┃
+│   ◦ actif ou inactif                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs course 79x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Cours ────────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                        ┃
+│ ════════════════════════════════════                                        ┃
+│                                                                             ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.       ┃
+│                                                                             ┃
+│ Afficher le statut                                                          ┃
+│ ──────────────────                                                          ┃
+│                                                                             ┃
+│ ╭─ bash ──────────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                                │ ┃
+│ │ journalctl -u nginx -n 20                                               │ ┃
+│ ╰─────────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                             ┃
+│ ▎ Attention                                                                 ┃
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                       ┃
+│ ▎                                                                           ┃
+│                                                                             ┃
+│ ┌──────────┬─────────────────────────┐                                      ┃
+│ │ Commande │ Effet                   │                                      ┃
+│ ├──────────┼─────────────────────────┤                                      ┃
+│ │ enable   │ démarre au boot         │                                      ┃
+│ │ disable  │ ne démarre plus au boot │                                      ┃
+│ └──────────┴─────────────────────────┘                                      ┃
+│                                                                             ┃
+│ • Étape 1 : lire l'état                                                     ┃
+│   ◦ actif ou inactif                                                        │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs course 75x24
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Cours ────────────────────────────────────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd                                    ┃
+│ ════════════════════════════════════                                    ┃
+│                                                                         ┃
+│ Un service est une unité que systemd démarre, surveille et redémarre.   ┃
+│                                                                         ┃
+│ Afficher le statut                                                      ┃
+│ ──────────────────                                                      ┃
+│                                                                         ┃
+│ ╭─ bash ──────────────────────────────────────────── copier ─ coller ─╮ ┃
+│ │ systemctl status nginx   # état détaillé                            │ ┃
+│ │ journalctl -u nginx -n 20                                           │ ┃
+│ ╰─────────────────────────────────────────────────────────────────────╯ ┃
+│                                                                         ┃
+│ ▎ Attention                                                             ┃
+│ ▎ Ne désactivez jamais sshd sur une machine distante.                   ┃
+│ ▎                                                                       │
+│                                                                         │
+│ ┌──────────┬─────────────────────────┐                                  │
+│ │ Commande │ Effet                   │                                  │
+│ ├──────────┼─────────────────────────┤                                  │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs course 46x16
+ 1 Cours   2 Défi   3 Rés.    4   g   h   ?
+╭ Cours ───────────────────────────────── 0% ╮
+│ DEMONSTRATION · Les services systemd       ┃
+│ ════════════════════════════════════       ┃
+│                                            ┃
+│ Un service est une unité que systemd       ┃
+│ démarre, surveille et redémarre.           ┃
+│                                            │
+│ Afficher le statut                         │
+│ ──────────────────                         │
+│                                            │
+│ ╭─ bash ─────────────── copier ─ coller ─╮ │
+│ │ systemctl status nginx   # état détail │ │
+│ │ lé                                     │ │
+╰────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs challenge 100x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?  Aide
+╭ Challenge ───────────────────────────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                                         │
+│ ════════════════════════════════════════                                                         │
+│                                                                                                  │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier la persistance.           │
+│                                                                                                  │
+│ 1. Diagnostiquer la panne.                                                                       │
+│ 2. Corriger la configuration.                                                                    │
+│ 3. Vérifier la persistance après redémarrage.                                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs challenge 79x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Challenge ──────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                    │
+│ ════════════════════════════════════════                                    │
+│                                                                             │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier la   │
+│ persistance.                                                                │
+│                                                                             │
+│ 1. Diagnostiquer la panne.                                                  │
+│ 2. Corriger la configuration.                                               │
+│ 3. Vérifier la persistance après redémarrage.                               │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs challenge 75x24
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Challenge ──────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx                                │
+│ ════════════════════════════════════════                                │
+│                                                                         │
+│ Mission. Diagnostiquer la panne, corriger la configuration et vérifier  │
+│ la persistance.                                                         │
+│                                                                         │
+│ 1. Diagnostiquer la panne.                                              │
+│ 2. Corriger la configuration.                                           │
+│ 3. Vérifier la persistance après redémarrage.                           │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs challenge 46x16
+ 1 Cours   2 Défi   3 Rés.    4   g   h   ?
+╭ Challenge ─────────────────────────────────╮
+│ DEMONSTRATION · Réparer le service nginx   │
+│ ════════════════════════════════════════   │
+│                                            │
+│ Mission. Diagnostiquer la panne, corriger  │
+│ la configuration et vérifier la            │
+│ persistance.                               │
+│                                            │
+│ 1. Diagnostiquer la panne.                 │
+│ 2. Corriger la configuration.              │
+│ 3. Vérifier la persistance après           │
+│    redémarrage.                            │
+│                                            │
+╰────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs results 100x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?  Aide
+ Dernier score : 60/100 pts
+██████████████████████████████████████████████████ █████████
+ f  Filtrer
+╭ Résultats ───────────────────────────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                                           │
+│ 3/5 tests · 60/100 points                                                                        │
+│                                                                                                  │
+│ Critères                                                                                         │
+│ ✓ Exécution du hook                                                                              │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                                                     │
+│ ✗ Gestion des erreurs                                                                            │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.                                 │
+│ ! Transmission du résultat  (non évalué)                                                         │
+│ — Journal                                                                                        │
+│                                                                                                  │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                                                │
+│ Un critère non évalué n'est pas une erreur de votre travail : un prérequis a empêché le          │
+│ contrôle. Relancez la validation.                                                                │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs results 79x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+ Dernier score : 60/100 pts
+███████████████████████████████████████ ███████▍
+ f  Filtrer
+╭ Résultats ──────────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                      │
+│ 3/5 tests · 60/100 points                                                   │
+│                                                                             │
+│ Critères                                                                    │
+│ ✓ Exécution du hook                                                         │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                                │
+│ ✗ Gestion des erreurs                                                       │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.            │
+│ ! Transmission du résultat  (non évalué)                                    │
+│ — Journal                                                                   │
+│                                                                             │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                           │
+│ Un critère non évalué n'est pas une erreur de votre travail : un prérequis  │
+│ a empêché le contrôle. Relancez la validation.                              │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs results 75x24
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+ Dernier score : 60/100 pts
+█████████████████████████████████████ ███████
+╭ Résultats ──────────────────────────────────────────────────────────────╮
+│ DEMONSTRATION · Validation non réussie                                  │
+│ 3/5 tests · 60/100 points                                               │
+│                                                                         │
+│ Critères                                                                │
+│ ✓ Exécution du hook                                                     │
+│ ✓ Blocage d'une action  ⚠ nettoyage en échec                            │
+│ ✗ Gestion des erreurs                                                   │
+│   ↳ Le code de sortie 2 est attendu quand l'entrée est invalide.        │
+│ ! Transmission du résultat  (non évalué)                                │
+│ — Journal                                                               │
+│                                                                         │
+│ ✓ réussi   ✗ à reprendre   ! non évalué   — sauté                       │
+│ Un critère non évalué n'est pas une erreur de votre travail : un        │
+│ prérequis a empêché le contrôle. Relancez la validation.                │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs results 46x16
+ 1 Cours   2 Défi   3 Rés.    4   g   h   ?
+ Dernier score : 60/100 pts
+███████████████████████ ███▋
+╭ Résultats ───────────────────────────── 0% ╮
+│ DEMONSTRATION · Validation non réussie     ┃
+│ 3/5 tests · 60/100 points                  ┃
+│                                            ┃
+│ Critères                                   ┃
+│ ✓ Exécution du hook                        ┃
+│ ✓ Blocage d'une action  ⚠ nettoyage en éch ┃
+│ ✗ Gestion des erreurs                      │
+│   ↳ Le code de sortie 2 est attendu quand  │
+│     l'entrée est invalide.                 │
+│ ! Transmission du résultat  (non évalué)   │
+╰────────────────────────────────────────────╯
+ Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs failed 100x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?  Aide
+╭ Cours ───────────────────────────────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                                             │
+│                                                                                                  │
+│ R : réessayer.                                                                                   │
+│                                                                                                  │
+│ Si l'erreur revient, lancez dans le terminal :                                                   │
+│     dsoxlab course linux-systemd-demo                                                            │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs failed 79x30
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Cours ──────────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                        │
+│                                                                             │
+│ R : réessayer.                                                              │
+│                                                                             │
+│ Si l'erreur revient, lancez dans le terminal :                              │
+│     dsoxlab course linux-systemd-demo                                       │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs failed 75x24
+ 1 Cours   2 Challenge   3 Résultats    4  Valider  g  Guide  h  Indice  ?
+╭ Cours ──────────────────────────────────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).                                    │
+│                                                                         │
+│ R : réessayer.                                                          │
+│                                                                         │
+│ Si l'erreur revient, lancez dans le terminal :                          │
+│     dsoxlab course linux-systemd-demo                                   │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+╰─────────────────────────────────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante   ↑↓  Défiler
+
+### reader tabs failed 46x16
+ 1 Cours   2 Défi   3 Rés.    4   g   h   ?
+╭ Cours ─────────────────────────────────────╮
+│ La commande n'a pas abouti (code 2).       │
+│                                            │
+│ R : réessayer.                             │
+│                                            │
+│ Si l'erreur revient, lancez dans le        │
+│ terminal :                                 │
+│     dsoxlab course linux-systemd-demo      │
+│                                            │
+│                                            │
+│                                            │
+│                                            │
+│                                            │
+╰────────────────────────────────────────────╯
+ R  Réessayer   Tab  Vue suivante
+
+### reader tabs header 100x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs header 79x30
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs header 75x24
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION Services systemd · ubuntu
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs header 46x16
+  ⠠⣤⣤⣤⣤⠄
+   ⢸⡇⢸⡇    ⬢ DSOXLab   Lab  ▸  DEMONSTRATION S
+  ⢀⡿⣅⠈⢿⡀
+ ⢀⡾⠁⠿⠧⠬⢷⡀
+ ⠘⠛⠛⠛⠛⠛⠛⠃
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs footer 100x30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F5  Plein écran   F6  Changer de panneau   Alt+q  Espace de formation   F10  Quitter
+
+### reader tabs footer 79x30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F6  Changer de panneau   Alt+q  Espace de formation   F10  Quitter
+
+### reader tabs footer 75x24
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F6  Changer de panneau   Alt+q  Espace de formation   F10  Quitter
+
+### reader tabs footer 46x16
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ F6  Changer de panneau   F10  Quitter
+
+### reader tabs pastebar 100x30
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs pastebar 79x30
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs pastebar 75x24
+ v  Coller le code copié dans ce terminal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### reader tabs pastebar 46x16
+ v  Coller le code copié dans ce terminal

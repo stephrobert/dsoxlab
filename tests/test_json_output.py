@@ -263,10 +263,10 @@ def test_doctor_rend_des_cles_stables(catalogue: Path, sans_hyperviseur: None) -
     assert {"python", "pytest", "shell", "labs", "lab_home"} <= set(requis)
     assert requis["labs"]["state"] == "ok"
     assert document["ok"] is True
-    # Un catalogue 100 % shell : les hyperviseurs sont informatifs, et le kvm
-    # en échec ne doit donc pas peindre le verdict en rouge.
-    assert [c["key"] for c in document["informational"]] == [
-        "docker", "egress", "kvm", "incus"]
+    # Un catalogue 100 % shell et SANS bloc `infra:` : aucun hyperviseur ni
+    # accès sortant, même informatif. Le kvm en échec du banc ne peint donc
+    # rien en rouge, et il n'est pas listé.
+    assert [c["key"] for c in document["informational"]] == ["docker", "zellij"]
 
 
 def test_un_correctif_expose_sa_categorie(
@@ -278,6 +278,11 @@ def test_un_correctif_expose_sa_categorie(
     `needs_relogin` réussie laisse le contrôle rouge : sans la catégorie, le
     document ne permet de décider ni l'un ni l'autre.
     """
+    # Un bloc `infra:` remet les hyperviseurs dans l'informatif : c'est le
+    # contrôle kvm, et son correctif, que ce test lit.
+    meta = catalogue / "meta.yml"
+    meta.write_text(meta.read_text(encoding="utf-8") + "infra:\n  provider: kvm\n",
+                    encoding="utf-8")
     document = _document("doctor")
 
     kvm = next(c for c in document["informational"] if c["key"] == "kvm")

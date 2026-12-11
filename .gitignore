@@ -90,3 +90,8 @@ ssh/
 *.pem
 id_ed25519
 id_rsa
+
+# Plugin Zellij compilé par scripts/embarquer-plugin.py : jamais commité.
+src/dsoxlab/plugins/*.wasm
+# Compilation du plugin : volumineuse, et hatch ne lit pas le .gitignore du plugin.
+/plugins/zellij-dsoxlab/target/

@@ -1,0 +1,20 @@
+[package]
+name = "dsoxlab-ui"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+zellij-tile = "=0.44.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-width = "0.2"
+# Event-based CommonMark parser: pure Rust, no I/O, builds for wasm32-wasip1.
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+# Render to an in-memory Buffer; Zellij owns the terminal and event loop.
+ratatui = { version = "=0.30.2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

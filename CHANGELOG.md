@@ -7,6 +7,286 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.13.1] - 2026-12-11
+
+### Changed
+
+- **`dsoxlab tui` and `--immersive` are in beta**, no longer experimental: tested
+  and supported, with keys and screens that may still change between versions.
+  The help and the learner guide say so; the guide section is now "Immersive
+  mode and learning workspace (beta)".
+- **The copy and paste buttons of a code block have their own colours** in the
+  course: blue for copy, green for paste. They shared the grey of the hints and
+  read as labels.
+- **A `text` block has no copy and paste buttons** (also `txt`, `plain`,
+  `plaintext`, `output`): it shows output or a file, not a command to run. A
+  click still copies its lines.
+- **A message on the course frame no longer covers its title.** After a paste,
+  "Text sent: Terminal local - F6 column / F7 F8 pane / F10 quit #1" ran over
+  the "Course" title, cut in the middle of a word. The message now names the
+  terminal without the key help of its title ("Text sent: Terminal local"),
+  shows the pane number only when there are several terminals, and is cut with
+  `…` before the title when the frame is too narrow.
+- **The account is a coloured badge in the workspace**: green "Connected", red
+  "Not connected", orange "Session needs refresh". A click on a red or orange
+  badge logs in. The portal address is no longer shown there, and the account
+  state left the header, where it repeated the account block.
+- **The workspace header writes the name DSOXLab**, not `dsoxlab`, which stays
+  the name of the command.
+
+### Added
+
+- **`doctor --fix --zellij` installs Zellij alone**, the only component
+  `dsoxlab tui` needs: the release tested with dsoxlab (0.45.1), SHA256
+  checked, into `~/.local/bin`, without sudo. Nothing else enters the plan: no
+  Docker, no Incus, no KVM, not even a required step this catalogue lacks.
+  `--fix --clients` installed Zellij too, but with Docker and Incus through
+  sudo. `--zellij` is refused without `--fix`, and with `--clients` or `--all`,
+  which already contain it.
+
+### Fixed
+
+- **On a fresh account, `dsoxlab tui` opened a bare shell instead of the
+  learning workspace.** Zellij 0.45.1, the version `doctor` installs, ignores
+  `--layout` when `~/.config/zellij` does not exist: it opened its default
+  layout and the plugin never loaded. Measured on a new Ubuntu 24.04 VM, four
+  times out of four; a development machine never sees it, the folder exists
+  there. dsoxlab now passes `--config-dir` (the session's throwaway folder) to
+  every Zellij it starts, `tui` and `--immersive` alike.
+- **`doctor` shows the command that installs Zellij alone** when it is missing:
+  `dsoxlab doctor --fix --zellij`. Only `--fix --clients` was shown.
+- **`dsoxlab tui` names the command you typed when it refuses.** Without
+  Zellij, inside a Zellij session or outside an interactive terminal, it spoke
+  of `--immersive`, an option nobody had written, and sent you to zellij.dev.
+  It now gives `dsoxlab doctor --fix --zellij`, and says that every lab also
+  runs without it (`dsoxlab start <lab>`). The `--immersive` messages give the
+  same command.
+- **The Zellij installer refuses outside Linux.** The release it downloads is a
+  Linux binary; on an Intel Mac the architecture check passed, and an
+  executable macOS cannot start would have been installed.
+- **The learner guide states the Zellij version that was tested** (0.45.1;
+  0.46 also works) instead of "0.41 or newer", which no test backed, and says
+  that `doctor` checks no minimum version.
+- **The message for an unsupported runtime no longer claims a VM lab is
+  required**: shell labs open in immersive mode too.
+- **`login`: Enter on an empty line pastes the clipboard.** In the learning
+  workspace, a keyboard paste did not always reach the sign-in pane, and the
+  prompt asked again at every Enter. The prompt now reads the clipboard itself
+  (`wl-paste`, `xclip`, `xsel`, `pbpaste`, or `powershell.exe` under WSL),
+  says how many characters it read, and says so when the clipboard is empty.
+  Over SSH nothing is read: that clipboard would be the remote machine's.
+- **Zellij no longer asks for the plugin permissions at every launch.** The
+  dashboard, the lab course and the paste bar are the same plugin file, and
+  each asked for a different list of permissions. Zellij keeps one entry per
+  file and replaces it with each request: once a lab was open, the paste bar's
+  two permissions replaced the seven granted at launch, and the next
+  `dsoxlab tui` asked again. All three now ask for the same seven. Measured on
+  Zellij 0.45.1 with a fresh cache: the 0.13.0 plugin asks again at the second
+  launch, this one does not.
+- **The pane under the mouse takes the focus** (`focus_follows_mouse`, when the
+  Zellij mouse is on). A paste (Shift+right click, Ctrl+Shift+V) used to land in
+  the pane that had the focus, often the course, and not in the terminal you
+  pointed at. Zellij does not paste on a plain right click: that click goes to
+  Zellij, which ignores it in a shell pane (measured on 0.45.1).
+- **No right-click menu with Zellij 0.46.** Zellij 0.46 opens a menu on right
+  click, which 0.45 does not have. The workspace turns it off
+  (`context_menu_enabled false`) so it behaves the same with both versions;
+  0.45.1 ignores the option and starts normally (measured).
+
+## [0.13.0] - 2026-12-10
+
+### Added
+
+- **`dsoxlab tui`: the learning workspace.** Catalogs, labs, search, settings
+  and logs in one full-screen Zellij interface; `s` starts the selected lab in
+  its own tab (course, challenge and results on the left, the lab terminal on
+  the right), Alt+q comes back. This entry was missing from the 0.13.0 release
+  notes.
+
+### Changed
+
+- **The plugin code is shared and split, with no change to what is drawn.** One
+  translator, one list window and one theme path replace their copies;
+  `main.rs` goes from 3151 to about 1500 lines (results and tests in their own
+  files) and the stacked dashboard layout is cut into named parts. A reference
+  test compares 2296 lines of screens, so any visual change now fails it.
+- **`ardoise` is no longer listed among the official catalogues.** It stays in
+  the manifest as a draft: `dsoxlab catalog list` and the README table do not
+  show it, and the manifest check stays green.
+- **F9 is no longer advertised where it does nothing.** In the learning workspace
+  the session is shared by several labs, so F9 (a terminal for one lab) is unbound;
+  the footer and the help offered it anyway. Both now show it only in a lab started
+  on its own.
+- **Refresh is an action, not a tab.** `R Actualiser` left the row of views; it
+  sits in the bottom bar of the main screens, next to the keys it belongs with.
+- **The learning workspace follows the chosen theme.** It was always dark while the
+  lab tabs followed `DSOXLAB_IMMERSIVE_THEME`.
+- **The delivery test plays the missing commands**: `config show/get/set/reset`,
+  `logs list/show` (a successful provision writes no Ansible trace: one is
+  written only on failure) and `tui`
+  (refused out of a terminal; the screens themselves are checked in a real Zellij).
+
+- **One look for the Zellij workspace, learning workspace and lab reader alike.** Both
+  screens now carry the same header (the `dsoxlab` chip, then where you are) and
+  draw every action as a key cap followed by its label. In a lab, `1` `2` `3`
+  are the views and stay tabs; `4 Check`, `g Guide`, `h Hint` and `? Help` are
+  actions and no longer look like a fourth tab. The row fits on one line from 46
+  columns up: labels shorten step by step instead of wrapping.
+- **The same keys leave the same way everywhere.** `q` quits from the learning workspace,
+  Alt+q goes back to the learning workspace from a lab, F10 quits, Esc goes back one
+  step. A lab started with `--immersive` on its own has no learning workspace: Alt+q
+  quits there, and the bottom bar says so. The pane names only promise F10.
+- **The small learning workspace matches the large one**: same header, and the active lab
+  band shows the title of the lab instead of its identifier. The confirmation
+  names the action and the lab in plain words.
+- **The lab header shows the title of the lab** rather than its identifier. The
+  title is passed to the plugin as `lab_title`: Zellij silently drops a plugin
+  setting named `title`, so the header used to fall back to the identifier. A
+  test now refuses any setting name that Zellij reserves.
+
+### Fixed
+
+- **A page that failed to load offers a gesture.** It gives the exit code, `R`
+  runs the command again, and the page names the CLI command to try.
+- **The "Last send" line is translated**: a readable date and a word (`sent`,
+  `already up to date`, `refused`) instead of a bare symbol.
+- **No stray mark after the guide address**, which read as a text cursor; the
+  line now says that a click copies it.
+
+## [0.12.1] - 2026-12-09
+
+### Added
+
+- **Hints from the Zellij panel, with a confirmation.** `h` (or the Hint button)
+  first asks the engine what the next hint costs, and shows it in a window:
+  « This hint costs 5 pts. Already spent: 0 pts. Do you really want to see
+  it? ». Only `o` / `y` (or the Yes button) reveals and charges it; Enter, Esc,
+  `n` or any other key cancel and charge nothing. `hint --json` reveals the next
+  hint as a JSON document (`schema` 1: `state` `revealed`, `position`, `total`,
+  `cost`, `spent`, `text`) and `hint --info --json` only announces it
+  (`state` `available`), without writing anything to the progress database.
+  `all_used`, `none` and `not_exercise` say why there is nothing to reveal.
+  The plain `dsoxlab hint` is unchanged.
+- **F9 opens a second terminal in the Zellij workspace**, floating, with the same
+  directory and the same SSH connection as the lab terminal.
+- **`DSOXLAB_IMMERSIVE_MOUSE=0` hands the mouse back to the console**, so its
+  native selection and right-click paste work again.
+- **A warning on WSL without Windows Terminal**, where the standard Windows
+  console draws emoji as boxes.
+- **`doctor` checks Zellij, and `doctor --fix --clients` installs it.** Zellij
+  only serves `--immersive`, so the check is informational and never required.
+  No Debian or Ubuntu base repository ships it (nothing on Ubuntu 24.04), so
+  `--fix` downloads the release tested with dsoxlab (0.45.1), checks its SHA256
+  (the release file covers the extracted binary, not the archive) and installs
+  it into `~/.local/bin`, with no `sudo`. A zellij installed there but missing
+  from the `PATH` is reported as such instead of « missing ».
+
+### Changed
+
+- **The course panel scrolls by screens.** Page Up/Down and Space or `b` move one
+  screen minus two lines (a fixed ten lines before), the wheel moves three lines
+  per notch, `j` and `k` move one line.
+- **Emoji are dropped from the prose of the course panel**, and the paste button no
+  longer draws `⏎`: both showed as boxes in some consoles. Code blocks and inline
+  code keep every character.
+
+### Fixed
+
+- **Zellij 0.46 opened a setup screen on first start**, which held the focus while
+  the workspace keys were cleared: nothing could close it. The workspace now
+  switches that screen, the release notes and the hover tips off.
+
+## [0.12.0] - 2026-12-09
+
+### Added
+
+- **`run --immersive` and `start --immersive`.** Opens the lab in a Zellij
+  workspace: the course and challenge in a side panel, the lab's terminal next
+  to it (SSH on the target, or the local workdir for a shell lab). Needs
+  `zellij` on the PATH; without it the ordinary session is used.
+- **`dsoxlab resume`.** Reconnects to the last prepared lab without running
+  its setup again, so the work in progress and the lab's services stay as they
+  are. It refuses (code 2) when nothing can be resumed, for example after
+  `clean`, `reset` or `destroy`, which invalidate the marker first.
+- **Results tab reads the recorded history.** `scores --lab ID --ui` prints a view
+  filtered by the lab's policy: last attempt with its criteria, best score, score
+  curve. For an exam it carries the verdict and nothing else. The plugin shows it
+  when the tab opens, with no new check, and reads it again after each check.
+- **Markdown reader in the Zellij panel.** `course` and `challenge` gain `--json`,
+  a versioned document (`schema` 1: Markdown source, table of contents, current
+  section and position, validated guide URL). `course --json` serves the whole course,
+  or the section where you stopped when the author split it in a `course.yaml`
+  (titles alone never split it; `--all` forces the whole course); `--next` stops at the last
+  section. The plugin lays the document out itself: headings, nested lists, inline styles, fenced code in a titled panel
+  with light highlighting, tables that wrap their cells, quotes and GFM
+  admonitions (Note, Tip, Important, Warning, Caution), at any pane width.
+- **Copy code from the Zellij panel.** Click a code line to copy it, drag over
+  several lines to copy them (the selection scrolls at the edges and never leaves
+  its block), click a block's frame to copy it all, click inline code in the text to copy that snippet. Each block shows a copy and a paste button on its top border; `v` or the Paste button writes the copied text into the session's terminal pane without running it (several lines go as one bracketed paste), and gives it the focus so Enter runs it. A leading `$ ` prompt is not
+  copied. The selection is highlighted and the box border confirms the count.
+  Courses split in sections get previous/next buttons and the `p` / `n` keys.
+- **Contents, search and criteria filter in the Zellij panel.** `s` opens a table
+  of contents built from the document's headings (click or Enter to jump);
+  `/` searches the document, ignoring case, with every match highlighted, a
+  `k/n` counter on the border, Enter for the next match, ↑ for the previous one
+  and Esc to close. On the Results tab `f` cycles the criteria: all, to redo,
+  not evaluated.
+- **Results dashboard.** A check shows each criterion with a symbol and a
+  colour (satisfied, unsatisfied, not evaluated, skipped), the engine's
+  observation under failures, and a `teardown_error` as a side note instead of
+  a label. Nothing is shown when the engine withholds details (exam).
+- **Guide button** (`g`): runs `dsoxlab guide --open` on the host, so the URL is
+  validated by the engine. The URL is shown when no browser is available. The
+  button disappears once the engine withheld details.
+
+### Fixed
+
+- A hyperlink or title sequence from a command's output left its payload
+  visible (a stray line under the header). Sequences are now removed with
+  their payload.
+
+### Changed
+
+- **`--immersive` no longer needs `DSOXLAB_ZELLIJ_PLUGIN`.** The Zellij plugin
+  is compiled from source and `Cargo.lock` (`scripts/embarquer-plugin.py`)
+  while the wheel is built, and shipped inside the package. It is never
+  committed and never downloaded at run time. `DSOXLAB_ZELLIJ_PLUGIN` still
+  wins when set, to try a local build. From a source checkout without that
+  build step, the plugin is absent and the ordinary immersive layout is used.
+- **The workspace opens on the course.** Buttons are Course, Challenge and
+  Results, then Check. Text is laid out at the pane width instead of being
+  wrapped twice, and a status bar at the bottom lists the keys (`Alt+q` quits,
+  `F7`/`F8` move between panes).
+
+## [0.11.7] - 2026-12-02
+
+### Fixed
+
+- **The `ardoise` catalogue is listed by `dsoxlab catalog list`.** Its
+  repository became public with six labs, and was missing from the
+  manifest of installable catalogues.
+- **A catalogue without an `infra:` block no longer gets `kvm` as its
+  provider.** `kvm` was the default even when `meta.yml` declared no `infra:`
+  block at all, that is for a catalogue where no lab brings up a machine
+  (every lab `shell`, such as a classroom run under WSL2). `doctor` then
+  listed « virsh/KVM », « incus » and the outbound access to the image
+  repositories as optional, on workstations that will never host a VM. Such a
+  catalogue now has no provider, and `doctor` only lists what its labs use.
+  The `kvm` default is unchanged for an `infra:` block that omits `provider`,
+  so no catalogue that declares its infrastructure behaves differently.
+  `read_terraform_outputs()` returns `None` for that catalogue (nothing was
+  ever provisioned) instead of raising `ProviderUnresolved`: the `conftest.py`
+  of a catalogue then names the missing host, as before.
+- **`reset` waits for the machine before replaying the setup on a lab with
+  `snapshot_required`.** Returning to the restore point stops the machine and
+  starts it again, and `virsh start` returns before sshd listens. `setup.yaml`
+  ran right away and failed in `UNREACHABLE` ("Connection refused"), depending
+  on timing: the delivery test passed on a branch and failed on `main`.
+  `reset` now waits for SSH as `provision` does, and says which host stayed
+  silent if it never answers.
+
 ## [0.11.6] - 2026-12-02
 
 ### Fixed
@@ -26,13 +306,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machines and 10 GB of RAM on the Kubernetes catalogue). It now keeps only the
   common hosts present in the Terraform state. An unreadable state keeps the
   previous behaviour, because nothing tells what exists.
-- **`reset` waits for the machine before replaying the setup on a lab with
-  `snapshot_required`.** Returning to the restore point stops the machine and
-  starts it again, and `virsh start` returns before sshd listens. `setup.yaml`
-  ran right away and failed in `UNREACHABLE` ("Connection refused"), depending
-  on timing: the delivery test passed on a branch and failed on `main`.
-  `reset` now waits for SSH as `provision` does, and says which host stayed
-  silent if it never answers.
 
 ### Tests
 

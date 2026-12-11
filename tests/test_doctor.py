@@ -192,13 +192,32 @@ def test_shell_only_repo_never_shows_a_red_hypervisor(
     """A catalog of `shell` labs needs no hypervisor at all.
 
     This is `terraform-training`, which declares no `infra:` block: every
-    one of its labs runs on the learner's own machine.
+    one of its labs runs on the learner's own machine. Without that block,
+    hypervisors and outbound access are not even informative: a classroom
+    catalogue run under WSL2 read « virsh/KVM » and « incus » on machines that
+    will never host a VM.
     """
     _labs(monkeypatch, [_lab("a", RuntimeType.SHELL)])
     report = doctor.collect_checks(tmp_path, _repo())
 
+    assert _labels(report.optional) == {_("check_docker"), _("check_zellij")}
+    assert not report.failing()
+    assert report.provider == ""
+
+
+def test_shell_only_repo_with_an_infra_block_keeps_hypervisors_informative(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_hypervisors: None
+) -> None:
+    """An `infra:` block is a commitment to machines, even before a vm lab.
+
+    The previous behaviour stays for that catalogue: the hypervisors and the
+    outbound access are listed as informative, with the note that says why.
+    """
+    _labs(monkeypatch, [_lab("a", RuntimeType.SHELL)])
+    report = doctor.collect_checks(tmp_path, _repo(provider="kvm"))
+
     assert _labels(report.optional) == {_("check_kvm"), _("check_incus"),
-                                       _("check_docker"), _("check_egress")}
+                                       _("check_docker"), _("check_zellij"), _("check_egress")}
     assert not report.failing()
     assert report.notes
 
@@ -213,7 +232,7 @@ def test_active_provider_is_required_and_the_others_are_not(
     # `tf_providers` accompagne tout dépôt qui provisionne : il dit quelle
     # version du provider Terraform tourne, ce qu'aucune surface ne disait.
     assert _labels(report.optional) == {
-        _("check_incus"), _("check_docker"), _("check_tf_providers"),
+        _("check_incus"), _("check_docker"), _("check_zellij"), _("check_tf_providers"),
     }
     assert [c.label for c in report.failing()] == [_("check_kvm")]
 
@@ -226,7 +245,7 @@ def test_remote_provider_requires_no_local_hypervisor(
     report = doctor.collect_checks(tmp_path, _repo(provider="outscale"))
 
     assert _labels(report.optional) == {_("check_kvm"), _("check_incus"),
-                                       _("check_docker"), _("check_tf_providers")}
+                                       _("check_docker"), _("check_zellij"), _("check_tf_providers")}
     assert not report.failing()
 
 

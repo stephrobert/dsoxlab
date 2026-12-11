@@ -24,12 +24,14 @@ import tempfile
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from ..i18n import _, langue_a_transmettre
 from ..interrupt import EVENT_INTERRUPT, Interrupted, SignalRelay, Stage
+from ..preferences import get
+from ..security.terminal import texte_affichable
+from . import ansible_traces
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,7 @@ class TacheEnEchec:
         """
         quoi = "injoignable" if self.injoignable else "échec"
         message = " ".join(self.message.split())[:largeur] or _("ansible_sans_message")
-        return f"{self.tache} ({self.hote}, {quoi}) : {message}"
+        return texte_affichable(f"{self.tache} ({self.hote}, {quoi}) : {message}")
 
 
 @dataclass
@@ -216,6 +218,53 @@ def _identifiants(
     return (" ".join(morceaux) if morceaux else None), reponses
 
 
+def message_echec(resultat: dict[str, Any]) -> str:
+    """Keep useful error fields, never serialize the complete event/invocation."""
+    if resultat.get("_ansible_no_log") or resultat.get("censored"):
+        return _("ansible_censored")
+    messages: list[str] = []
+    for cle in ("msg", "reason", "stderr", "module_stderr"):
+        valeur = resultat.get(cle)
+        if isinstance(valeur, str) and valeur.strip() and valeur.strip() not in messages:
+            messages.append(valeur.strip())
+    if not messages:
+        stdout = resultat.get("stdout")
+        if isinstance(stdout, str) and stdout.strip():
+            messages.append(stdout.strip())
+    return "\n".join(messages)[:8192] or _("ansible_sans_message")
+
+
+def _failure_handler(
+    echecs: list[TacheEnEchec], on_event: Callable[[dict[str, Any]], None] | None,
+) -> Callable[[dict[str, Any]], bool]:
+    def collect(event: dict[str, Any]) -> None:
+        nom = event.get("event")
+        if nom not in {"runner_on_failed", "runner_on_unreachable"}:
+            return
+        donnees = event.get("event_data") or {}
+        resultat = donnees.get("res") or {}
+        echecs.append(TacheEnEchec(
+            tache=str(donnees.get("task") or "(tâche sans nom)"),
+            hote=str(donnees.get("host") or "?"),
+            message=message_echec(resultat),
+            injoignable=nom == "runner_on_unreachable",
+        ))
+
+    def handler(event: dict[str, Any]) -> bool:
+        try:
+            collect(event)
+        except Exception:
+            logger.exception("could not collect the ansible failure event")
+        if on_event is not None:
+            try:
+                on_event(event)
+            except Exception:
+                logger.exception("on_event callback failed")
+        return True
+
+    return handler
+
+
 def run_playbook(
     playbook_path: Path,
     inventory: dict[str, Any] | Path,
@@ -296,57 +345,8 @@ def run_playbook(
         if not project_link.exists():
             project_link.symlink_to(project_dir, target_is_directory=True)
 
-        # Les échecs, captés au vol. L'événement porte déjà le nom de la
-        # tâche, l'hôte et le message : il suffisait de les garder.
         echecs: list[TacheEnEchec] = []
-
-        def _collecter(event: dict[str, Any]) -> None:
-            nom = event.get("event")
-            if nom not in {"runner_on_failed", "runner_on_unreachable"}:
-                return
-            donnees = event.get("event_data") or {}
-            resultat = donnees.get("res") or {}
-            # `msg` est le plus courant ; `stderr` et `reason` couvrent les
-            # modules qui n'en posent pas. `module_stderr` sert aux échecs de
-            # connexion, où `msg` est souvent laconique.
-            message = ""
-            for cle in ("msg", "reason", "stderr", "module_stderr", "stdout"):
-                valeur = resultat.get(cle)
-                if isinstance(valeur, str) and valeur.strip():
-                    message = valeur.strip()
-                    break
-            if not message:
-                message = str(resultat) if resultat else "(aucun message)"
-            echecs.append(TacheEnEchec(
-                tache=str(donnees.get("task") or "(tâche sans nom)"),
-                hote=str(donnees.get("host") or "?"),
-                message=message,
-                injoignable=nom == "runner_on_unreachable",
-            ))
-
-        # Le handler est installé SANS CONDITION, et c'est le fond du sujet : il
-        # collecte les tâches en échec, ce dont le diagnostic a besoin même
-        # quand aucun appelant ne veut d'événements. Il était enveloppé dans un
-        # `if True:` resté d'une version où il ne servait qu'à `on_event` : la
-        # condition ne gardait plus rien, elle indentait 20 lignes pour rien.
-        def _safe_handler(event: dict[str, Any]) -> bool:
-            """ansible-runner event_handler : doit retourner True
-            pour continuer (False arrête le run). On wrap le
-            callback utilisateur pour ne pas tuer le playbook si
-            la CLI plante."""
-            # La collecte d'abord, et hors du try de l'appelant : perdre
-            # le diagnostic parce que la barre de progression a planté
-            # serait exactement le défaut qu'on corrige.
-            try:
-                _collecter(event)
-            except Exception:
-                logger.exception("could not collect the ansible failure event")
-            if on_event is not None:
-                try:
-                    on_event(event)
-                except Exception:  # le callback ne doit pas tuer le playbook
-                    logger.exception("on_event callback failed")
-            return True
+        _safe_handler = _failure_handler(echecs, on_event)
 
         kwargs: dict[str, Any] = {"event_handler": _safe_handler, **({"passwords": mots_de_passe} if mots_de_passe else {})}
 
@@ -377,6 +377,7 @@ def run_playbook(
                     extravars=extra_vars or {},
                     cmdline=cmdline,
                     quiet=quiet,
+                    verbosity=int(get("ansible.verbosity")),
                     timeout=timeout_s,
                     envvars=_env_overrides(chemin_ansible_playbook()),
                     cancel_callback=relais.is_requested,
@@ -404,8 +405,9 @@ def run_playbook(
         # ci-dessous. C'est ce qui a laissé l'issue kubernetes#94 sans
         # diagnostic pendant deux jours.
         trace: Path | None = None
-        if (code != 0 or statut != "successful") and sortie:
-            trace = _conserver_la_trace(playbook_path, sortie)
+        if code != 0 or statut != "successful":
+            contenu = sortie or "\n".join(e.resume(8192) for e in echecs) or _("ansible_sans_message")
+            trace = ansible_traces.save(playbook_path, contenu, status=statut, rc=code)
 
         return PlaybookResult(
             rc=code,
@@ -415,6 +417,18 @@ def run_playbook(
             echecs=echecs,
             trace=trace,
         )
+    except Interrupted:
+        trace = ansible_traces.save(playbook_path, _("ansible_interrupted_trace"), status="interrupted", rc=None)
+        if trace is not None:
+            logger.warning("Ansible interrupted; local trace: %s", trace)
+        raise
+    except Exception as exc:
+        # Keep the unexpected exception and its original traceback. Do not
+        # serialize exception arguments that might contain credentials.
+        trace = ansible_traces.save(playbook_path, type(exc).__name__, status="error", rc=None)
+        if trace is not None:
+            logger.warning("Ansible runner error; local trace: %s", trace)
+        raise
     finally:
         if tmpdir_obj is not None:
             tmpdir_obj.cleanup()
@@ -453,42 +467,16 @@ def detailler(result: PlaybookResult, *, taches: int = 3) -> str:
             for ligne in result.stdout.splitlines()
             if ligne.strip() and not ligne.lstrip().startswith(bruit)
         ]
-        lignes.extend(f"  {ligne}" for ligne in utiles[-6:])
+        lignes.extend(f"  {texte_affichable(ligne[:800])}" for ligne in utiles[-6:])
 
     if result.trace is not None:
         lignes.append(_("ansible_trace_conservee", path=str(result.trace)))
 
+    if not lignes and not result.ok:
+        lignes.append(_("ansible_no_diagnostic"))
     if not lignes:
         return ""
     return "\n" + "\n".join(lignes)
-
-
-def _conserver_la_trace(playbook_path: Path, sortie: str) -> Path | None:
-    """Écrit la sortie d'ansible là où on pourra la relire, et rend le chemin.
-
-    Sous ``XDG_STATE_HOME`` plutôt que dans un tmpdir : un diagnostic qui
-    disparaît avec le processus qui l'a produit ne sert à personne. Le nom
-    porte le playbook et l'horodatage, pour qu'un second essai n'écrase pas le
-    premier — c'est souvent la comparaison des deux qui parle.
-
-    Toute erreur est avalée : ne pas pouvoir écrire une trace ne doit jamais
-    remplacer l'échec qu'on cherchait à expliquer.
-    """
-    try:
-        base = Path(
-            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-        ) / "dsoxlab" / "ansible"
-        base.mkdir(parents=True, exist_ok=True)
-        # UTC et non l'heure locale : une trace se compare entre machines,
-        # et `dsoxlab support` la collecte.
-        horodatage = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%S")
-        chemin = base / f"{playbook_path.parent.name}-{playbook_path.stem}-{horodatage}.log"
-        chemin.write_text(sortie, encoding="utf-8")
-        logger.info("ansible output kept at %s", chemin)
-    except OSError:
-        logger.exception("could not keep the ansible trace")
-        return None
-    return chemin
 
 
 #: Longueur maximale d'un chemin de socket Unix sous Linux, NUL exclu

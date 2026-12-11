@@ -112,8 +112,9 @@ d'Ansible. Chaque étape est revérifiée juste après, et le premier échec arr
 tout.
 
 `--fix` installe le socle KVM. Deux options l'élargissent : `--fix --clients`
-ajoute Docker et Incus, et `--fix --all` installe tous les composants pris en
-charge (KVM, Docker, Incus, Terraform, Ansible et ses collections).
+ajoute Docker, Incus et Zellij, et `--fix --all` installe tous les composants pris en
+charge (KVM, Docker, Incus, Zellij, Terraform, Ansible et ses collections).
+`--fix --zellij` installe Zellij seul, sans sudo, pour `dsoxlab tui`.
 
 Les mêmes étapes à la main. Sur **Debian ou Ubuntu** :
 
@@ -205,6 +206,17 @@ sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker
 sudo dnf install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
+```
+
+Zellij ne sert qu'à `dsoxlab tui`, `run --immersive` et `start --immersive` ;
+chaque lab se joue aussi sans lui. `dsoxlab doctor --fix --zellij` l'installe seul
+dans `~/.local/bin` (ce dossier doit être dans votre `PATH`). Aucun dépôt de
+base de Debian ou d'Ubuntu ne le propose (rien sur Ubuntu 24.04). `doctor`
+télécharge la release éprouvée avec dsoxlab (0.45.1) et contrôle sa somme SHA256 avant de
+l'installer. À la main :
+
+```bash
+cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
 ```
 
 Incus est packagé sur Debian et Ubuntu (`sudo apt install incus genisoimage qemu-system-x86 ovmf`, puis `sudo usermod -aG incus-admin $USER` et `sudo incus admin init --auto`, et une reconnexion), et dans
@@ -467,3 +479,113 @@ DSOXLAB_NO_UPDATE_CHECK=1 …        # couper l'avis
 - [Écrire son propre catalogue](./catalog-author.fr.md)
 - [Monter les machines qu'un lab `vm` demande](./trainer.fr.md)
 - [L'appliance](./appliance.fr.md), si installer l'outil n'est pas une option
+
+## Mode immersif et espace de formation (bêta)
+
+`dsoxlab tui` et `--immersive` sont en bêta : ils sont testés et maintenus,
+et leurs touches comme leurs écrans peuvent encore changer d'une version à
+l'autre. Chaque lab se joue aussi sans eux, en ligne de commande.
+
+Installez [Zellij](https://zellij.dev/) sur le poste qui exécute dsoxlab, pas dans la VM : `dsoxlab doctor --fix --zellij` installe la version éprouvée avec dsoxlab, la 0.45.1, sans sudo (Linux seulement). Zellij 0.46 fonctionne aussi ; aucune version plus ancienne n'a été testée, et `doctor` n'en contrôle aucune. Dans un terminal interactif, hors d'une session Zellij existante :
+
+```bash
+dsoxlab start --immersive       # prochain lab suggéré, prérequis et VM
+dsoxlab start <id> --immersive  # lab choisi, prérequis et VM
+dsoxlab run <id> --immersive    # VM déjà prête
+# Pour choisir une autre cible :
+dsoxlab run <id> --target <cible> --immersive
+```
+
+La colonne de gauche présente trois panneaux : Mission, Cours et Validation.
+Cliquez sur leur titre pour les afficher. La colonne de droite conserve le terminal de travail, même quand vous changez de panneau à gauche. F6 change le focus,
+F10 ferme l'espace de travail. Les raccourcis Ctrl usuels de Vim restent
+transmis au terminal ; F6 et F10 sont réservées. Les résultats ne sont pas
+envoyés au portail automatiquement.
+
+**Touches de l'espace.** F6 passe le focus de la colonne du cours au terminal,
+F7 et F8 se déplacent vers le haut et le bas dans une colonne, **F9 ouvre un second
+terminal** (flottant, même répertoire et même connexion SSH que le premier ;
+`exit` le ferme ; seulement dans un lab lancé seul avec `--immersive` : dans
+l'espace de formation, où plusieurs labs partagent une session, F9 n'est pas liée
+et la barre du bas ne la propose pas, ouvrez un terminal depuis l'onglet du lab).
+Dans le panneau du cours : les flèches ou
+`j` `k` avancent d'une ligne, Page Up/Down, Espace et `b` d'un écran (moins deux
+lignes), la molette de trois lignes par cran, Début et Fin vont aux extrémités.
+
+**Sortir.** Les trois mêmes touches font la même chose sur tous les écrans :
+
+| Touche | Où | Effet |
+| --- | --- | --- |
+| `q` | espace de formation | quitter DSOXLab |
+| Alt+q | dans un lab | revenir à l'espace de formation ; le lab reste ouvert dans son onglet |
+| Alt+w | dans un lab ouvert depuis l'espace de formation | fermer l'onglet de ce lab |
+| F10 | partout | quitter DSOXLab |
+| Esc | partout | revenir d'un cran, fermer une fenêtre, annuler |
+
+Un lab lancé avec `--immersive` depuis la ligne de commande n'a pas d'espace de
+formation où revenir : Alt+q y quitte, comme F10. La barre du bas de l'écran indique
+toujours ce que fait Alt+q dans la session en cours.
+
+**Vues et actions d'un lab.** `1`, `2` et `3` (ou Tab) passent du Cours au
+Challenge et aux Résultats. Les autres touches sont des actions, dessinées comme
+des touches de clavier : `4` valide le lab (lance la vérification et le note),
+`g` ouvre le guide en ligne, `h` demande un indice, `?` ouvre l'aide. Quand une
+page n'a pas pu être chargée, elle le dit et `R` relance la commande.
+
+**Indices.** Tapez `h` dans le panneau du cours. Une fenêtre annonce le coût du
+prochain indice et ce que vous avez déjà dépensé ; rien n'est encore facturé.
+Tapez `o` (ou `y`) pour voir l'indice et le payer, toute autre touche pour annuler.
+Un indice fermé ne se relit pas dans le panneau : le moteur ne donne que le suivant.
+
+**Souris et presse-papier.** Zellij capte la souris : le clic droit de votre
+console ne colle donc plus le presse-papier. Maintenez Maj en cliquant, ou
+utilisez Ctrl+Maj+V, pour coller comme d'habitude. Le panneau survolé par la
+souris prend le focus : le texte arrive donc dans le terminal que vous pointez,
+et non dans le cours. Dans le cours, un clic sur une commande la copie, et un
+glisser sur les lignes d'un bloc de code les copie. Pour rendre la souris à la
+console, lancez avec `DSOXLAB_IMMERSIVE_MOUSE=0` : les boutons du panneau ne
+répondent alors qu'au clavier (`n p v s / f`).
+
+**WSL.** Utilisez le Terminal Windows plutôt que la console standard de Windows
+(`cmd`) : la console standard affiche les emoji en carrés et peut écrire du texte
+brut là où elle ne comprend pas une séquence de terminal. dsoxlab vous prévient
+quand il voit WSL sans le Terminal Windows. Le panneau du cours retire les emoji
+de la prose (les blocs de code restent tels quels). Si un terminal se fige :
+Ctrl+Q après un Ctrl+S involontaire ; sinon, depuis une seconde fenêtre WSL,
+`zellij list-sessions` puis `zellij kill-session <nom>`, et `dsoxlab resume`.
+
+La validation ne démarre qu'après sélection de son panneau et pression sur
+Entrée. Entrée permet également de relancer une commande terminée. Dans les
+panneaux de lecture, utilisez les commandes habituelles du pager (flèches,
+Page Up/Down, q). Le moteur de validation et le catalogue restent sur le poste.
+Aucun fichier pédagogique, test ou identifiant n'est ajouté dans la VM.
+
+Ce prototype couvre les labs shell (dans leur répertoire de travail), les labs VM avec session locale (à la racine du catalogue) et les sessions SSH KVM/Incus. Pour les labs multimachines, les terminaux supplémentaires correspondent uniquement aux hôtes de la cible et de ses rôles. Cliquez sur leur titre pour les sélectionner. Il n'installe pas Zellij et ne modifie pas sa configuration
+personnelle. Pour revenir au comportement habituel, omettez --immersive.
+
+### Recette manuelle
+
+1. Jouer un lab VM sous KVM, puis le même sous Incus.
+2. Lire l'énoncé et le cours, puis éditer un fichier avec Vim dans le SSH.
+3. Vérifier Ctrl-W, Ctrl-C et Échap dans Vim ; changer de panneau sans perdre le SSH.
+4. Lancer la validation deux fois, vérifier le résultat et l'historique sur l'hôte.
+5. Fermer avec F10, vérifier que les machines et les résultats restent disponibles.
+6. Rejouer avec un autre --target et vérifier que SSH et check ciblent la même VM.
+7. Tester un lab shell, une session VM locale et un lab multimachine ; vérifier le répertoire de travail, les hôtes ouverts et la validation.
+
+Avec `start --immersive`, le précontrôle Zellij précède les étapes de contexte, de diagnostic et de provisionnement.
+
+## Reprendre un lab sans le réinitialiser
+
+Après avoir lancé un lab avec `start` ou `run`, quittez le terminal puis revenez dans le même catalogue :
+
+```bash
+dsoxlab resume
+dsoxlab resume --immersive
+```
+
+La reprise ouvre une **nouvelle session** sur le dernier environnement préparé. Elle ne rejoue ni `setup.yaml`, ni les hooks de services, ni le provisionnement. Le répertoire de travail et les résultats enregistrés restent en place. Le mode immersif réutilise la disposition du lab, y compris les rôles SSH. Il ne restaure pas les processus Vim ou les terminaux fermés.
+
+La trace locale sous XDG state mémorise le lab, la cible et le provider. Pour un lab VM, une modification du state Terraform entraîne un refus prudent, même si elle est sans rapport avec le lab ; les hôtes requis doivent répondre au contrôle SSH existant. Ce contrôle peut refuser un hôte privé uniquement joignable par bastion. Pour un lab shell, le répertoire initial doit toujours exister. Les services déclarés doivent tourner.
+
+La reprise ne concerne que le dernier lab actif lancé avec cette version. Un autre run, clean, reset ou destroy invalide la trace, y compris lorsqu'une opération échoue après son lancement. Aucun changement de cible ou de provider n'est réalisé automatiquement. Une trace absente ou un environnement différent est un refus, jamais un prétexte pour réinitialiser le travail. La trace ne prouve pas l'absence de modifications externes.

@@ -239,6 +239,7 @@ def doctor(
     oui: Annotated[bool, typer.Option("--yes", "-y", help=_("opt_doctor_yes"))] = False,
     clients: Annotated[bool, typer.Option("--clients", help=_("opt_doctor_clients"))] = False,
     tout: Annotated[bool, typer.Option("--all", help=_("opt_doctor_all"))] = False,
+    zellij: Annotated[bool, typer.Option("--zellij", help=_("opt_doctor_zellij"))] = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help=_("opt_doctor_verbose"))] = False,
 ) -> None:
     root = _root(lab_home)
@@ -267,13 +268,25 @@ def doctor(
         return
 
     print_doctor(report, verbose=verbose)
-    if (clients or tout) and not fix:
+    if (clients or tout or zellij) and not fix:
         # Ce sont des profils de --fix : seuls, ils ne changeraient rien, et le
         # silence laisserait croire que Docker ou Terraform ont été installés.
         error(_("doctor_profil_sans_fix"))
         raise typer.Exit(1)
-    profil = profil_de(clients=clients, tout=tout)
-    joue = _reparer(report, root, oui=oui, profil=profil) if fix else False
+    if zellij and (clients or tout):
+        # --zellij promet de n'installer QUE Zellij ; avec un profil plus large,
+        # l'une des deux promesses serait fausse.
+        error(_("doctor_zellij_exclusif"))
+        raise typer.Exit(1)
+    if zellij:
+        # Le plan du profil `clients`, réduit à l'étape Zellij : la même
+        # confirmation et la même revérification, sans sudo, sans Docker, sans
+        # Incus, sans KVM. C'est l'installation qu'un débutant demande pour
+        # `dsoxlab tui`.
+        joue = _reparer(report, root, oui=oui, profil="clients", seulement=frozenset({"zellij"}))
+    else:
+        profil = profil_de(clients=clients, tout=tout)
+        joue = _reparer(report, root, oui=oui, profil=profil) if fix else False
 
     if strict:
         # Après des correctifs, l'état de la machine a changé : juger sur le
@@ -312,7 +325,13 @@ def _actions(root: Path, report: DoctorReport) -> dict[str, Action]:
             return str(exc)
         return None
 
+    def zellij() -> str | None:
+        from ..services.zellij_install import installer
+
+        return installer()
+
     return {
+        "zellij": zellij,
         "provider": provider,
         "cle_ssh": lambda: creer_cle_ssh(root),
         "ssh_include": include,
@@ -327,6 +346,7 @@ def _commande_de(etape: Etape) -> str:
 
 def _afficher_plan(
     plan: PlanCorrection, report: DoctorReport, chemin: Path, liste: list[str],
+    *, a_savoir: bool = True,
 ) -> None:
     console.print()
     info(_("fix_plan_titre", count=plan.executables))
@@ -348,7 +368,7 @@ def _afficher_plan(
             console.print(Text("  " + _("fix_plan_ansible_d_abord")), soft_wrap=True)
     _liste_du_plan("fix_plan_reverifiees", [e for e in plan.manuelles if _attend_une_etape(e)])
     _liste_du_plan("fix_plan_manuelles", [e for e in plan.manuelles if not _attend_une_etape(e)])
-    for check in report.a_savoir:
+    for check in report.a_savoir if a_savoir else []:
         console.print(Text("  " + _("fix_plan_a_savoir", label=check.label)))
 
 
@@ -427,14 +447,26 @@ def _confirmer(plan: PlanCorrection, *, oui: bool) -> bool:
     return False
 
 
-def _reparer(report: DoctorReport, root: Path, *, oui: bool, profil: str) -> bool:
+def _reparer(
+    report: DoctorReport, root: Path, *, oui: bool, profil: str,
+    seulement: frozenset[str] | None = None,
+) -> bool:
     """Joue le plan de `--fix`, et dit si la machine a changé.
 
     Le booléen rendu décide de la remesure de `--strict` : sans étape jouée,
     remesurer coûterait un diagnostic complet pour un rapport identique.
+
+    ``seulement`` réduit le plan aux étapes nommées (``--zellij``) : rien
+    d'autre n'est lancé, affiché ni annoncé comme à faire.
     """
     actions = _actions(root, report)
     plan = planifier(report, profil=profil, actions=actions)
+    if seulement is not None:
+        plan = PlanCorrection(
+            sans_sudo=[e for e in plan.sans_sudo if e.cle in seulement],
+            root=[e for e in plan.root if e.cle in seulement],
+            manuelles=[e for e in plan.manuelles if e.cle in seulement],
+        )
     if not plan.executables:
         info(_("fix_rien_a_lancer") if plan.manuelles else _("fix_nothing"))
         return False
@@ -446,7 +478,8 @@ def _reparer(report: DoctorReport, root: Path, *, oui: bool, profil: str) -> boo
     )
     composants_vises = variables.get("composants", [])
     _afficher_plan(plan, report, chemin,
-                   list(composants_vises) if isinstance(composants_vises, list) else [])
+                   list(composants_vises) if isinstance(composants_vises, list) else [],
+                   a_savoir=seulement is None)
     if not _confirmer(plan, oui=oui):
         return False
 

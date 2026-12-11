@@ -230,6 +230,26 @@ def _docker(s: Systeme, v: dict[str, str]) -> Remede:
     return Remede("docker", lignes, root=True, tag="docker", reconnexion=True)
 
 
+#: La version de Zellij que dsoxlab a éprouvée avec son plugin (Zellij 0.45.1,
+#: zellij-tile 0.44.3, mesurée le 2026-12-09). La dernière version amont, la
+#: 0.46.1 ce jour-là, n'a pas été jouée : on épingle la combinaison testée.
+VERSION_ZELLIJ = "0.45.1"
+
+_ZELLIJ_ARCHIVE = "zellij-$(uname -m)-unknown-linux-musl"
+_ZELLIJ_URL = f"https://github.com/zellij-org/zellij/releases/download/v{VERSION_ZELLIJ}"
+
+#: Pas de paquet dans les dépôts de base (Ubuntu 24.04 : aucun candidat), donc
+#: la release officielle, en binaire statique (musl). Le fichier ``.sha256sum``
+#: donne la somme du binaire extrait, pas celle de l'archive : on compare donc
+#: après ``tar``. Le tout joué dans un dossier jetable, sans ``sudo``.
+_ZELLIJ = (
+    f"cd $(mktemp -d) && A={_ZELLIJ_ARCHIVE} && curl -fsSLO {_ZELLIJ_URL}/$A.tar.gz "
+    f"&& curl -fsSLO {_ZELLIJ_URL}/$A.sha256sum && tar xzf $A.tar.gz "
+    '&& echo "$(cut -d\' \' -f1 $A.sha256sum)  zellij" | sha256sum -c - '
+    "&& install -D -m 0755 zellij ~/.local/bin/zellij"
+)
+
+
 def _incus(s: Systeme, v: dict[str, str]) -> Remede | None:
     # Incus n'est dans aucun dépôt de base d'AlmaLinux 10 (dnf info incus :
     # « No matching Packages », mesuré le 2026-11-16) : pas de remède
@@ -270,6 +290,7 @@ TABLE: dict[str, _Fabrique] = {
     "ssh_include": lambda s, v: Remede("ssh_include", (_INCLUDE_SSH,), root=False),
     "incus": _incus,
     "docker": _docker,
+    "zellij": lambda s, v: Remede("zellij", (_ZELLIJ,), root=False),
     # Docker installé, compte hors du groupe : la même étape « docker », sans
     # réinstaller.
     "incus_groupe": lambda s, v: Remede(

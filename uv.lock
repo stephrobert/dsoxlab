@@ -340,7 +340,7 @@ wheels = [
 
 [[package]]
 name = "dsoxlab"
-version = "0.11.6"
+version = "0.13.1"
 source = { editable = "." }
 dependencies = [
     { name = "ansible-core" },

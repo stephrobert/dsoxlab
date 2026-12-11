@@ -359,3 +359,66 @@ def test_un_depot_sans_hote_declare_n_a_rien_a_monter(
     monkeypatch.setenv("LAB_HOME", str(tmp_path))
 
     assert demarrage._infra_prete(tmp_path) is True
+
+
+def test_start_immersive_passes_target_and_mode(
+    catalogue: Path, monkeypatch: pytest.MonkeyPatch,
+    etapes_simulees: dict[str, Any],
+) -> None:
+    from dsoxlab.services import immersive
+
+    monkeypatch.setattr(immersive, "verifier", lambda: "/usr/bin/zellij")
+    resultat = runner.invoke(app, ["start", "lab-vm", "--target", "alma", "--immersive"])
+
+    assert resultat.exit_code == 0, resultat.output
+    assert "--immersive" in resultat.output
+    assert etapes_simulees["provision"] == 1
+    assert etapes_simulees["run"][0]["mode_immersif"] is True
+    assert etapes_simulees["run"][0]["target"] == "alma"
+
+
+def test_start_immersive_refuses_missing_zellij_before_provision(
+    catalogue: Path, monkeypatch: pytest.MonkeyPatch,
+    etapes_simulees: dict[str, Any],
+) -> None:
+    from dsoxlab.services import immersive
+
+    monkeypatch.setattr(immersive.shutil, "which", lambda _name: None)
+    resultat = runner.invoke(app, ["start", "lab-vm", "--immersive"])
+
+    assert resultat.exit_code == 2, resultat.output
+    assert "Zellij" in resultat.output
+    assert etapes_simulees["provision"] == 0
+    assert etapes_simulees["run"] == []
+    assert not (catalogue / ".dsoxlab-context.json").exists()
+
+
+def test_start_immersive_shell_needs_no_provision(
+    catalogue: Path, monkeypatch: pytest.MonkeyPatch,
+    etapes_simulees: dict[str, Any],
+) -> None:
+    from dsoxlab.services import immersive
+
+    monkeypatch.setattr(immersive, "verifier", lambda: "/usr/bin/zellij")
+    resultat = runner.invoke(app, ["start", "lab-shell", "--immersive"])
+
+    assert resultat.exit_code == 0, resultat.output
+    assert etapes_simulees["provision"] == 0
+    assert etapes_simulees["run"][0]["mode_immersif"] is True
+
+
+def test_start_immersive_without_id_uses_normal_suggestion(
+    catalogue: Path, monkeypatch: pytest.MonkeyPatch,
+    etapes_simulees: dict[str, Any],
+) -> None:
+    from dsoxlab.services import immersive
+
+    # Ne laisser qu'un lab dans le catalogue : c'est le vrai service de
+    # progression qui le suggère, pas une simulation de la sélection.
+    (catalogue / "labs" / "domaine" / "lab-shell" / "lab.yaml").unlink()
+    monkeypatch.setattr(immersive, "verifier", lambda: "/usr/bin/zellij")
+    resultat = runner.invoke(app, ["start", "--immersive"])
+
+    assert resultat.exit_code == 0, resultat.output
+    assert etapes_simulees["run"][0]["lab_id"] == "lab-vm"
+    assert etapes_simulees["run"][0]["mode_immersif"] is True

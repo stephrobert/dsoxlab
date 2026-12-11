@@ -45,6 +45,7 @@ but est de retirer des surprises.
 from __future__ import annotations
 
 import logging
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,6 +58,7 @@ from ..models.lab import LabDefinition
 from ..models.runtime import RuntimeType
 from ..reporting import console, error, info
 from ..security.terminal import texte_affichable
+from ..services import immersive
 from ._commun import (
     LabHomeOption,
     _complete_lab_id,
@@ -86,7 +88,10 @@ class Etape:
     """La commande unitaire équivalente, telle qu'on la taperait."""
 
 
-def _sequence(lab: LabDefinition, section: str | None) -> list[Etape]:
+def _sequence(
+    lab: LabDefinition, section: str | None, *,
+    mode_immersif: bool = False, target: str | None = None,
+) -> list[Etape]:
     """Les étapes que ce lab-ci demande, dans l'ordre, et pas une de plus.
 
     Deux cas à ne pas confondre, et le premier essai de cette commande l'a
@@ -108,7 +113,12 @@ def _sequence(lab: LabDefinition, section: str | None) -> list[Etape]:
     etapes.append(Etape("start_step_deps", "dsoxlab doctor"))
     if lab.runtime.type is not RuntimeType.SHELL:
         etapes.append(Etape("start_step_infra", "dsoxlab provision"))
-    etapes.append(Etape("start_step_lab", f"dsoxlab run {lab.id}"))
+    commande = ["dsoxlab", "run", lab.id]
+    if target is not None:
+        commande.extend(["--target", target])
+    if mode_immersif:
+        commande.append("--immersive")
+    etapes.append(Etape("start_step_lab", shlex.join(commande)))
     return etapes
 
 
@@ -235,6 +245,9 @@ def start(
         "--target", "-t", help=_("opt_run_target"),
     )] = None,
     lab_home: LabHomeOption = None,
+    mode_immersif: Annotated[bool, typer.Option(
+        "--immersive", help=_("opt_run_immersive"),
+    )] = False,
 ) -> None:
     """Enchaîne les étapes d'un lab en les annonçant une par une."""
     from ..config import read_context
@@ -243,6 +256,12 @@ def start(
     lang = _lang(root)
 
     lab = _resoudre_lab(root, lab_id, lang)
+    if mode_immersif:
+        try:
+            immersive.verifier_lab(lab)
+        except RuntimeError as exc:
+            error(str(exc))
+            raise typer.Exit(2) from None
     contexte = read_context(root)
     # L'étape existe dès que le lab a une section ; elle n'ÉCRIT que si la section
     # change. `start` relancé sur le même lab affiche donc la même séquence, en
@@ -255,9 +274,10 @@ def start(
         a_poser=bool(section) and section != contexte.section,
         target=target,
         lab_home=lab_home,
+        mode_immersif=mode_immersif,
     )
 
-    etapes = _sequence(lab, section)
+    etapes = _sequence(lab, section, mode_immersif=mode_immersif, target=target)
     total = len(etapes)
     console.print(_("start_plan", lab_id=texte_affichable(lab.id), total=total))
 
@@ -284,6 +304,7 @@ class _Situation:
     a_poser: bool
     target: str | None
     lab_home: Path | None
+    mode_immersif: bool = False
 
 
 def _poser_le_contexte(situation: _Situation) -> None:
@@ -389,7 +410,10 @@ def _derouler_le_lab(situation: _Situation) -> None:
     """
     from .parcours import run
 
-    run(lab_id=situation.lab.id, target=situation.target, lab_home=situation.lab_home)
+    run(
+        lab_id=situation.lab.id, target=situation.target, lab_home=situation.lab_home,
+        mode_immersif=situation.mode_immersif,
+    )
 
 
 #: L'aiguillage par clé d'étape. Une étape absente de la table est la dernière,

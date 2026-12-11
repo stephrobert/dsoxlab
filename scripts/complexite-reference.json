@@ -27,9 +27,9 @@
       "lignes": 121
     },
     "src/dsoxlab/infra/ansible.py::run_playbook": {
-      "cognitive": 48,
+      "cognitive": 31,
       "profondeur": 4,
-      "lignes": 202
+      "lignes": 167
     },
     "src/dsoxlab/infra/inventory.py::build_inventory": {
       "cognitive": 27,
@@ -69,7 +69,7 @@
     "src/dsoxlab/models/repo.py::RepoMetadata.from_yaml": {
       "cognitive": 12,
       "profondeur": 1,
-      "lignes": 136
+      "lignes": 134
     },
     "src/dsoxlab/models/repo.py::_resolve_provider": {
       "cognitive": 26,

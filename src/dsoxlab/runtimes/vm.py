@@ -287,7 +287,9 @@ class VmRuntime(BaseRuntime):
         del lab, target_name
         return "ready"
 
-    def session_spec(self, lab: LabDefinition) -> SessionSpec:
+    def session_spec(
+        self, lab: LabDefinition, target_name: str | None = None,
+    ) -> SessionSpec:
         """La session SSH interactive sur la target résolue.
 
         L'apprenant se retrouve directement loggé sur la VM cible
@@ -302,8 +304,6 @@ class VmRuntime(BaseRuntime):
         restreint ``AllowUsers`` au compte de l'automatisation ne
         verrouille donc pas cette session.
         """
-        from ..infra.inventory import bastion_info, build_inventory, read_terraform_outputs
-
         repo_meta = self._repo_meta(lab)
 
         if lab.runtime.session == "local":
@@ -317,14 +317,21 @@ class VmRuntime(BaseRuntime):
                 env={"DSOXLAB_LAB_SESSION": lab.id},
             )
 
-        target = self._resolve_target(lab, None)
+        target = self._resolve_target(lab, target_name)
+        return self.host_session_spec(lab, target.host)
+
+    def host_session_spec(self, lab: LabDefinition, host: str) -> SessionSpec:
+        """SSH vers un hôte déjà provisionné, pour les rôles d'une cible."""
+        from ..infra.inventory import bastion_info, build_inventory, read_terraform_outputs
+
+        repo_meta = self._repo_meta(lab)
         tf_outputs = read_terraform_outputs(repo_meta)
         inventory = build_inventory(
             repo_meta,
             terraform_outputs=tf_outputs,
-            target_fqdn=target.host,
+            target_fqdn=host,
         )
-        host_vars = inventory["all"]["children"]["labenv"]["hosts"][target.host]
+        host_vars = inventory["all"]["children"]["labenv"]["hosts"][host]
         ip = host_vars["ansible_host"]
         bastion = bastion_info(tf_outputs, repo_meta=repo_meta)
         ssh_key = repo_meta.path / "ssh" / "id_ed25519"

@@ -38,6 +38,10 @@ STRINGS: dict[str, str] = {
         "`repo.category` du meta.yml quand le lab n'en déclare pas",
     "opt_list_labs_all": "Ignore le contexte actif (dsoxlab use) pour ce listage",
     "opt_list_labs_drafts": "Liste aussi les labs déclarés status: draft, marqués comme tels",
+    "opt_scores_ui": "Écrit la vue des résultats d'un lab, filtrée selon sa politique (JSON), seule forme qu'une interface peut lire",
+    "scores_ui_exige_lab": "--ui exige --lab ID",
+    "opt_course_json": "Écrit le cours en document JSON (Markdown source, sections, position), pour un afficheur qui le met en forme lui-même",
+    "opt_challenge_json": "Écrit l'énoncé du challenge en document JSON (Markdown source), pour un afficheur qui le met en forme lui-même",
     "opt_course_drafts": "Affiche le cours d'un lab déclaré status: draft",
     "opt_catalog_list_drafts": "Liste aussi les catalogues que le manifeste marque en brouillon",
     "lab_brouillon_info":
@@ -125,6 +129,28 @@ STRINGS: dict[str, str] = {
     "opt_use_reset":      "Efface le contexte actif.",
     "opt_target":         "Nom de la cible d'exécution par défaut (doit matcher runtime.targets[].name dans lab.yaml).",
     "opt_run_target":     "Cible pour cette exécution (override le défaut de 'use'). Doit matcher un runtime.targets[].name.",
+    "opt_run_immersive": "Ouvre un espace Zellij local avec cours, challenge, validation et terminal (bêta).",
+    "immersive_missing": "Zellij est absent. Installez-le avec : dsoxlab doctor --fix --zellij (sans sudo), ou relancez sans --immersive.",
+    "immersive_plugin_missing": "Le plugin WASM local indiqué par DSOXLAB_ZELLIJ_PLUGIN est introuvable. Vérifiez le chemin ou retirez cette variable.",
+    "immersive_plugin_invalid": "Le fichier du plugin ne possède pas un en-tête WebAssembly valide.",
+    "immersive_nouveau_terminal": "Terminal 2",
+    "immersive_console_wsl":
+        "WSL sans Terminal Windows : la console Windows standard affiche les emoji "
+        "en carrés et peut écrire du texte brut. Le Terminal Windows est conseillé "
+        "(F9 ouvre un second terminal, F10 quitte).",
+    "immersive_nested": "Quittez la session Zellij actuelle avant de lancer --immersive.",
+    "immersive_tty": "Le mode immersif nécessite un terminal interactif.",
+    "tui_missing": "Zellij est absent. Installez-le avec : dsoxlab doctor --fix --zellij (sans sudo). Chaque lab se joue aussi sans lui : dsoxlab start <lab>.",
+    "tui_nested": "Quittez la session Zellij actuelle avant de lancer dsoxlab tui.",
+    "tui_tty": "L'espace de formation nécessite un terminal interactif.",
+    "immersive_invalid_argument": "Un argument contient des caractères de contrôle incompatibles avec KDL.",
+    "immersive_vm_only": "Le mode immersif ne prend pas en charge le type de ce lab : relancez-le sans --immersive.",
+    "immersive_challenge": "Challenge",
+    "immersive_course": "Cours",
+    "immersive_check": "Validation - Entrée pour lancer",
+    "immersive_terminal": "SSH - F6 colonne / F7 F8 panneau / F10 quitter",
+    "immersive_local_terminal": "Terminal local - F6 colonne / F7 F8 panneau / F10 quitter",
+    "immersive_failed": "Zellij a quitté avec le code {code}. Le lab reste prêt ; vous pouvez utiliser le mode CLI habituel.",
     "opt_check_target":   "Cible sur laquelle valider (override la cible de session). Doit matcher un runtime.targets[].name : les tests tournent sur cet hôte.",
     "unknown_target":     "Cible '{target}' inconnue pour ce lab. Cibles déclarées : {declared}.",
     "run_cible_non_montee": "Ce lab vise {hosts}, qui ne tourne pas : cette machine n'a pas été montée (un provision limité par --host, ou une mémoire qui ne suffit pas pour tout le catalogue). Rien n'a été joué.\nMontez-la, puis relancez le lab :\n  {command}",
@@ -141,6 +167,41 @@ STRINGS: dict[str, str] = {
     "guide_opening":      "Ouverture du guide de {lab_id} dans le navigateur…",
     "guide_no_url":       "Le lab {lab_id} ne déclare pas de doc_url : aucun guide à ouvrir.",
     "guide_no_browser":   "Aucun navigateur n'a pu être ouvert. Copiez l'URL ci-dessus.",
+    "workspace_external_invalid": "Saisissez une URL Git HTTPS sans identifiants intégrés, paramètres ni fragment.",
+    "workspace_external_url": "URL Git HTTPS (vide pour annuler) : ",
+    "workspace_external_trust": "Un catalogue peut exécuter du code sur votre poste lorsque vous jouez ses labs. Installez uniquement des catalogues de confiance.",
+    "workspace_external_confirm": "Installer ce catalogue ? [oui/non] ",
+    "workspace_update_failed": "Échec de la mise à jour du catalogue.",
+    "workspace_update_all_counts": "Mises à jour : {updated} réussies, {skipped} ignorées (lab actif), {failed} en échec.",
+    "workspace_update_unmeasured": "Catalogue mis à jour ; inventaire des labs indisponible.",
+    "workspace_update_counts": "Catalogue mis à jour : {added} nouveaux, {removed} retirés, {total} disponibles.",
+    "workspace_setting_value": "Nouvelle valeur pour {setting} (vide pour annuler) : ",
+    "workspace_target_required": "Choisissez une cible d’exécution valide.",
+    "workspace_unmanaged": "Catalogue non géré",
+    "workspace_finish_first": "Nettoyez ou terminez d’abord le lab actif",
+    "workspace_lab_missing": "Lab indisponible",
+    "workspace_resume_first": "Ce lab est déjà actif : reprenez-le",
+    "workspace_no_preparation": "Aucun environnement correspondant",
+    "workspace_cli_recover": "Utilisez la CLI pour récupérer l’environnement actif",
+    "workspace_guide_restricted": "L’accès aux ressources externes est restreint",
+    "workspace_bad_action": "Action non prise en charge",
+    "workspace_catalog_missing": "Catalogue indisponible",
+    "workspace_installed": "Catalogue déjà installé",
+    "workspace_install_first": "Installez d’abord le catalogue",
+    "workspace_no_portal": "Ce catalogue ne propose pas de portail compatible",
+    "workspace_login_first": "Connectez-vous d’abord à ce portail",
+    "workspace_bad_request": "Transfert invalide",
+    "workspace_confirm_remove": "Supprimer le catalogue et ses fichiers locaux ? [oui/non] ",
+    "workspace_cancelled": "Annulé",
+    "workspace_exit": "{action} : code de sortie {code}",
+    "workspace_return": "Entrée : retour à l'espace de formation",
+    "workspace_plugin_required": "Le plugin WASM DSOXLab est requis ; installez le paquet qui l’embarque.",
+    "workspace_refused": "Action refusée : {detail}",
+    "workspace_bad_receipt": "Accusé de réception indisponible",
+    "workspace_push_failed": "Envoi échoué ({code})",
+    "workspace_push_written": "Envoi confirmé : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "workspace_push_current": "Déjà à jour : {added} ajoutées, {duplicates} doublons, {excluded} écartées, {total} sur le site",
+    "cmd_tui_help": "Ouvre l’espace de formation interactif (catalogues, labs et compte). Bêta.",
     "cmd_start_help":
         "Jouer un lab de bout en bout : contexte, prérequis, infrastructure si "
         "besoin, puis la session. Chaque étape est annoncée avec la commande "
@@ -176,6 +237,17 @@ STRINGS: dict[str, str] = {
         "démarrer. Nomme un lab pour le rejouer, ou élargis le contexte avec "
         "« dsoxlab use ».",
     "cmd_run_help":       "Prépare et démarre l'environnement du lab.",
+    "cmd_resume_help": "Reprend le dernier lab préparé sans rejouer sa préparation.",
+    "resume_missing_workdir": "Le répertoire de travail n'existe plus. Aucune reprise automatique.",
+    "resume_missing_infra": "Le state Terraform préparé est introuvable.",
+    "resume_no_preparation": "Aucune préparation active compatible. Démarrez un lab avec dsoxlab start ou run.",
+    "resume_environment_changed": "L'environnement préparé a changé. Reprise refusée pour protéger votre travail.",
+    "resume_provider_changed": "Le provider a changé. Sélectionnez le provider initial : {provider}.",
+    "resume_services_stopped": "Services indisponibles : {services}. Aucun redémarrage automatique.",
+    "resume_marker_error": "Impossible de gérer la trace de reprise : {detail}",
+    "resume_hosts_unavailable": "Machines indisponibles : {hosts}. Aucun provisionnement automatique.",
+    "resume_opening": "Reprise de {lab_id}, sans préparation.",
+    "resume_session_failed": "La session a quitté avec le code {code}.",
     "cmd_run_arg":        "Identifiant du lab",
     "cmd_course_help":    "Affiche tout le cours ; --section, --next ou --prev en servent une section à la fois.",
     "cmd_course_arg":    "Identifiant du lab (optionnel si un lab est actif en session)",
@@ -260,6 +332,9 @@ STRINGS: dict[str, str] = {
     "cmd_challenge_help": "Affiche la mission du challenge (challenge/README.md).",
     "cmd_challenge_arg":  "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_hint_help":      "Affiche le prochain indice du challenge (son coût réduit le maximum de points atteignable).",
+    "opt_hint_json": "Écrire l'indice en document JSON, pour un lecteur qui demande confirmation avant de le facturer",
+    "opt_hint_info": "Avec --json : annoncer le prochain indice et son coût, sans rien facturer",
+    "hint_info_sans_json": "--info n'a de sens qu'avec --json.",
     "cmd_hint_arg":       "Identifiant du lab (optionnel si un lab est actif en session)",
     "cmd_check_help":     "Exécute les tests, calcule le score (hints déduits) et enregistre le résultat.",
     "cmd_check_arg":      "Identifiant du lab (optionnel si un lab est actif en session)",
@@ -960,6 +1035,12 @@ Chaque lab déclare :
   [cyan]show <id>[/cyan]            Détail complet d'un lab (compétences, runtime, liens…).
     [dim]--json[/dim]               Le lab et l'état de son runtime, en document.
 
+  [cyan]logs[/cyan]                   Liste ou consulte les diagnostics Ansible locaux.
+
+  [cyan]config[/cyan]                 Gère les préférences locales (show, get, set, reset).
+
+  [cyan]tui[/cyan]                  Ouvre le tableau de bord interactif des catalogues, labs et du compte.
+
   [cyan]start[/cyan] [dim][<id>][/dim]         Joue un lab de bout en bout. Annonce chaque étape avec la
                        commande unique qui la rejoue seule : contexte, prérequis,
                        infrastructure quand le lab en a besoin, puis la session.
@@ -973,11 +1054,17 @@ Chaque lab déclare :
                        avec une ligne qui dit que c'est un brouillon. Idem pour
                        check, submit et show.
 
+  [cyan]resume[/cyan] [dim][<id>][/dim]       Retourne au dernier lab préparé sans rejouer sa préparation :
+                       reconnexion seulement. Refuse, en disant pourquoi, si le
+                       répertoire de travail, l'infrastructure ou le provider a changé.
+    [dim]--immersive[/dim]          Rouvre l'espace Zellij.
+
   [cyan]course[/cyan] [dim][<id>][/dim]        Affiche tout le cours (README). Les sections, tirées du
                        course.yaml ou des titres, seulement sur demande.
     [dim]--section / -s[/dim]       Section à afficher : numéro ou identifiant.
     [dim]--next    / -n[/dim]       Section suivante.  [dim]--prev / -p[/dim] : précédente.
     [dim]--drafts[/dim]             Affiche le cours d'un lab brouillon. Refusé sinon.
+    [dim]--json[/dim]               Le cours en document (Markdown, sections, position).
     [dim]--no-pager[/dim]           Sans pagination.
                        [dim]<id>[/dim] est optionnel si un lab est actif en session.
 
@@ -992,6 +1079,7 @@ Chaque lab déclare :
                        [dim]<id>[/dim] est optionnel si un lab est actif en session.
 
   [cyan]challenge[/cyan] [dim][<id>][/dim]     Affiche la mission du challenge (challenge/README.md).
+    [dim]--json[/dim]               L'énoncé en document (Markdown).
     [dim]--no-pager[/dim]           Tout afficher d'un bloc, sans pagination.
                        [dim]<id>[/dim] est optionnel si un lab est actif en session.
 
@@ -1021,6 +1109,7 @@ Chaque lab déclare :
     [dim]--lab     / -l[/dim]       Filtre par lab.
     [dim]--top     / -n[/dim]       Limite le nombre de résultats.
     [dim]--json[/dim]               L'historique et chaque verdict d'examen, en document.
+    [dim]--ui[/dim]                 Avec --lab : la vue filtrée qu'une interface lit (JSON).
 
   [cyan]export[/cyan]               Tous les résultats en document JSON, pour les relire ailleurs.
                        Contrairement à [bold]scores[/bold], qui est un affichage, il
@@ -1043,6 +1132,7 @@ Chaque lab déclare :
     [dim]--dry-run[/dim]            Dire ce qui partirait, et s'arrêter là.
                        Les tentatives d'un lab brouillon ne partent jamais, ni
                        à l'export.
+    [dim]--history[/dim]            Montrer les derniers envois, gardés sur cette machine.
 
   [cyan]logout[/cyan]               Oublier la session locale de ce portail.
   [cyan]reset <id>[/cyan]           Nettoie et redémarre le lab depuis zéro
@@ -1067,7 +1157,9 @@ Chaque lab déclare :
                        qui demande votre mot de passe une fois.
                        Chaque étape est revérifiée ; le premier échec arrête tout.
     [dim]--yes[/dim]                Lance le plan sans demander (nécessaire sans terminal).
-    [dim]--clients[/dim]            Avec --fix, installe aussi Docker et Incus facultatifs.
+    [dim]--clients[/dim]            Avec --fix, installe aussi Docker, Incus et Zellij facultatifs.
+    [dim]--zellij[/dim]             Avec --fix, installe Zellij seul, pour dsoxlab tui : sans sudo,
+                       rien d'autre n'est installé.
     [dim]--all[/dim]                Avec --fix, installe tous les composants pris en charge :
                        KVM, Docker, Incus, Terraform, Ansible et ses collections.
     [dim]-v[/dim]                   Chaque contrôle, et les mises en garde des lignes vertes.
@@ -1698,6 +1790,7 @@ hors ligne, elle se tait.
     "doctor_tout_pret": 'Tout est prêt. {count} contrôles requis passent.',
     "doctor_tout_pret_1": 'Tout est prêt. 1 contrôle requis passe.',
     "doctor_facultatif_installe": 'Facultatif ici, installé : {items}',
+    "doctor_zellij_seul": 'Zellij seul, pour dsoxlab tui (sans sudo) : dsoxlab doctor --fix --zellij',
     "doctor_facultatif_absent": 'Facultatif ici : {items}. Les installer aussi : dsoxlab doctor --fix --clients',
     "doctor_mises_en_garde": '{count} mises en garde sur des lignes vertes : dsoxlab doctor -v',
     "doctor_mises_en_garde_1": '1 mise en garde sur une ligne verte : dsoxlab doctor -v',
@@ -1777,6 +1870,22 @@ hors ligne, elle se tait.
     # ── git et docker : deux outils que rien ne déclarait ───────────────────
     "check_git": "git",
     "check_docker": "Docker",
+    "check_zellij": "Zellij",
+    "etape_zellij": "Installer Zellij, la release contrôlée par sa somme SHA256",
+    "detail_zellij_missing":
+        "zellij est absent : « run --immersive » retombe sur la session ordinaire",
+    "detail_zellij_muet":
+        "zellij est présent mais ne répond pas : impossible de dire s'il marche",
+    "detail_zellij_hors_path":
+        "zellij est installé dans {dossier} mais ce dossier n'est pas dans votre PATH",
+    "zellij_install_trop_gros": "le fichier téléchargé est plus gros que prévu",
+    "zellij_install_archive_sans_binaire": "l'archive ne contient aucun binaire zellij",
+    "zellij_install_systeme": "Zellij ne s'installe ici que sous Linux ({systeme}) : la release que télécharge dsoxlab est un binaire Linux. Installez Zellij selon ses propres instructions, https://zellij.dev/documentation/installation",
+    "zellij_install_architecture":
+        "aucune release de Zellij pour l'architecture {machine} : installez-le à la main",
+    "zellij_install_echec": "installation de zellij impossible : {detail}",
+    "zellij_install_somme":
+        "somme SHA256 différente, rien n'est installé (attendue {attendue}, obtenue {obtenue})",
     "check_egress": "Accès sortant",
     "detail_egress_absent":
         "aucun miroir d'images n'est joignable ({hosts}) : le provisionnement "
@@ -1941,9 +2050,11 @@ hors ligne, elle se tait.
         "illisible. Lancez `dsoxlab doctor --json` pour lire le diagnostic, "
         "puis `dsoxlab doctor --fix` pour agir dessus.",
     "opt_doctor_yes": 'Avec --fix : lancer le plan sans demander de confirmation',
-    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus)',
-    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Terraform, Ansible)',
-    "doctor_profil_sans_fix": '--clients et --all choisissent seulement ce que --fix installe : ajoutez --fix.',
+    "opt_doctor_clients": 'Avec --fix : installer aussi les composants facultatifs (Docker, Incus, Zellij)',
+    "opt_doctor_all": 'Avec --fix : installer tous les composants pris en charge (KVM, Docker, Incus, Zellij, Terraform, Ansible)',
+    "opt_doctor_zellij": 'Avec --fix : installer Zellij seul (pour dsoxlab tui), sans sudo et sans aucun autre composant',
+    "doctor_zellij_exclusif": '--zellij installe Zellij seul : ne le combinez pas avec --clients ou --all, qui le contiennent déjà.',
+    "doctor_profil_sans_fix": '--clients, --all et --zellij choisissent seulement ce que --fix installe : ajoutez --fix.',
     "fix_plan_composants": 'Composants du playbook : {composants} (ce qui est déjà en place n\'est pas modifié)',
     "opt_doctor_verbose": 'Montrer chaque contrôle, et les mises en garde des lignes vertes',
     "fix_plan_titre": 'Plan : {count} étape(s). Chacune est revérifiée juste après ; arrêt au premier échec.',
@@ -2220,6 +2331,23 @@ hors ligne, elle se tait.
         "Vérifiez-la avec dsoxlab infra status, puis relancez dsoxlab reset {lab_id}.",
     "err_vm_setup_failed":
         "setup.yaml a échoué pour {lab_id} sur la target « {target} » (rc={rc}, status={status}).{detail}",
+    "cmd_logs_help": "Consulte les diagnostics Ansible locaux.",
+    "cmd_logs_list": "Liste les traces Ansible conservées.",
+    "cmd_logs_show": "Lit une trace Ansible locale.",
+    "logs_unavailable": "Trace indisponible ou identifiant invalide.",
+    "logs_sensitive": "La sortie locale peut contenir des données sensibles. Vérifiez-la avant tout partage.",
+    "cmd_config_help": "Gère les préférences locales de l’utilisateur.",
+    "cmd_config_get": "Lit une préférence effective.",
+    "cmd_config_reset": "Retire une préférence enregistrée.",
+    "cmd_config_set": "Modifie une préférence utilisateur prise en charge.",
+    "cmd_config_show": "Affiche les préférences effectives et leur provenance.",
+    "prefs_unknown": "Préférence inconnue : {setting}",
+    "prefs_invalid": "Préférence invalide : {setting}",
+    "prefs_schema": "Schéma de configuration absent ou non pris en charge.",
+    "prefs_saved": "Préférence enregistrée. Les surcharges d’environnement restent actives.",
+    "ansible_censored": "Sortie masquée par Ansible no_log.",
+    "ansible_interrupted_trace": "Playbook interrompu.",
+    "ansible_no_diagnostic": "Aucun détail disponible ; vérifiez les prérequis du poste et le journal.",
     "ansible_sans_message": "(aucun message)",
     "ansible_autres_echecs":
         "  … et {count} autre(s) tâche(s) en échec, voir la trace",
@@ -2426,6 +2554,26 @@ hors ligne, elle se tait.
         "Envoyer ses tentatives enregistrées vers son compte, fusionnées avec ce qu'il porte déjà",
     'opt_login_no_browser':
         "Pas de navigateur ici : afficher l'URL à ouvrir ailleurs, puis recopier l'URL d'arrivée",
+    'opt_push_history':
+        "Montrer les derniers envois vers le portail, gardés sur cette machine, et s'arrêter là",
+    'push_historique_vide':
+        'Aucun envoi enregistré sur cette machine.',
+    'push_historique_ligne':
+        '{at}  {outcome}  +{added} / {duplicates} déjà là / {excluded} écartée(s) · total {total}, révision {revision} · {portal} · erreur : {error}',
+    'push_historique_written':
+        'écrit   ',
+    'push_historique_current':
+        'à jour  ',
+    'push_historique_failed':
+        'refusé  ',
+    'workspace_last_sync_written':
+        'envoyé',
+    'workspace_last_sync_current':
+        'déjà à jour',
+    'workspace_last_sync_failed':
+        'refusé',
+    'workspace_last_sync':
+        'Dernier envoi',
     'opt_push_dry_run':
         "Dire ce qui partirait et s'arrêter là : rien ne quitte cette machine, et aucune session n'est demandée",
     'login_ouvrir_cette_url':
@@ -2433,6 +2581,14 @@ hors ligne, elle se tait.
         "d'arrivée restera blanche, ou dira qu'elle ne peut pas se connecter, "
         "et c'est normal : dans ce mode, rien n'écoute à l'adresse de retour. "
         "Seule compte l'adresse où vous arrivez.",
+    'login_entree_colle':
+        '[Entrée seule : coller le presse-papiers]',
+    'login_presse_papiers_lu':
+        'Presse-papiers lu : {taille} caractères.',
+    'login_presse_papiers_vide':
+        "Le presse-papiers est vide : copiez le code affiché par la page, puis appuyez sur Entrée.",
+    'login_saisie_vide':
+        "Rien n'a été saisi : collez le code affiché par la page, ou tapez-le.",
     'login_coller_le_retour':
         "Collez l'adresse où le navigateur est arrivé, lue dans sa barre "
         "d'adresse (ou le code seul)",

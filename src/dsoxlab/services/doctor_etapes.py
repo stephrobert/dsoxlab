@@ -24,10 +24,10 @@ from .doctor_controles.remedes import Remede, rang
 
 #: Les étapes que dsoxlab fait lui-même, sans commande externe (voir
 #: ``cli/diagnostic.py:_actions``).
-ACTIONS_INTERNES = frozenset({"provider", "cle_ssh", "ssh_include"})
+ACTIONS_INTERNES = frozenset({"provider", "cle_ssh", "ssh_include", "zellij"})
 
 #: Les composants facultatifs que l'affichage de `doctor` propose par défaut.
-_CLIENTS = frozenset({"docker", "incus"})
+_CLIENTS = frozenset({"docker", "incus", "zellij"})
 
 
 @dataclass
