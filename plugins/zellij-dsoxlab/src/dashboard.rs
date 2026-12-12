@@ -725,6 +725,8 @@ impl Dashboard {
         };
         if answer["schema"] != 1 || answer["accepted"] != true {
             self.notice = answer["reason"].as_str().unwrap_or("Refused / Refusé").chars().take(200).collect();
+            // The host refused on the real state: the projection shown may be stale (N26).
+            self.reread_after_refusal();
             return;
         }
         let argv: Vec<String> = answer["argv"].as_array().map(|a| a.iter()
@@ -838,7 +840,15 @@ impl Dashboard {
                 _ => "",
             };
             if !reason.is_empty() { self.notice = reason.into(); }
+            // The lab may have ended elsewhere since the last snapshot: read the state
+            // again, so that a second `s` acts on the real state (N26).
+            if action == "start" { self.reread_after_refusal(); }
         }
+    }
+
+    /// Read the state again after a refused action, keeping the reason on screen.
+    fn reread_after_refusal(&mut self) {
+        if self.should_refresh() { self.refresh(); }
     }
 
     fn request_target(&self, req: &Request) -> Option<String> {
@@ -2605,6 +2615,32 @@ mod tests {
         let guide = rows.iter().find(|r| r.contains("Guide :")).unwrap();
         assert!(!guide.contains('▏') && !guide.contains(" | "));
         assert!(guide.contains("(clic : copier)"));
+    }
+
+    fn ready_dashboard() -> Dashboard {
+        Dashboard { allowed: true, lang: "fr".into(), python: "/usr/bin/python3".into(),
+            root: "/tmp".into(), mailbox: "/tmp/boite".into(), ..Dashboard::default() }
+    }
+
+    #[test]
+    fn a_refused_start_reads_the_state_again() {
+        // N26: the lab may have ended elsewhere since the last snapshot. A refused `s`
+        // keeps its reason on screen and reads the state again.
+        let mut d = ready_dashboard();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"Un lab","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}],"active_lab":"a","resume_lab":"a","account":{"state":"unavailable","portal":""},"error":null}"#);
+        assert!(d.data.is_some() && !d.pending);
+        d.request("start");
+        assert!(d.confirmation.is_none(), "an active lab is not started twice");
+        assert!(d.notice.contains("déjà actif"), "{}", d.notice);
+        assert!(d.pending && d.data.is_none(), "the state is read again");
+    }
+
+    #[test]
+    fn a_start_refused_by_the_host_reads_the_state_again() {
+        let mut d = ready_dashboard();
+        d.open_pane(br#"{"schema":1,"accepted":false,"reason":"Un autre lab est actif"}"#);
+        assert_eq!(d.notice, "Un autre lab est actif");
+        assert!(d.pending, "the state is read again after the host refused");
     }
 
     #[test]
