@@ -119,3 +119,21 @@ def test_sans_catalogue_ni_hyperviseur_le_catalogue_reste_requis(
     rapport = doctor.collect_checks(tmp_path, None)
     assert "labs" in {c.key for c in rapport.required}
     assert "labs" in {c.key for c in rapport.failing()}
+
+
+def test_sans_catalogue_le_poste_de_vm_garde_le_conseil_pour_commencer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Facultatif ne veut pas dire muet : « dsoxlab demo » reste le premier geste.
+
+    Le test précédent vérifiait le classement, pas l'affichage : le conseil avait
+    disparu de l'écran, et seul le test de livraison de la 0.13.4 l'a vu.
+    """
+    from dsoxlab.reporting.doctor_rendu import conseils_facultatifs
+    from dsoxlab.services.doctor_etapes import construire
+
+    _poste(monkeypatch, kvm=True, incus=False)
+    rapport = doctor.collect_checks(tmp_path, None)
+    conseils = conseils_facultatifs(rapport, construire(rapport))
+    assert [c.key for c in conseils] == ["labs"]
+    assert "dsoxlab demo" in conseils[0].hint

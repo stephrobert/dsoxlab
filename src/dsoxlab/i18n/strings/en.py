@@ -1811,6 +1811,7 @@ silent.
     "doctor_tout_pret": 'Everything is ready. {count} required checks pass.',
     "doctor_tout_pret_1": 'Everything is ready. 1 required check passes.',
     "doctor_facultatif_installe": 'Optional here, installed: {items}',
+    "doctor_facultatif_conseil": '{label}: {detail}. To start: {hint}',
     "doctor_zellij_seul": 'Zellij alone, for dsoxlab tui (no sudo): dsoxlab doctor --fix --zellij',
     "doctor_facultatif_absent": 'Optional here: {items}. Install them too: dsoxlab doctor --fix --clients',
     "doctor_mises_en_garde": '{count} warnings on green lines: dsoxlab doctor -v',
