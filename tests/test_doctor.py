@@ -317,6 +317,15 @@ def test_missing_meta_yml_still_produces_a_diagnostic(
 ) -> None:
     """No `meta.yml` is no reason to report nothing: the socle still holds."""
     _labs(monkeypatch, [])
+    # No hypervisor either: with one, the machine is a `dsoxlab vm` host and the
+    # missing catalogue is only informative (#404).
+    monkeypatch.setattr(
+        doctor, "_hypervisor_checks",
+        lambda: {
+            "kvm": doctor._check("kvm", False, "not found"),
+            "incus": doctor._check("incus", False, "not found"),
+        },
+    )
     report = doctor.collect_checks(tmp_path, None)
 
     assert _labels(report.required) >= {

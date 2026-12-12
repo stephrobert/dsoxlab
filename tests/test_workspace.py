@@ -181,6 +181,17 @@ def test_catalog_totals_distinguish_unknown(tmp_path: Path, monkeypatch: pytest.
     assert entries[2]["progress"] is None
 
 
+def test_each_catalogue_carries_its_own_active_lab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dashboard acts on the highlighted catalogue: it needs that catalogue's
+    active lab, not only the selected one's (`u` on linux, 2026-12-12)."""
+    entries = [_entry(), {**_entry(), "id": "second"}, {**_entry(installed=False), "id": "remote"}]
+    second = tmp_path / "second"
+    monkeypatch.setattr(workspace, "_catalog_items", lambda root: [])
+    monkeypatch.setattr(workspace, "_active", lambda root: ("l1-lab", None) if root == second else (None, None))
+    workspace._overview(entries, {"demo": tmp_path, "second": second}, "demo")
+    assert [e["active_lab"] for e in entries] == [None, "l1-lab", None]
+
+
 def test_target_mailbox_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "request.json"
     workspace._request(path, "start", "demo", "lab", "rhel")

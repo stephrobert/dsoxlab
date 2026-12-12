@@ -9,6 +9,37 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.4] - 2026-12-12
+
+### Corrigé
+
+- **Une touche de catalogue agit sur le catalogue surligné.** Sur l'écran
+  Catalogues, les flèches déplacent la surbrillance, mais `u`, `U`, `i`, `a`
+  et `d`, ainsi que le bloc « Sélection », suivaient le dernier catalogue
+  ouvert : avec `linux` surligné, `u` mettait à jour `ardoise`. Ils suivent
+  désormais la ligne surlignée, et la confirmation la nomme.
+- **Un catalogue dont un lab est actif le dit avant une mise à jour.** Chaque
+  catalogue transmet maintenant son propre lab actif à l'espace de formation.
+  `u` et `d` sont grisés pour ce catalogue, les presser explique qu'il faut
+  d'abord nettoyer le lab, et les détails affichent « Lab actif : <lab> ».
+  Avant, `u` était proposé, puis refusé par dsoxlab sans raison visible.
+- **Un onglet par lab** (#459). Un lab s'ouvre dans un onglet nommé
+  « <lab> · <catalogue> ». Démarrer ou reprendre un lab dont l'onglet est
+  ouvert renvoie à cet onglet au lieu d'en ouvrir un second. Un onglet de lab
+  fermé à la main est signalé, et rien n'est détruit : le lab reste actif et
+  `r` le reprend.
+- **Le nettoyage ferme l'onglet du lab.** Après `x` et sa confirmation,
+  l'espace de formation ferme lui-même l'onglet du lab, puis nettoie. La
+  confirmation de `dsoxlab clean` dans le terminal est conservée.
+- **Un démarrage refusé relit l'état** (N26). Quand un lab s'était terminé
+  ailleurs, un `s` refusé gardait l'ancien état à l'écran, et un second `s`
+  était refusé de la même façon. L'espace relit désormais l'état et garde la
+  raison affichée.
+- **`doctor` n'exige plus de catalogue sur un poste de VM** (#404). Sans
+  `meta.yml` mais avec un hyperviseur local qui répond, le poste sert à
+  `dsoxlab vm` : l'absence de catalogue s'affiche en information, et
+  `doctor --strict` peut réussir. Sans hyperviseur, elle reste requise.
+
 ## [0.13.3] - 2026-12-11
 
 ### Corrigé

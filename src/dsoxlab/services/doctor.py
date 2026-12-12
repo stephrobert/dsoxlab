@@ -635,6 +635,22 @@ def _sans_infra(repo_meta: RepoMetadata | None) -> bool:
     return not (infra.provider or infra.providers_available or infra.hosts)
 
 
+def _ranger_poste_de_vm(report: DoctorReport, hypervisors: dict[str, Check]) -> None:
+    """Exige l'outillage de ``dsoxlab vm`` sur un poste sans catalogue.
+
+    `vm create` provisionne par Terraform et écrit un fragment SSH (#401).
+    Sans ces deux contrôles, `doctor --fix` laissait Terraform absent et
+    `ssh <nom>.lab` muet, et `vm create` le découvrait après coup. Le démon
+    Incus répond avec le seul paquet `incus`, mais une VM ne démarre pas sans
+    outil ISO : sans ce contrôle, `doctor --fix --all` jugeait Incus vert et
+    ne posait jamais genisoimage (2026-11-19).
+    """
+    report.required.append(_check_terraform())
+    report.required.append(_check_ssh_include())
+    if hypervisors["incus"].ok:
+        report.required.append(_check_iso_tool())
+
+
 def collect_checks(
     root: Path, repo_meta: RepoMetadata | None, hosts: list[str] | None = None,
     *, lab: LabDefinition | None = None,
@@ -695,23 +711,20 @@ def collect_checks(
         ctx = replace(ctx, active=provider_recommande(ctx.candidates, hypervisors))
     # Un catalogue sans machine n'a pas de provider à annoncer.
     report.provider = ctx.active if ctx.needs_vm else ""
+    # Sans catalogue, un hyperviseur qui répond, c'est le poste de `dsoxlab vm`.
+    poste_de_vm = repo_meta is None and any(hypervisors[h].ok for h in _LOCAL_HYPERVISORS)
     if ctx.needs_vm:
         _ranger_outillage_vm(report, ctx, hypervisors)
-    elif repo_meta is None and any(hypervisors[h].ok for h in _LOCAL_HYPERVISORS):
-        # Sans catalogue, un hyperviseur qui marche, c'est le poste de `dsoxlab
-        # vm` (#401) : `vm create` provisionne par Terraform et écrit un fragment
-        # SSH. Sans ces deux contrôles, `doctor --fix` laissait Terraform absent
-        # et `ssh <nom>.lab` muet, et `vm create` le découvrait après coup.
-        report.required.append(_check_terraform())
-        report.required.append(_check_ssh_include())
-        # Le démon Incus répond avec le seul paquet `incus`, mais une VM ne
-        # démarre pas sans outil ISO : sans ce contrôle, `doctor --fix --all`
-        # jugeait Incus vert et ne posait jamais genisoimage (2026-11-19).
-        if hypervisors["incus"].ok:
-            report.required.append(_check_iso_tool())
+    elif poste_de_vm:
+        _ranger_poste_de_vm(report, hypervisors)
 
-    report.required.append(_check_labs(
+    controle_des_labs = _check_labs(
         root, labs, compter_fichiers_labs(root), infra_declaree=declare_des_hotes,
-    ))
+    )
+    # Sur le poste de `dsoxlab vm`, l'absence de catalogue n'empêche rien : le
+    # remède reste affiché, en information, et `doctor --strict` peut conclure
+    # au vert (#404). Sans hyperviseur, un catalogue reste la seule chose à
+    # faire, donc l'étape reste requise.
+    (report.optional if poste_de_vm else report.required).append(controle_des_labs)
     report.required.append(_check_lab_home(root))
     return report

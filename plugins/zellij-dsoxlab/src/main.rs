@@ -1575,7 +1575,7 @@ impl ZellijPlugin for Ui {
             let valid = dashboard.valid();
             self.dashboard = Some(dashboard);
             subscribe(&[EventType::PermissionRequestResult, EventType::RunCommandResult,
-                        EventType::CommandPaneExited,
+                        EventType::CommandPaneExited, EventType::TabUpdate,
                         EventType::Key, EventType::Mouse, EventType::Timer]);
             if valid {
                 request_permission(&PERMISSIONS);

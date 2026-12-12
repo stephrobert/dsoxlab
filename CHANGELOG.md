@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-12-12
+
+### Fixed
+
+- **A catalog key acts on the highlighted catalog.** On the Catalogs screen,
+  the arrows move the highlight, but `u`, `U`, `i`, `a` and `d`, and the
+  "Selected" block, followed the catalog opened last: with `linux`
+  highlighted, `u` updated `ardoise`. They now follow the highlighted row,
+  and the confirmation names it.
+- **A catalog with an active lab says so before an update.** Each catalog
+  now reports its own active lab to the workspace. `u` and `d` are greyed
+  out for that catalog, pressing them explains that the lab must be cleaned
+  first, and the details show "Active lab: <lab>". Before, `u` was offered,
+  then refused by dsoxlab without a visible reason.
+- **One tab per lab** (#459). A lab opens in a tab named
+  "<lab> · <catalog>". Starting or resuming a lab whose tab is open goes to
+  that tab instead of opening a second one. A lab tab closed by hand is
+  reported, and nothing is destroyed: the lab stays active and `r` resumes it.
+- **Cleaning closes the lab's tab.** After `x` and its confirmation, the
+  workspace closes the lab's tab itself, then cleans. The confirmation of
+  `dsoxlab clean` in the terminal is kept.
+- **A refused start reads the state again** (N26). When a lab ended
+  elsewhere, a refused `s` kept the old state on screen, and a second `s`
+  was refused the same way. The workspace now reads the state again and
+  keeps the reason on screen.
+- **`doctor` no longer requires a catalog on a VM workstation** (#404).
+  Without a `meta.yml` but with a working local hypervisor, the computer is
+  used by `dsoxlab vm`: the missing catalog is reported as information, and
+  `doctor --strict` can succeed. Without a hypervisor, it stays required.
+
 ## [0.13.3] - 2026-12-11
 
 ### Fixed

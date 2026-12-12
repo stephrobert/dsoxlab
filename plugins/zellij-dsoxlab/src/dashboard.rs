@@ -124,6 +124,14 @@ struct Catalog {
     progress: Option<Progress>,
     #[serde(default)]
     git: Option<GitStatus>,
+    // The active lab of this catalogue, which blocks its update and removal.
+    #[serde(default)]
+    active_lab: Option<String>,
+}
+
+impl Catalog {
+    /// No lab of this catalogue holds an environment: it may be updated or removed.
+    fn idle(&self) -> bool { self.active_lab.is_none() }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -417,6 +425,35 @@ pub struct Dashboard {
     notice: String,
     frame: Frame,
     actions: Vec<Intent>,
+    // The tabs of this session, as Zellij last reported them (#459), and their ids.
+    tab_names: Vec<String>,
+    tab_ids: BTreeMap<String, usize>,
+    // The lab tabs this dashboard opened, and whether a report has listed them yet:
+    // only a tab already seen can be found closed.
+    lab_tabs: Vec<(String, bool)>,
+    // The name of the lab tab the pending `start`/`resume` will open.
+    opening_tab: String,
+}
+
+/// The stable name of a lab's tab: one tab per catalogue and lab (#459).
+pub fn lab_tab_name(catalog: &str, lab: &str) -> String {
+    format!("{lab} · {catalog}")
+}
+
+fn kdl_string(text: &str) -> String {
+    let escaped: String = text.chars().filter(|c| !c.is_control())
+        .flat_map(|c| match c { '"' | '\\' => vec!['\\', c], _ => vec![c] }).collect();
+    format!("\"{escaped}\"")
+}
+
+/// Put the panes of a layout written by the CLI inside one named tab, so that the
+/// dashboard can find the tab again. A layout that already declares tabs is left alone.
+pub fn layout_in_named_tab(layout: &str, name: &str) -> Option<String> {
+    let body = layout.trim().strip_prefix("layout {")?.strip_suffix('}')?.trim_start_matches('\n');
+    if body.lines().any(|l| l.trim_start().starts_with("tab ") || l.trim() == "tab") {
+        return Some(layout.to_owned());
+    }
+    Some(format!("layout {{\n    tab name={} {{\n{body}    }}\n}}\n", kdl_string(name)))
 }
 
 impl Dashboard {
@@ -441,6 +478,16 @@ impl Dashboard {
 
     fn catalog(&self) -> Option<&Catalog> {
         self.data.as_ref()?.catalogs.iter().find(|c| c.id == self.selected)
+    }
+
+    /// The catalogue an action applies to: on the Catalogs screen, the highlighted row,
+    /// not the catalogue opened last. `u` on a highlighted catalogue updated the one
+    /// opened before it.
+    fn focused_catalog(&self) -> Option<&Catalog> {
+        if self.catalog_view && !self.global_view {
+            return self.data.as_ref()?.catalogs.get(self.cursor);
+        }
+        self.catalog()
     }
 
     fn matches(&self) -> Vec<usize> {
@@ -725,6 +772,8 @@ impl Dashboard {
         };
         if answer["schema"] != 1 || answer["accepted"] != true {
             self.notice = answer["reason"].as_str().unwrap_or("Refused / Refusé").chars().take(200).collect();
+            // The host refused on the real state: the projection shown may be stale (N26).
+            self.reread_after_refusal();
             return;
         }
         let argv: Vec<String> = answer["argv"].as_array().map(|a| a.iter()
@@ -741,7 +790,7 @@ impl Dashboard {
         command.args = args.to_vec();
         command.cwd = Some(self.root.clone().into());
         let context = BTreeMap::from([("dashboard".into(), "pane".into()), ("title".into(), title.into()),
-            ("layout_file".into(), layout.into())]);
+            ("layout_file".into(), layout.into()), ("tab".into(), self.opening_tab.clone())]);
         if self.floating { open_command_pane_floating(command, None, context); }
         else { open_command_pane(command, context); }
         self.notice = format!("► {title}");
@@ -754,10 +803,11 @@ impl Dashboard {
 
     /// The lab's layout was written by the CLI: read it, then open it as a tab of this session.
     #[cfg(target_arch = "wasm32")]
-    fn read_layout(&mut self, file: &str) {
+    fn read_layout(&mut self, file: &str, tab: &str) {
         if !valid_layout_file(file) { return; }
         run_command_with_env_variables_and_cwd(&["cat", file], BTreeMap::new(), self.root.clone().into(),
-            BTreeMap::from([("dashboard".into(), "layout".into()), ("layout_file".into(), file.into())]));
+            BTreeMap::from([("dashboard".into(), "layout".into()), ("layout_file".into(), file.into()),
+                ("tab".into(), tab.into())]));
     }
 
     fn refresh(&mut self) { self.refresh_with("snapshot"); }
@@ -775,9 +825,8 @@ impl Dashboard {
     }
 
     fn check_updates(&mut self) {
-        if self.catalog_view && self.catalog().is_some_and(|c| c.installed && c.managed) {
-            self.command("check-updates", &["check-updates".into(), self.selected.clone()]);
-        }
+        let Some(id) = self.focused_catalog().filter(|c| self.catalog_view && c.installed && c.managed).map(|c| c.id.clone()) else { return };
+        self.command("check-updates", &["check-updates".into(), id]);
     }
 
     fn should_refresh(&self) -> bool {
@@ -800,15 +849,16 @@ impl Dashboard {
             self.confirmation = Some(Request { action, catalog: catalog.into(), lab: String::new(), target: None });
             return;
         }
-        let Some(catalog) = self.catalog() else { return };
+        let lab_action = matches!(action, "start" | "resume" | "clean");
+        if lab_action && self.open_lab_tab(action) { return; }
+        let Some(catalog) = self.focused_catalog() else { return };
         let Some(data) = self.data.as_ref() else { return };
         let lab = self.selected_lab();
-        let lab_action = matches!(action, "start" | "resume" | "clean");
         if lab_action && lab.is_none() { return; }
         let id = lab.map(|l| l.id.as_str()).unwrap_or("");
         let permitted = match action {
             "install" => !catalog.installed,
-            "update" | "remove" => catalog.installed && catalog.managed && data.active_lab.is_none() && data.error.is_none(),
+            "update" | "remove" => catalog.installed && catalog.managed && catalog.idle() && data.error.is_none(),
             "use" => catalog.installed && catalog.managed,
             "login" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
             "logout" | "push" => catalog.installed && data.error.is_none() && matches!(data.account.state.as_str(), "local_session" | "expired"),
@@ -835,10 +885,86 @@ impl Dashboard {
                 "start" if data.active_lab.as_deref() == Some(id) =>
                     tr("Ce lab est déjà actif : reprenez-le (r).", "This lab is already active: resume it (r)."),
                 "resume" | "clean" => tr("Ce lab n'est pas l'environnement actif.", "This lab is not the active environment."),
+                "update" | "remove" if !catalog.idle() =>
+                    tr("Un lab de ce catalogue est actif : nettoyez-le d'abord (x).",
+                       "A lab of this catalogue is active: clean it first (x)."),
                 _ => "",
             };
             if !reason.is_empty() { self.notice = reason.into(); }
+            // The lab may have ended elsewhere since the last snapshot: read the state
+            // again, so that a second `s` acts on the real state (N26).
+            if action == "start" { self.reread_after_refusal(); }
         }
+    }
+
+    /// The selected lab's tab, if this session shows it.
+    fn selected_lab_tab(&self) -> Option<String> {
+        if self.catalog_view { return None; }
+        let tab = lab_tab_name(&self.catalog()?.id, &self.selected_lab()?.id);
+        self.tab_names.contains(&tab).then_some(tab)
+    }
+
+    /// `start` and `resume` on a lab whose tab is open go to that tab rather than open
+    /// a duplicate (#459). Returns whether the action was handled here. `clean` is not:
+    /// once confirmed, it closes the tab itself (see `close_lab_tab`).
+    fn open_lab_tab(&mut self, action: &str) -> bool {
+        if action == "clean" { return false; }
+        let Some(tab) = self.selected_lab_tab() else { return false };
+        self.focus_tab(&tab);
+        self.notice = format!("► {tab}");
+        true
+    }
+
+    /// A confirmed clean closes the lab's tab first: cleaning means cleaning, the
+    /// learner has nothing to close by hand. The tab is forgotten at once, so that its
+    /// disappearance is not reported as a manual closure.
+    fn close_lab_tab(&mut self, catalog: &str, lab: &str) {
+        let tab = lab_tab_name(catalog, lab);
+        let id = self.tab_ids.remove(&tab);
+        self.tab_names.retain(|n| *n != tab);
+        self.lab_tabs.retain(|(n, _)| *n != tab);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(id) = id { close_tab_with_id(id as u64); }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = id;
+    }
+
+    fn focus_tab(&mut self, tab: &str) {
+        #[cfg(target_arch = "wasm32")]
+        go_to_tab_name(tab);
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = tab;
+    }
+
+    /// Zellij reported the tabs of this session (#459). A lab tab this dashboard opened
+    /// and that is gone was closed by hand: say so, and destroy nothing. The lab stays
+    /// active and can be resumed.
+    pub fn tabs_changed(&mut self, names: Vec<String>) {
+        let closed: Vec<String> = self.lab_tabs.iter()
+            .filter(|(name, seen)| *seen && !names.contains(name)).map(|(n, _)| n.clone()).collect();
+        self.lab_tabs.retain(|(name, seen)| !*seen || names.contains(name));
+        for (name, seen) in &mut self.lab_tabs { if names.contains(name) { *seen = true; } }
+        self.tab_names = names;
+        if let Some(tab) = closed.first() {
+            self.notice = if self.fr() {
+                format!("Onglet {tab} fermé : le lab reste actif, reprenez-le (r).")
+            } else {
+                format!("Tab {tab} closed: the lab is still active, resume it (r).")
+            };
+            self.reread_after_refusal();
+        }
+    }
+
+    /// The lab's tab was just opened from its layout: watch it.
+    fn tab_opened(&mut self, name: &str) {
+        if !name.is_empty() && !self.lab_tabs.iter().any(|(n, _)| n == name) {
+            self.lab_tabs.push((name.to_owned(), false));
+        }
+    }
+
+    /// Read the state again after a refused action, keeping the reason on screen.
+    fn reread_after_refusal(&mut self) {
+        if self.should_refresh() { self.refresh(); }
     }
 
     fn request_target(&self, req: &Request) -> Option<String> {
@@ -870,6 +996,8 @@ impl Dashboard {
         let Some(req) = self.confirmation.as_ref() else { return };
         let Some(target) = self.request_target(req) else { return };
         let Some(req) = self.confirmation.take() else { return };
+        if req.action == "clean" { self.close_lab_tab(&req.catalog, &req.lab); }
+        self.opening_tab = if matches!(req.action, "start" | "resume") { lab_tab_name(&req.catalog, &req.lab) } else { String::new() };
         if self.panes && PANE_ACTIONS.contains(&req.action) {
             self.command("pane", &["pane".into(), req.action.into(), req.catalog, req.lab, target]);
             return;
@@ -1122,6 +1250,12 @@ impl Dashboard {
                 self.allowed = false;
                 self.notice = "Permission refusée / denied".into();
             }
+            Event::TabUpdate(tabs) => {
+                self.tab_ids = tabs.iter().map(|t| (t.name.clone(), t.tab_id)).collect();
+                let names: Vec<String> = tabs.into_iter().map(|t| t.name).collect();
+                if names == self.tab_names { return false; }
+                self.tabs_changed(names);
+            }
             Event::Timer(_) => {
                 self.timer_armed = false;
                 if self.should_refresh() { self.refresh_with("periodic"); }
@@ -1132,7 +1266,7 @@ impl Dashboard {
                 #[cfg(target_arch = "wasm32")]
                 if code == Some(0) {
                     close_terminal_pane(pane);
-                    if let Some(file) = context.get("layout_file").filter(|f| !f.is_empty()) { self.read_layout(file); }
+                    if let Some(file) = context.get("layout_file").filter(|f| !f.is_empty()) { self.read_layout(file, context.get("tab").map_or("", String::as_str)); }
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 let _ = pane;
@@ -1145,7 +1279,13 @@ impl Dashboard {
             #[cfg(target_arch = "wasm32")]
             Event::RunCommandResult(code, stdout, _, context) if context.get("dashboard").map(String::as_str) == Some("layout") => {
                 if code == Some(0) && stdout.len() < 256 * 1024 {
-                    if let Ok(layout) = String::from_utf8(stdout) { new_tabs_with_layout(&layout); }
+                    if let Ok(layout) = String::from_utf8(stdout) {
+                        // A named tab, so that `s`/`r` find it again instead of opening a duplicate.
+                        let tab = context.get("tab").map_or("", String::as_str);
+                        let named = (!tab.is_empty()).then(|| layout_in_named_tab(&layout, tab)).flatten();
+                        new_tabs_with_layout(named.as_deref().unwrap_or(&layout));
+                        if named.is_some() { self.tab_opened(tab); }
+                    }
                 } else { self.notice = "Layout unavailable / Disposition indisponible".into(); }
                 if let Some(file) = context.get("layout_file") {
                     run_command_with_env_variables_and_cwd(&["rm", "-rf", "--", file.trim_end_matches("/layout.kdl")],
@@ -1297,7 +1437,7 @@ impl Dashboard {
     fn compact_catalogs(&self, frame: &mut Frame, actions: &mut Vec<Intent>, data: &Snapshot, rows: usize, cols: usize, ready: bool) {
         let fr = self.fr();
         let tr = ui::translator(fr);
-        let catalog = self.catalog();
+        let catalog = self.focused_catalog();
             frame.line(tr(" Choisir un catalogue (↑↓ puis Entrée)", " Select a catalog (↑↓ then Enter)"), Style::H2);
             let known: Vec<&Progress> = data.catalogs.iter().filter_map(|c| c.progress.as_ref()).collect();
             let missing = data.catalogs.iter().filter(|c| c.installed && c.progress.is_none()).count();
@@ -1329,15 +1469,18 @@ impl Dashboard {
             if let Some(c) = catalog {
                 frame.line(&ui::clip(&format!("{} {}", tr("Sélection :", "Selected:"), c.title), cols), Style::H3);
                 if !c.description.is_empty() { frame.line(&ui::clip(&c.description, cols), Style::Muted); }
+                if let Some(lab) = &c.active_lab {
+                    frame.line(&ui::clip(&format!("{} {lab}", tr("Lab actif :", "Active lab:")), cols), Style::Warn);
+                }
                 if let Some(git) = &c.git {
                     frame.line(&ui::clip(&format!(" {} : {}", tr("Dernières refs Git locales", "Last fetched Git refs"), git.label(fr)), cols), Style::Muted);
                     frame.line(&ui::clip(&git.check_label(fr), cols), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
                 }
                 Self::act(actions, frame, "U", tr("Vérifier", "Check"), Intent::CheckUpdates, ready && c.installed && c.managed, false);
                 Self::act(actions, frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
-                Self::act(actions, frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                Self::act(actions, frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && c.idle() && data.error.is_none(), false);
                 Self::act(actions, frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
-                Self::act(actions, frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && data.active_lab.is_none() && data.error.is_none(), false);
+                Self::act(actions, frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && c.idle() && data.error.is_none(), false);
                 frame.end_buttons();
             }
     }
@@ -1506,7 +1649,7 @@ impl Dashboard {
         let h = rows.saturating_sub(y + 1);
         let lw = (cols * 11 / 20).clamp(40, cols.saturating_sub(34));
         let rw = cols - lw;
-        let catalog = self.catalog();
+        let catalog = self.focused_catalog();
         let tw = rw.saturating_sub(4);
 
         if self.catalog_view {
@@ -1541,6 +1684,9 @@ impl Dashboard {
                 frame.line(&ui::clip(&c.title, tw), Style::H1);
                 let state = if c.installed { if c.active { tr("actif", "active") } else { tr("installé", "installed") } } else { tr("disponible", "available") };
                 frame.line(&format!("{state}{}", c.progress.as_ref().map(|p| format!(" · {} {}/{}", tr("validés", "passed"), p.passed, p.total)).unwrap_or_default()), Style::Muted);
+                if let Some(lab) = &c.active_lab {
+                    frame.line(&ui::clip(&format!("{} {lab}", tr("Lab actif :", "Active lab:")), tw), Style::Warn);
+                }
                 frame.newline();
                 if !c.description.trim().is_empty() {
                     for part in crate::markdown::wrap_plain(&c.description, tw).into_iter().take(4) { frame.line(&part, Style::Normal); }
@@ -1556,8 +1702,8 @@ impl Dashboard {
                 frame.key_item("i", tr("Installer", "Install"), Self::push(&mut actions, Intent::Request("install")), ready && !c.installed, !c.installed);
                 frame.key_item("a", tr("Activer", "Activate"), Self::push(&mut actions, Intent::Request("use")), ready && managed, false);
                 frame.key_item("U", tr("Vérifier les mises à jour", "Check for updates"), Self::push(&mut actions, Intent::CheckUpdates), ready && managed, false);
-                frame.key_item("u", tr("Mettre à jour", "Update"), Self::push(&mut actions, Intent::Request("update")), ready && managed && data.active_lab.is_none(), false);
-                frame.key_item("d", tr("Retirer", "Remove"), Self::push(&mut actions, Intent::Request("remove")), ready && managed && data.active_lab.is_none(), false);
+                frame.key_item("u", tr("Mettre à jour", "Update"), Self::push(&mut actions, Intent::Request("update")), ready && managed && c.idle(), false);
+                frame.key_item("d", tr("Retirer", "Remove"), Self::push(&mut actions, Intent::Request("remove")), ready && managed && c.idle(), false);
             }
         } else {
             let matches = self.matches();
@@ -1774,7 +1920,7 @@ impl Dashboard {
             (tr(" Confirmer l'action", " Confirm action").into(), Style::H1),
             (format!(" {}", self.request_summary(req, fr)), Style::Normal),
         ];
-        if let Some(c) = self.catalog().filter(|_| !matches!(req.catalog.as_str(), "@resources" | "@quit")) {
+        if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.iter().find(|c| c.id == req.catalog)) {
             out.push((c.repository.clone(), Style::Muted));
             if matches!(req.action, "login" | "logout" | "push") {
                 if let Some(d) = &self.data { out.push((d.account.portal.clone(), Style::Note)); }
@@ -2605,6 +2751,146 @@ mod tests {
         let guide = rows.iter().find(|r| r.contains("Guide :")).unwrap();
         assert!(!guide.contains('▏') && !guide.contains(" | "));
         assert!(guide.contains("(clic : copier)"));
+    }
+
+    fn ready_dashboard() -> Dashboard {
+        Dashboard { allowed: true, lang: "fr".into(), python: "/usr/bin/python3".into(),
+            root: "/tmp".into(), mailbox: "/tmp/boite".into(), ..Dashboard::default() }
+    }
+
+    #[test]
+    fn a_refused_start_reads_the_state_again() {
+        // N26: the lab may have ended elsewhere since the last snapshot. A refused `s`
+        // keeps its reason on screen and reads the state again.
+        let mut d = ready_dashboard();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"Un lab","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}],"active_lab":"a","resume_lab":"a","account":{"state":"unavailable","portal":""},"error":null}"#);
+        assert!(d.data.is_some() && !d.pending);
+        d.request("start");
+        assert!(d.confirmation.is_none(), "an active lab is not started twice");
+        assert!(d.notice.contains("déjà actif"), "{}", d.notice);
+        assert!(d.pending && d.data.is_none(), "the state is read again");
+    }
+
+    #[test]
+    fn a_start_refused_by_the_host_reads_the_state_again() {
+        let mut d = ready_dashboard();
+        d.open_pane(br#"{"schema":1,"accepted":false,"reason":"Un autre lab est actif"}"#);
+        assert_eq!(d.notice, "Un autre lab est actif");
+        assert!(d.pending, "the state is read again after the host refused");
+    }
+
+    /// Lab `a` of catalogue `c`, either idle or active and resumable.
+    fn lab_snapshot(d: &mut Dashboard, active: bool) {
+        let state = if active { r#""active_lab":"a","resume_lab":"a""# } else { r#""active_lab":null,"resume_lab":null"# };
+        d.receive(format!(r#"{{"schema":1,"selected":"c","catalogs":[{{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}}],"labs":[{{"id":"a","title":"Un lab","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}}],{state},"account":{{"state":"unavailable","portal":""}},"error":null}}"#).as_bytes());
+        assert!(d.data.is_some() && !d.pending);
+    }
+
+    #[test]
+    fn a_lab_layout_opens_in_a_tab_named_after_its_catalogue_and_lab() {
+        let layout = "layout {\n    pane split_direction=\"vertical\" {\n        pane\n    }\n}\n";
+        let named = layout_in_named_tab(layout, &lab_tab_name("c", "a")).unwrap();
+        assert!(named.starts_with("layout {\n    tab name=\"a · c\" {\n    pane split_direction"), "{named}");
+        assert!(named.trim_end().ends_with("}\n    }\n}"), "{named}");
+        // A name cannot break out of its KDL string.
+        let odd = layout_in_named_tab(layout, "x\" { pane command=\"rm\\").unwrap();
+        assert!(odd.contains(r#"tab name="x\" { pane command=\"rm\\" {"#), "{odd}");
+        // A layout that already names its tabs is kept; one that cannot be read is not wrapped.
+        let tabs = "layout {\n    tab name=\"t\" {\n        pane\n    }\n}\n";
+        assert_eq!(layout_in_named_tab(tabs, "a · c").as_deref(), Some(tabs));
+        assert!(layout_in_named_tab("pane\n", "a · c").is_none());
+    }
+
+    #[test]
+    fn resuming_a_lab_whose_tab_is_open_goes_to_that_tab() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.tabs_changed(vec!["Tab #1".into(), lab_tab_name("c", "a")]);
+        d.request("resume");
+        assert!(d.confirmation.is_none() && !d.pending, "no second tab is asked for");
+        assert_eq!(d.notice, "► a · c");
+        // Without the tab, resuming asks for a confirmation as before.
+        d.tabs_changed(vec!["Tab #1".into()]);
+        d.request("resume");
+        assert!(d.confirmation.is_some());
+    }
+
+    #[test]
+    fn a_confirmed_clean_closes_the_lab_tab_itself() {
+        // Reported 2026-12-12: `x` answered "close the terminal first", with no way to do
+        // it from the dashboard. Cleaning closes the tab, then cleans.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        d.tab_ids = BTreeMap::from([(tab.clone(), 7)]);
+        d.request("clean");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "clean"), "{}", d.notice);
+        d.confirm();
+        assert!(d.pending, "the clean runs");
+        assert!(!d.tab_names.contains(&tab) && d.tab_ids.is_empty() && d.lab_tabs.is_empty());
+        // Zellij then reports the tab gone: that is not a manual closure.
+        d.tabs_changed(vec!["Tab #1".into()]);
+        assert!(!d.notice.contains("fermé"), "{}", d.notice);
+    }
+
+    #[test]
+    fn a_tab_of_another_catalogue_does_not_stand_for_this_lab() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, false);
+        d.tabs_changed(vec![lab_tab_name("autre", "a")]);
+        d.request("start");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "start" && r.catalog == "c"),
+            "lab `a` of catalogue `autre` is another lab");
+    }
+
+    #[test]
+    fn a_lab_tab_closed_by_hand_is_reported_and_nothing_is_destroyed() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        // A report from before the tab existed does not count as a closure.
+        d.tabs_changed(vec!["Tab #1".into()]);
+        assert!(d.notice.is_empty() && !d.pending);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        assert!(d.notice.is_empty());
+        d.tabs_changed(vec!["Tab #1".into()]);
+        assert!(d.notice.contains("fermé") && d.notice.contains("reprenez-le"), "{}", d.notice);
+        assert!(d.confirmation.is_none(), "closing a tab asks for no destructive action");
+        assert!(d.pending && d.data.is_none(), "the state is read again");
+        assert!(d.lab_tabs.is_empty());
+    }
+
+    #[test]
+    fn a_catalogue_key_acts_on_the_highlighted_catalogue() {
+        // Reported 2026-12-12: `linux` highlighted, `u` updated `ardoise`, opened before.
+        let mut d = ready_dashboard();
+        d.catalog_view = true;
+        d.receive(br#"{"schema":1,"selected":"ardoise","catalogs":[{"id":"ardoise","title":"Ardoise","installed":true,"managed":true,"active":true,"description":"","repository":""},{"id":"linux","title":"Linux","installed":true,"managed":true,"active":false,"description":"","repository":""}],"labs":[],"active_lab":null,"resume_lab":null,"account":{"state":"unavailable","portal":""},"error":null}"#);
+        assert_eq!(d.cursor, 0);
+        assert!(d.key(Key::Down));
+        d.request("update");
+        assert_eq!(d.confirmation.as_ref().map(|r| r.catalog.as_str()), Some("linux"));
+        assert_eq!(d.focused_catalog().map(|c| c.id.as_str()), Some("linux"), "the details show it too");
+    }
+
+    #[test]
+    fn a_catalogue_with_an_active_lab_is_not_updated() {
+        // Reported 2026-12-12: `u` on `linux` was offered while its lab l1-first-terminal
+        // was active, because the check read the catalogue opened before (`ardoise`).
+        let mut d = ready_dashboard();
+        d.catalog_view = true;
+        d.receive(br#"{"schema":1,"selected":"ardoise","catalogs":[{"id":"ardoise","title":"Ardoise","installed":true,"managed":true,"active":true,"description":"","repository":""},{"id":"linux","title":"Linux","installed":true,"managed":true,"active":false,"description":"","repository":"","active_lab":"l1-first-terminal"}],"labs":[],"active_lab":null,"resume_lab":null,"account":{"state":"unavailable","portal":""},"error":null}"#);
+        assert!(d.key(Key::Down));
+        d.request("update");
+        assert!(d.confirmation.is_none(), "the host would refuse it");
+        assert!(d.notice.contains("nettoyez-le d'abord"), "{}", d.notice);
+        // The catalogue opened before has no active lab: it may still be updated.
+        assert!(d.key(Key::Up));
+        d.request("update");
+        assert_eq!(d.confirmation.as_ref().map(|r| r.catalog.as_str()), Some("ardoise"));
     }
 
     #[test]
