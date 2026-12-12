@@ -233,6 +233,9 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
     for entry in entries:
         entry["progress"] = None
         entry["git"] = None
+        # The lab that blocks `update` and `remove` of THIS catalogue: the dashboard
+        # acts on the highlighted catalogue, not only on the one it opened.
+        entry["active_lab"] = None
         root = roots.get(entry["id"])
         if root is None:
             continue
@@ -245,6 +248,7 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
             logger.warning("workspace_catalog_unavailable")
             continue
         entry["progress"] = _progress(items)
+        entry["active_lab"] = _active(root)[0]
         if index is not None:
             index.extend(_search_item(entry["id"], item) for item in items)
         if entry["id"] == selected:
