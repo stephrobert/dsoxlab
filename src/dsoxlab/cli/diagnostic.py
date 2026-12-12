@@ -68,6 +68,7 @@ from ..services.remediation import (
     planifier,
     playbook_du_poste,
     profil_de,
+    restreindre,
     variables_du_poste,
 )
 from ..utils.shell import CommandError, run_command
@@ -460,13 +461,7 @@ def _reparer(
     d'autre n'est lancé, affiché ni annoncé comme à faire.
     """
     actions = _actions(root, report)
-    plan = planifier(report, profil=profil, actions=actions)
-    if seulement is not None:
-        plan = PlanCorrection(
-            sans_sudo=[e for e in plan.sans_sudo if e.cle in seulement],
-            root=[e for e in plan.root if e.cle in seulement],
-            manuelles=[e for e in plan.manuelles if e.cle in seulement],
-        )
+    plan = restreindre(planifier(report, profil=profil, actions=actions), seulement)
     if not plan.executables:
         info(_("fix_rien_a_lancer") if plan.manuelles else _("fix_nothing"))
         return False

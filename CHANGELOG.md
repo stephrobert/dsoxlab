@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-12-12
+
+### Fixed
+
+- **After `reset`, the workspace can resume and clean the lab again**
+  (#469). `reset` dropped the lab's preparation without recording a new one,
+  so the workspace saw an active lab that could not be resumed: `s`, `r` and
+  `x` were all refused, and only `dsoxlab clean` on the command line got out
+  of it. A successful `reset` now leaves the lab active and resumable, like
+  `run`. In the workspace, `s` goes back to the open lab tab, a confirmed `x`
+  closes the tab and cleans, and `s` then offers to start the lab again. A
+  failed `reset` records nothing.
+- **One workspace session, joined by the next `dsoxlab tui`** (#468). The
+  workspace now runs in a Zellij session named `dsoxlab`. A second
+  `dsoxlab tui` started while the first is open joins it ("Resuming the
+  learning workspace that is already open.") instead of opening a second
+  session with its own tabs. A session that has ended is reported and
+  replaced, never reused silently.
+- **The demo lab names its criteria properly** (#472). The criteria of
+  `premiers-pas` are declared with labels: "The word revealed by the hint",
+  and in French « Le mot de l'indice », instead of « le mot de l indice »
+  derived from the test function name. `check` now shows the label of the
+  declared criterion for a guided lab too. The demo's repair messages follow
+  the learner's language: an English-speaking learner read French.
+- **`submit` only suggests `dsoxlab destroy` when the lab has machines**
+  (#470). On a `shell` lab it now ends with "Continue with dsoxlab run <lab>".
+- **The steps of `doctor --fix --zellij` are numbered from 1** (#471). The
+  restricted plan kept the number the step had in the full plan: "Plan: 1
+  step(s)", then "2. …".
+
 ## [0.13.4] - 2026-12-12
 
 ### Fixed

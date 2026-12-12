@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from .. import __version__
@@ -502,9 +502,56 @@ def _read_request(mailbox: Path) -> tuple[str, str, str, str]:
     return action, selected, lab, target
 
 
+#: Le nom de la session Zellij de l'espace de formation : un par compte, puisque
+#: Zellij range ses sessions par utilisateur. Fixe, pour être retrouvé (#468).
+SESSION_ESPACE = "dsoxlab"
+
+
+def etat_de_la_session(liste: str, nom: str) -> Literal["vivante", "morte", "absente"]:
+    """L'état de la session ``nom`` dans la sortie de ``zellij list-sessions -n``.
+
+    Une ligne commence par le nom, puis ``[Created …]`` ; une session morte que
+    Zellij peut ressusciter porte ``EXITED``. Le nom se compare en entier :
+    ``dsoxlab-ancien`` n'est pas ``dsoxlab``.
+    """
+    for ligne in liste.splitlines():
+        champs = ligne.split()
+        if champs and champs[0] == nom:
+            return "morte" if "EXITED" in ligne else "vivante"
+    return "absente"
+
+
+def _etat_de_l_espace(executable: str, env: dict[str, str]) -> Literal["vivante", "morte", "absente"]:
+    """Interroge Zellij. Une liste illisible vaut « absente » : on crée, sans rien détruire."""
+    try:
+        sortie = subprocess.run([executable, "list-sessions", "-n"], env=env, check=False,
+                                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return "absente"
+    return etat_de_la_session(sortie.stdout or "", SESSION_ESPACE)
+
+
 def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
                        selected: str, notice: str, view: str,
                        focus_lab: str) -> tuple[str, str, str, str] | None:
+    # Reprendre plutôt qu'ouvrir une seconde session (#468) : fermer le terminal
+    # laisse la session en arrière-plan, avec l'onglet du lab en cours. En
+    # rouvrir une autre cachait cet onglet et accumulait les sessions.
+    from ..reporting import info
+
+    etat = _etat_de_l_espace(executable, env)
+    if etat == "vivante":
+        info(_("tui_reprise"))
+        result = subprocess.run([executable, "attach", SESSION_ESPACE], env=env, check=False)
+        if result.returncode:
+            raise RuntimeError(_("immersive_failed", code=result.returncode))
+        # La boîte aux lettres est celle de la session reprise, pas la nôtre :
+        # en mode panneaux, les actions n'y passent pas.
+        return None
+    if etat == "morte":
+        # Jamais réutilisée en silence : on le dit, puis on la remplace.
+        info(_("tui_session_remplacee"))
+        subprocess.run([executable, "delete-session", SESSION_ESPACE], env=env, check=False)
     with tempfile.TemporaryDirectory(prefix="dsoxlab-dashboard-") as directory:
         home = Path(directory)
         mailbox = home / "request.json"
@@ -512,8 +559,9 @@ def _dashboard_session(executable: str, plugin: Path, env: dict[str, str],
         layout.write_text(_layout(plugin, mailbox, selected, notice, view=view, focus_lab=focus_lab), encoding="utf-8")
         cfg = immersive.construire_config(SessionSpec(command=[sys.executable]), Path.cwd(), espace=True)
         config.write_text(cfg, encoding="utf-8")
-        result = subprocess.run(immersive.commande_zellij(executable, home, config, layout),
-                                env=env, check=False)
+        result = subprocess.run(
+            immersive.commande_zellij_espace(executable, home, config, layout, SESSION_ESPACE),
+            env=env, check=False)
         if result.returncode:
             raise RuntimeError(_("immersive_failed", code=result.returncode))
         return _read_request(mailbox) if mailbox.is_file() else None

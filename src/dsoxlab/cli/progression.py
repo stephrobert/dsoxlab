@@ -39,6 +39,7 @@ from ..interrupt import (
     Interrupted,
 )
 from ..models.lab import LabDefinition
+from ..models.runtime import RuntimeType
 from ..reporting import (
     console,
     error,
@@ -236,7 +237,7 @@ def _dire_le_score(
                score=score, max_score=max_score))
 
 
-def _cle_de_la_suite(refusee: bool) -> str:
+def _cle_de_la_suite(refusee: bool, machines: bool = True) -> str:
     """Le dernier mot de `submit`, et il ne félicite pas un refus.
 
     AUCUNE COCHE VERTE DERRIÈRE UN REFUS. La 0.7.2 refermait une épreuve
@@ -249,10 +250,16 @@ def _cle_de_la_suite(refusee: bool) -> str:
     Le « tape exit » ne vaut que dans le sous-shell ouvert par `dsoxlab run`,
     donc sur un runtime `shell`. Sur un runtime `vm`, l'apprenant est revenu
     sur son poste : il n'y a aucun sous-shell à fermer, et le message mentirait.
+
+    ``machines`` : le lab tourne sur des machines provisionnées (runtime `vm`).
+    Sans elles, « libérer l'infra avec dsoxlab destroy » n'a rien à libérer, et
+    l'apprenant cherchait quelle infrastructure il avait montée (issue #470).
     """
     if os.environ.get("DSOXLAB_LAB_SESSION"):
         return "submit_exit_cta"
-    return "submit_done_refus" if refusee else "submit_done"
+    if refusee:
+        return "submit_done_refus"
+    return "submit_done" if machines else "submit_done_sans_machine"
 
 
 def _dire_le_verdict(
@@ -352,7 +359,7 @@ def submit(
 
     set_active_lab(root, None)
     console.print()
-    console.print(_(_cle_de_la_suite(refusee)))
+    console.print(_(_cle_de_la_suite(refusee, machines=lab.runtime.type is not RuntimeType.SHELL)))
 
     # LE CODE DE SORTIE DIT LA MÊME CHOSE QUE L'ÉCRAN, et il ne le disait pas.
     # Mesuré avec 0.8.0 sur une épreuve refusée : le refus s'affichait, puis
@@ -857,6 +864,16 @@ def reset(
         from ..services.lab_state import enregistrer_depart
 
         enregistrer_depart(root, lab)
+        # Le lab repart neuf ET préparé, comme après `run` : il redevient donc à
+        # reprendre. Sans cette marque, l'espace de formation lisait un lab actif
+        # sans préparation, et refusait `s`, `r` et `x` : il ne restait que
+        # `dsoxlab clean` en ligne de commande (issue #469). La marque n'est posée
+        # qu'ici, après un reset réussi : un échec part plus bas, sans elle.
+        set_active_lab(root, lab.id)
+        try:
+            reprise.enregistrer(root, lab, target)
+        except (OSError, RuntimeError) as exc:
+            warn(_("resume_marker_error", detail=str(exc)))
         success(_("lab_reset"))
     except Interrupted as exc:
         _interrompu(exc, f"dsoxlab reset {lab.id}")

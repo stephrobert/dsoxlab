@@ -1523,6 +1523,9 @@ hors ligne, elle se tait.
     # Pas de coche verte, et pas d'invitation à enchaîner : l'épreuve est
     # refusée, et le geste attendu est de corriger l'exigence, pas de passer
     # au lab suivant.
+    "tui_reprise": "Reprise de l'espace de formation déjà ouvert.",
+    "tui_session_remplacee": "La session précédente de l'espace de formation était fermée : une nouvelle s'ouvre.",
+    "submit_done_sans_machine": "[bold green]\u2714 Tentative sauvegardée.[/bold green] Vous pouvez enchaîner avec [bold]dsoxlab run <lab>[/bold].",
     "submit_done_refus":  "Tentative enregistrée. Corrigez l'exigence ci-dessus, puis [bold]dsoxlab submit[/bold] à nouveau.",
 
     # ── reset ─────────────────────────────────────────────────────────────────

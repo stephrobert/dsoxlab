@@ -2836,6 +2836,35 @@ mod tests {
     }
 
     #[test]
+    fn after_a_reset_elsewhere_the_workspace_can_still_clean_and_restart_the_lab() {
+        // #469, the course of capture N26 of the video tutorial: `dsoxlab reset` typed in another
+        // terminal, the lab tab still open. Since 0.13.5, reset leaves the lab active AND resumable,
+        // which is the snapshot below. Then: `s` goes back to the open tab, a confirmed `x` closes
+        // the tab and cleans, and once the lab is cleaned `s` asks to start it again.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        d.tab_ids = BTreeMap::from([(tab.clone(), 7)]);
+
+        d.request("start");
+        assert!(d.confirmation.is_none() && d.notice == format!("► {tab}"), "s goes back to the open tab");
+
+        d.request("clean");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "clean"), "x is accepted: {}", d.notice);
+        d.confirm();
+        assert!(!d.tab_names.contains(&tab), "the tab is closed before the clean");
+
+        // The clean ran: the host now reports no active lab.
+        d.pending = false;
+        lab_snapshot(&mut d, false);
+        d.tabs_changed(vec!["Tab #1".into()]);
+        d.request("start");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "start"), "s asks to start: {}", d.notice);
+    }
+
+    #[test]
     fn a_tab_of_another_catalogue_does_not_stand_for_this_lab() {
         let mut d = ready_dashboard();
         lab_snapshot(&mut d, false);

@@ -1,2 +1,9 @@
 title: Premiers pas avec dsoxlab
 description: Parcourir une fois toute la boucle dsoxlab, sur un lab qui parle de dsoxlab.
+criteria:
+  - id: cours
+    label: Le mot du cours
+  - id: mission
+    label: Le mot de la mission
+  - id: indice
+    label: Le mot de l'indice

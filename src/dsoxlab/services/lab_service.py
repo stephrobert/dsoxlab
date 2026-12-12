@@ -175,15 +175,21 @@ class EchecDeTest:
 
     nom: str
     message: str | None = None
+    #: Le libellé du critère déclaré qui couvre ce test, quand le lab en déclare
+    #: (``criteria:``). Il l'emporte sur le nom de la fonction (issue #472).
+    libelle: str | None = None
 
     @property
     def phrase(self) -> str:
-        """Le nom du test, lu comme une phrase.
+        """Le libellé du critère déclaré, sinon le nom du test lu comme une phrase.
 
         Les labs nomment leurs tests en phrases (``test_le_mot_du_cours``)
         précisément pour qu'ils se lisent : il n'y a qu'à retirer le préfixe et
-        les tirets bas.
+        les tirets bas. Mais un nom de fonction ne porte ni accent ni apostrophe :
+        ``test_le_mot_de_l_indice`` donnait « le mot de l indice ».
         """
+        if self.libelle:
+            return self.libelle
         return self.nom.removeprefix("test_").replace("_", " ")
 
 
