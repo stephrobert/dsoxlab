@@ -185,6 +185,19 @@ def commande_zellij(executable: str, dossier: Path, config: Path, disposition: P
             "--layout", str(disposition)]
 
 
+def commande_zellij_espace(executable: str, dossier: Path, config: Path, disposition: Path,
+                           session: str) -> list[str]:
+    """La ligne qui crée la session NOMMÉE de l'espace de formation (issue #468).
+
+    ``--new-session-with-layout`` et non ``--layout`` : avec ``--session``,
+    ``--layout`` ajoute un onglet à une session existante, et refuse de créer
+    celle qui manque (« Session 'x' not found », mesuré sur Zellij 0.45.1). Le
+    nom fixe permet à `dsoxlab tui` de retrouver la session au lancement suivant.
+    """
+    return [executable, "--config-dir", str(dossier), "--config", str(config),
+            "--new-session-with-layout", str(disposition), "--session", session]
+
+
 def verifier(*, espace: bool = False) -> str:
     """Refuser avant le setup si le terminal ne peut pas accueillir l'espace.
 

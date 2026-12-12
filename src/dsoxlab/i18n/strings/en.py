@@ -1500,6 +1500,8 @@ silent.
     "submit_done":         "[bold green]\u2714 Attempt saved.[/bold green] Continue with [bold]dsoxlab run <lab>[/bold] or release the infra with [bold]dsoxlab destroy[/bold].",
     # No green tick, and no invitation to move on: the test is refused, and the
     # expected move is to fix the requirement, not to start the next lab.
+    "tui_reprise": "Resuming the learning workspace that is already open.",
+    "tui_session_remplacee": "The previous learning workspace session had ended: opening a new one.",
     "submit_done_sans_machine": "[bold green]\u2714 Attempt saved.[/bold green] Continue with [bold]dsoxlab run <lab>[/bold].",
     "submit_done_refus":   "Attempt recorded. Fix the requirement above, then [bold]dsoxlab submit[/bold] again.",
 
