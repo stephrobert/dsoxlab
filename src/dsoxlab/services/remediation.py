@@ -99,6 +99,27 @@ PROFILS["tout"] = PROFILS["clients"] | {"terraform", "ansible", "collections"}
 _SOCLE_KVM = frozenset({"kvm", "groupes", "libvirt_pool", "efi"})
 
 
+def restreindre(plan: PlanCorrection, seulement: frozenset[str] | None) -> PlanCorrection:
+    """Le plan réduit aux étapes nommées (``--zellij``), renuméroté à partir de 1.
+
+    Sans renumérotation, l'étape gardait le numéro du plan complet : « Plan : 1
+    étape(s) », puis « 2. … » et « ✔ 2. Installer Zellij » (issue #471).
+    L'apprenant cherchait une étape 1 qui n'était pas là. L'ordre d'origine est
+    gardé entre les trois listes.
+    """
+    if seulement is None:
+        return plan
+    restreint = PlanCorrection(
+        sans_sudo=[e for e in plan.sans_sudo if e.cle in seulement],
+        root=[e for e in plan.root if e.cle in seulement],
+        manuelles=[e for e in plan.manuelles if e.cle in seulement],
+    )
+    gardees = sorted(restreint.sans_sudo + restreint.root + restreint.manuelles, key=lambda e: e.numero)
+    for numero, etape in enumerate(gardees, start=1):
+        etape.numero = numero
+    return restreint
+
+
 def profil_de(*, clients: bool, tout: bool) -> str:
     """Le profil que demandent les options : ``--all`` contient ``--clients``."""
     return "tout" if tout else ("clients" if clients else "socle")
