@@ -38,7 +38,9 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 - **`doctor` n'exige plus de catalogue sur un poste de VM** (#404). Sans
   `meta.yml` mais avec un hyperviseur local qui répond, le poste sert à
   `dsoxlab vm` : l'absence de catalogue s'affiche en information, et
-  `doctor --strict` peut réussir. Sans hyperviseur, elle reste requise.
+  `doctor --strict` peut réussir. Le moyen de commencer reste affiché :
+  « Labs détectés : 0 labs. Pour commencer : dsoxlab demo, ou dsoxlab catalog
+  add linux ». Sans hyperviseur, le catalogue reste requis.
 
 ## [0.13.3] - 2026-12-11
 

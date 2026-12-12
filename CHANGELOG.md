@@ -37,7 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`doctor` no longer requires a catalog on a VM workstation** (#404).
   Without a `meta.yml` but with a working local hypervisor, the computer is
   used by `dsoxlab vm`: the missing catalog is reported as information, and
-  `doctor --strict` can succeed. Without a hypervisor, it stays required.
+  `doctor --strict` can succeed. The way to start stays on screen: "Labs
+  detected: 0 labs. To start: dsoxlab demo, or dsoxlab catalog add linux".
+  Without a hypervisor, the catalog stays required.
 
 ## [0.13.3] - 2026-12-11
 

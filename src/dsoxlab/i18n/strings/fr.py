@@ -1844,6 +1844,7 @@ hors ligne, elle se tait.
     "doctor_tout_pret": 'Tout est prêt. {count} contrôles requis passent.',
     "doctor_tout_pret_1": 'Tout est prêt. 1 contrôle requis passe.',
     "doctor_facultatif_installe": 'Facultatif ici, installé : {items}',
+    "doctor_facultatif_conseil": '{label} : {detail}. Pour commencer : {hint}',
     "doctor_zellij_seul": 'Zellij seul, pour dsoxlab tui (sans sudo) : dsoxlab doctor --fix --zellij',
     "doctor_facultatif_absent": 'Facultatif ici : {items}. Les installer aussi : dsoxlab doctor --fix --clients',
     "doctor_mises_en_garde": '{count} mises en garde sur des lignes vertes : dsoxlab doctor -v',

@@ -132,10 +132,24 @@ def _a_savoir(report: DoctorReport) -> None:
             _commande(check.hint)
 
 
+def conseils_facultatifs(report: DoctorReport, plan: Plan) -> list[Check]:
+    """Les contrôles facultatifs en échec qu'aucune étape ne répare, et qui ont un conseil.
+
+    Sur un poste de VM sans catalogue (#404), « 0 lab » n'est plus requis, mais
+    « dsoxlab demo » reste le premier geste d'un apprenant : le taire laissait un
+    poste neuf sans aucune piste (test de livraison de la 0.13.4).
+    """
+    repares = {c.key for e in [*plan.etapes, *plan.facultatives] for c in e.controles}
+    return [c for c in report.optional if not c.ok and c.hint and c.key not in repares]
+
+
 def _facultatifs(report: DoctorReport, plan: Plan) -> None:
     installes = [c for c in report.optional if c.ok]
     if installes:
         _resume_long(_("doctor_facultatif_installe", items=_resume_court(installes)))
+    for check in conseils_facultatifs(report, plan):
+        _ligne(_("doctor_facultatif_conseil", label=check.label, detail=check.detail,
+                 hint=check.hint), style="dim")
     if plan.facultatives:
         noms = ", ".join(e.controles[0].label for e in plan.facultatives)
         _ligne(_("doctor_facultatif_absent", items=noms), style="dim")
