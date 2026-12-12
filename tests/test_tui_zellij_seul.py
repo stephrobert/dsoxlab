@@ -232,6 +232,7 @@ def test_tui_lance_zellij_avec_son_dossier_de_config(
 
     class Fini:
         returncode = 0
+        stdout = ""
 
     def run(argv: list[str], **kwargs: object) -> Fini:
         lancements.append(list(argv))
@@ -242,11 +243,12 @@ def test_tui_lance_zellij_avec_son_dossier_de_config(
 
     workspace._dashboard_session("zellij", tmp_path / "ui.wasm", {}, "", "", "catalogs", "")
 
-    assert len(lancements) == 1
-    argv = lancements[0]
+    # Depuis #468 : la liste des sessions d'abord, puis la création de la session nommée.
+    assert lancements[0][1:] == ["list-sessions", "-n"]
+    argv = lancements[-1]
     assert "--config-dir" in argv
     dossier = Path(argv[argv.index("--config-dir") + 1])
-    assert Path(argv[argv.index("--layout") + 1]).parent == dossier
+    assert Path(argv[argv.index("--new-session-with-layout") + 1]).parent == dossier
 
 
 def test_doctor_propose_zellij_seul_quand_il_manque(monkeypatch: pytest.MonkeyPatch) -> None:
