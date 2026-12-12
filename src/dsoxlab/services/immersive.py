@@ -215,7 +215,27 @@ def verifier(*, espace: bool = False) -> str:
         raise RuntimeError(_(f"{prefixe}_nested"))
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise RuntimeError(_(f"{prefixe}_tty"))
+    _exiger_version_minimale(executable, prefixe)
     return executable
+
+
+def _exiger_version_minimale(executable: str, prefixe: str) -> None:
+    """Refuser un Zellij antérieur à la version minimale (0.45.1).
+
+    Une version illisible ne bloque pas : on ne refuse pas l'espace sur une mesure
+    qui n'a pas eu lieu. `doctor` la signale, lui, en « non mesuré ».
+    """
+    from .doctor_controles.remedes import ZELLIJ_MINIMUM, ZELLIJ_MINIMUM_TEXTE, lire_version_zellij
+
+    try:
+        sortie = subprocess.run([executable, "--version"], check=False, capture_output=True,
+                                text=True, timeout=10).stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    version = lire_version_zellij(sortie)
+    if version is not None and version < ZELLIJ_MINIMUM:
+        raise RuntimeError(_(f"{prefixe}_zellij_trop_ancien", version=".".join(map(str, version)),
+                             minimum=ZELLIJ_MINIMUM_TEXTE))
 
 
 def verifier_lab(lab: LabDefinition) -> str:

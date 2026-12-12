@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,12 +54,12 @@ TAB_ACTIONS = frozenset({"start", "resume"})
 # resolved again by `ressources.commande` at execution.
 RESOURCE_ACTIONS = frozenset({"resource_stop", "resource_pause", "resource_start", "resource_destroy"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) \
+                     "clean", "reset", "submit", "guide", "login", "logout", "push", "install_external", "update_all"}) \
     | ADMIN_ACTIONS | RESOURCE_ACTIONS
 PANE_ACTIONS = ACTIONS
 # In a pane, a quiet success closes the pane by itself. These ones always wait for
 # Enter: the output is what the learner came for (receipt, diagnosis, trace, results).
-_LIRE_AVANT_FERMER = frozenset({"push", "doctor", "support", "show_log", "update", "update_all", "guide"})
+_LIRE_AVANT_FERMER = frozenset({"push", "submit", "doctor", "support", "show_log", "update", "update_all", "guide"})
 
 
 class _Panneau:
@@ -308,6 +309,15 @@ def _lab_command(action: str, root: Path, lab_id: str,
         return ["resume", lab_id, "--immersive", *options]
     if action == "clean":
         return _clean_command(root, labs[lab_id], active, resumable)
+    if action == "submit":
+        # The lab the workspace prepared, as for clean (#477). submit asks nothing:
+        # the dashboard's confirmation is the only one.
+        command = _clean_command(root, labs[lab_id], active, resumable)
+        return ["submit", *command[1:]]
+    if action == "reset":
+        # Same condition as clean: only the lab the workspace prepared (#476). The
+        # dashboard already asked, with its warning: no second prompt in the pane.
+        return ["reset", *_clean_command(root, labs[lab_id], active, resumable)[1:], "--yes"]
     if action == "guide":
         if labs[lab_id].feedback_policy == "verdict":
             raise ValueError(_("workspace_guide_restricted"))
@@ -351,7 +361,7 @@ def _special_command(action: str, selected: str, lab_id: str, target: str) -> li
     return ["catalog", command]
 
 
-def _admin_command(action: str, selected: str, item: str) -> list[str]:
+def _admin_command(action: str, selected: str, item: str, value: str = "") -> list[str]:
     if selected != "@admin":
         raise ValueError(_("workspace_bad_action"))
     if action == "show_log":
@@ -361,7 +371,7 @@ def _admin_command(action: str, selected: str, item: str) -> list[str]:
             active, _resume = _active(root)
             if active and not any(lab.id == active and lab.feedback_policy != "verdict" for lab in _offered(root)):
                 raise ValueError(_("workspace_guide_restricted"))
-    argv = workspace_admin.command(action, item)
+    argv = workspace_admin.command(action, item, value)
     if argv is None:
         raise ValueError(_("workspace_bad_action"))
     return argv
@@ -369,10 +379,11 @@ def _admin_command(action: str, selected: str, item: str) -> list[str]:
 
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
-    if action not in ACTIONS or (target and action != "start"):
+    # The target is a machine for `start`, and a chosen value for `config_edit` (#481).
+    if action not in ACTIONS or (target and action not in {"start", "config_edit"}):
         raise ValueError(_("workspace_bad_action"))
     if action in ADMIN_ACTIONS:
-        return _admin_command(action, selected, lab_id)
+        return _admin_command(action, selected, lab_id, target)
     if action in RESOURCE_ACTIONS:
         if selected != "@resources":
             raise ValueError(_("workspace_bad_action"))
@@ -411,6 +422,14 @@ def pane_command(action: str, selected: str, lab_id: str = "", target: str = "")
         raise ValueError(_("workspace_bad_action"))
     argv = command_for(action, selected, lab_id, target)  # refuse early, before any pane
     env = f"os.environ['DSOXLAB_LANG']={langue_a_transmettre()!r}; "
+    if action == "reset":
+        # Reset, then resume in the same pane: the resume hands its layout back, and
+        # the dashboard reopens the lab tab on the lab just reset (#476).
+        layout_file = str(Path(tempfile.mkdtemp(prefix="dsoxlab-tab-")) / "layout.kdl")
+        env += f"os.environ['DSOXLAB_IMMERSIVE_LAYOUT_FILE']={layout_file!r}; "
+        code = f"import os, sys; {env}from dsoxlab.services.workspace import pane_reset; pane_reset(*sys.argv[1:])"
+        return {"schema": 1, "accepted": True, "title": f"reset {lab_id}",
+                "layout_file": layout_file, "argv": [sys.executable, "-c", code, selected, lab_id, target]}
     if action not in TAB_ACTIONS:
         code = f"import os, sys; {env}from dsoxlab.services.workspace import pane_run; pane_run(*sys.argv[1:])"
         return {"schema": 1, "accepted": True, "title": f"{action} {lab_id or selected}".strip(),
@@ -438,6 +457,33 @@ def pane_run(action: str, selected: str, lab_id: str = "", target: str = "") -> 
         input(_("workspace_return"))
         raise SystemExit(1) from None
     raise SystemExit(_Panneau.code)
+
+
+def pane_reset(selected: str, lab_id: str, target: str = "") -> None:
+    """Reset the lab, then resume it: its layout file reopens the lab tab (#476).
+
+    A failed reset stops there and stays on screen; nothing is resumed on a lab
+    whose reset did not finish.
+    """
+    _Panneau.actif = True
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    try:
+        argv = command_for("reset", selected, lab_id, target)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(_("workspace_refused", detail=str(exc)))
+        input(_("workspace_return"))
+        raise SystemExit(1) from None
+    result = subprocess.run([*cli, *argv], env={**os.environ}, check=False)
+    if result.returncode:
+        _pause("reset", True)
+        raise SystemExit(result.returncode)
+    try:
+        resume = command_for("resume", selected, lab_id)
+    except ValueError as exc:
+        print(_("workspace_refused", detail=str(exc)))
+        input(_("workspace_return"))
+        raise SystemExit(1) from None
+    raise SystemExit(subprocess.run([*cli, *resume], env={**os.environ}, check=False).returncode)
 
 
 def _pane_answer(action: str, selected: str, lab_id: str, target: str) -> dict[str, Any]:
@@ -642,7 +688,7 @@ def _update_all(env: dict[str, str]) -> str:
 
 
 def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
-    if action == "config_edit":
+    if action == "config_edit" and "--" not in argv:
         raw = input(_("workspace_setting_value", setting=argv[-1])).strip()
         if not raw:
             return _("workspace_cancelled")
@@ -717,7 +763,7 @@ def _execute_lab(action: str, argv: list[str], env: dict[str, str]) -> tuple[str
 def _next_view(action: str, lab: str, view: str, focus: str) -> tuple[str, str]:
     if action in ADMIN_ACTIONS:
         return ("logs" if action in {"show_log", "doctor", "support"} else "settings"), focus
-    if action in {"start", "resume", "clean", "guide"}:
+    if action in {"start", "resume", "clean", "reset", "submit", "guide"}:
         return "labs", lab
     if action in {"install", "install_external", "update", "update_all", "remove", "use"}:
         return "catalogs", ""
@@ -747,7 +793,35 @@ def _handle_request(
     return selected, notice, view, focus_lab
 
 
+def _rejoindre_depuis_zellij() -> None:
+    """Lancé dans une session Zellij : rejoindre l'espace au lieu de refuser (#475).
+
+    Dans la session de l'espace, on revient au tableau de bord (premier onglet). Dans une
+    autre session, on bascule sur l'espace s'il est ouvert. Sans espace ouvert, ou si la
+    bascule échoue (Zellij antérieur à 0.44), le refus dit quoi faire.
+    """
+    from ..reporting import info
+
+    executable = shutil.which("zellij")
+    if executable is None:
+        raise RuntimeError(_("tui_missing"))
+    env = dict(os.environ)
+    if env.get("ZELLIJ_SESSION_NAME") == SESSION_ESPACE:
+        subprocess.run([executable, "action", "go-to-tab", "1"], env=env, check=False)
+        info(_("tui_deja_dans_l_espace"))
+        return
+    if _etat_de_l_espace(executable, env) != "vivante":
+        raise RuntimeError(_("tui_nested_sans_espace"))
+    bascule = subprocess.run([executable, "action", "switch-session", SESSION_ESPACE],
+                             env=env, check=False)
+    if bascule.returncode:
+        raise RuntimeError(_("tui_nested"))
+
+
 def ouvrir() -> None:
+    if os.environ.get("ZELLIJ") and not os.environ.get(immersive.VARIABLE_FICHIER_DISPOSITION):
+        _rejoindre_depuis_zellij()
+        return
     executable = immersive.verifier(espace=True)
     plugin = immersive.plugin_experimental()
     if plugin is None:

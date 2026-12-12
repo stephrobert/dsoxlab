@@ -20,8 +20,8 @@
 │                                                                ││  s  Lancer le lab                                  │
 │                                                                ││  r  Reprendre                                      │
 │                                                                ││  x  Nettoyer                                       │
-│                                                                ││                                                    │
-│                                                                ││                                                    │
+│                                                                ││  z  Remettre à zéro                                │
+│                                                                ││  v  Soumettre                                      │
 │                                                                ││                                                    │
 │                                                                ││                                                    │
 │                                                                ││                                                    │
@@ -58,8 +58,8 @@
 │                                                     ││  s  Lancer le lab                         │
 │                                                     ││  r  Reprendre                             │
 │                                                     ││  x  Nettoyer                              │
-│                                                     ││                                           │
-│                                                     ││                                           │
+│                                                     ││  z  Remettre à zéro                       │
+│                                                     ││  v  Soumettre                             │
 │                                                     ││                                           │
 │                                                     ││                                           │
 │                                                     ││                                           │
@@ -82,10 +82,10 @@
 ✗   40/100  DEMONSTRATION Permissions et utilisateurs
 ○        —  DEMONSTRATION Gestion des paquets
  linux / l1 · B1 · lab · 30m
- s  Lancer  r  Reprendre  x  Nettoyer
+ s  Lancer  r  Reprendre  x  Nettoyer  z  Remettre à zéro
+ v  Soumettre
  ● Connecté
  l  Connexion  p  Envoyer  o  Déconnexion
-
 
 
 
@@ -105,9 +105,9 @@
 ✓  100/100  DEMONSTRATION Services systemd
  linux / l1 · B1 · lab · 30m
  s  Lancer  r  Reprendre  x  Nettoyer
+ z  Remettre à zéro  v  Soumettre
  ● Connecté
  l  Connexion  p  Envoyer  o  Déconnexion
-
  ↑↓  Choisir   Entrée  Ouvrir   q  Quitter
 
 ### dashboard catalogs 120x36

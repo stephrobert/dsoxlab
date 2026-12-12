@@ -520,3 +520,116 @@ def test_le_tableau_de_bord_connait_son_plugin_pour_ouvrir_l_aide(tmp_path: Path
     from dsoxlab import __version__
 
     assert f'version "{__version__}"' in text
+
+
+# ── #476 : remettre un lab à zéro depuis l'espace, sans second terminal ─────────────
+# Le tutoriel vidéo v2 (S04B, capture N26) faisait taper `dsoxlab reset` dans une autre
+# fenêtre de terminal, faute de touche, puis fermer l'onglet du lab par x.
+
+def test_reset_is_a_workspace_action_for_the_active_lab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "reset" in workspace.ACTIONS
+    _a_lab_is_active(tmp_path, monkeypatch)
+    assert workspace.command_for("reset", "demo", "lab") == ["reset", "lab", "--lab-home", str(tmp_path), "--yes"]
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    with pytest.raises(ValueError):
+        workspace.command_for("reset", "demo", "lab")
+
+
+def test_pane_reset_hands_a_layout_back_to_reopen_the_lab_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _a_lab_is_active(tmp_path, monkeypatch)
+    answer = workspace.pane_command("reset", "demo", "lab")
+    assert answer["accepted"] is True
+    layout = Path(answer["layout_file"])
+    assert layout.parent.is_dir() and answer["layout_file"] in answer["argv"][2]
+    assert "pane_reset" in answer["argv"][2]
+
+
+def test_pane_reset_resets_then_resumes_in_the_same_pane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _a_lab_is_active(tmp_path, monkeypatch)
+    joues: list[list[str]] = []
+
+    def run(argv: list[str], **_kw: object) -> SimpleNamespace:
+        joues.append(argv[3:])
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(workspace.subprocess, "run", run)
+    with pytest.raises(SystemExit) as stop:
+        workspace.pane_reset("demo", "lab")
+    assert stop.value.code == 0
+    assert joues[0][:2] == ["reset", "lab"] and joues[0][-1] == "--yes"
+    assert joues[1][:3] == ["resume", "lab", "--immersive"]
+
+
+def test_a_failed_reset_does_not_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _a_lab_is_active(tmp_path, monkeypatch)
+    joues: list[list[str]] = []
+    monkeypatch.setattr(workspace.subprocess, "run",
+                        lambda argv, **_kw: joues.append(argv[3:]) or SimpleNamespace(returncode=2))
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    with pytest.raises(SystemExit) as stop:
+        workspace.pane_reset("demo", "lab")
+    assert stop.value.code == 2
+    assert len(joues) == 1 and joues[0][0] == "reset"
+
+
+# ── #477 : soumettre le lab depuis l'espace ───────────────────────────────────────
+# Le tutoriel vidéo v2 (S04-09) disait « Submit, lui, n'a pas de touche ».
+
+def test_submit_is_a_workspace_action_for_the_active_lab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "submit" in workspace.ACTIONS
+    _a_lab_is_active(tmp_path, monkeypatch)
+    assert workspace.command_for("submit", "demo", "lab") == ["submit", "lab", "--lab-home", str(tmp_path)]
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    with pytest.raises(ValueError):
+        workspace.command_for("submit", "demo", "lab")
+
+
+def test_the_submit_verdict_waits_for_enter() -> None:
+    assert "submit" in workspace._LIRE_AVANT_FERMER
+
+
+# --- #481 : un réglage à choix fermé se choisit dans une liste, il ne se tape pas ---
+
+
+def _vraies_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    for env in ("DSOXLAB_LOG", "DSOXLAB_ANSIBLE_VERBOSITY", "DSOXLAB_IMMERSIVE_MOUSE",
+                "DSOXLAB_REFRESH_INTERVAL", "DSOXLAB_CATALOG_CHECK_UPDATES"):
+        monkeypatch.delenv(env, raising=False)
+
+
+def test_the_projection_lists_the_values_of_a_closed_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _vraies_preferences(tmp_path, monkeypatch)
+    rows = {row["key"]: row for row in workspace.workspace_admin.projection()["settings"]}
+    assert rows["logging.level"]["choices"] == ["debug", "info", "warning", "error"]
+    assert rows["interface.mouse"]["choices"] == ["true", "false"]
+    assert rows["ansible.verbosity"]["choices"] == ["0", "1", "2", "3"]
+    # A wide range stays typed: a list of 3601 values is not a choice.
+    assert rows["interface.refresh_interval_seconds"]["choices"] == []
+
+
+def test_a_chosen_value_is_applied_without_any_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _vraies_preferences(tmp_path, monkeypatch)
+    argv = workspace.command_for("config_edit", "@admin", "logging.level", "debug")
+    assert argv == ["config", "set", "--", "logging.level", "debug"]
+    monkeypatch.setattr("builtins.input", lambda prompt="": pytest.fail("no prompt for a chosen value"))
+    monkeypatch.setattr(workspace._Panneau, "actif", True)  # a pane: a quiet success closes it
+    workspace._execute_admin("config_edit", argv, {**__import__("os").environ})
+    assert workspace.workspace_admin.preference_module().get("logging.level") == "debug"
+
+
+def test_a_value_outside_the_list_is_refused_before_any_pane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _vraies_preferences(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        workspace.command_for("config_edit", "@admin", "logging.level", "bavard")
+    with pytest.raises(ValueError):
+        workspace.pane_command("config_edit", "@admin", "logging.level", "bavard")
+    # A target stays refused on every other admin action.
+    with pytest.raises(ValueError):
+        workspace.command_for("config_reset", "@admin", "logging.level", "debug")
+
+
+def test_a_chosen_value_runs_in_a_pane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _vraies_preferences(tmp_path, monkeypatch)
+    answer = workspace.pane_command("config_edit", "@admin", "interface.mouse", "false")
+    assert answer["accepted"] is True and answer["argv"][-1] == "false"

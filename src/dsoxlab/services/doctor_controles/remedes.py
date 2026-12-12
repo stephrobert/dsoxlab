@@ -235,6 +235,24 @@ def _docker(s: Systeme, v: dict[str, str]) -> Remede:
 #: 0.46.1 ce jour-là, n'a pas été jouée : on épingle la combinaison testée.
 VERSION_ZELLIJ = "0.45.1"
 
+#: La plus ancienne version que dsoxlab accepte, décidée par Stéphane le
+#: 2026-12-12. En dessous, `doctor` signale Zellij en échec, et `tui` comme
+#: `--immersive` refusent de démarrer. `zellij action switch-session` (#475)
+#: n'existe pas en 0.43.1.
+ZELLIJ_MINIMUM = (0, 45, 1)
+ZELLIJ_MINIMUM_TEXTE = ".".join(str(n) for n in ZELLIJ_MINIMUM)
+
+
+def lire_version_zellij(sortie: str) -> tuple[int, int, int] | None:
+    """« zellij 0.45.1 » donne (0, 45, 1) ; une sortie sans version lisible donne None."""
+    import re
+
+    trouve = re.search(r"(\d+)\.(\d+)\.(\d+)", sortie)
+    if trouve is None:
+        return None
+    majeure, mineure, correctif = (int(n) for n in trouve.groups())
+    return majeure, mineure, correctif
+
 _ZELLIJ_ARCHIVE = "zellij-$(uname -m)-unknown-linux-musl"
 _ZELLIJ_URL = f"https://github.com/zellij-org/zellij/releases/download/v{VERSION_ZELLIJ}"
 

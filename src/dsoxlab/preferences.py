@@ -36,6 +36,21 @@ SETTINGS = {
 }
 
 
+# Au-delà de ce nombre de valeurs, un entier se tape : une liste trop longue n'est plus un choix.
+_CHOIX_MAX = 10
+
+
+def choix(key: str) -> list[str]:
+    """Les valeurs possibles d'un réglage à choix fermé, vide s'il se tape (#481)."""
+    setting = SETTINGS[key]
+    if type(setting.default) is bool:
+        return ["true", "false"]
+    if type(setting.default) is int:
+        low, high = setting.bounds
+        return [str(i) for i in range(low, high + 1)] if high - low < _CHOIX_MAX else []
+    return list(setting.choices)
+
+
 def chemin() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME")
     return (Path(base).expanduser() if base else Path.home() / ".config") / "dsoxlab" / "config.toml"
