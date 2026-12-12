@@ -9,6 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.6] - 2026-12-12
+
+### Added
+
+- **`z` resets the lab from the workspace** (#476). It used to take a second
+  terminal and `dsoxlab reset`. After a confirmation that warns the local work
+  is removed, the lab tab closes, the lab is reset, and its tab reopens on the
+  lab just reset.
+- **`v` submits the active lab** (#477), after a confirmation. The results
+  stay on screen until Enter.
+- **The provider of a catalog that declares several is chosen from the
+  workspace** (#480). The catalog details show the provider in use, and `m`
+  picks one of the declared providers, applied by `use --provider`. `s` on a
+  VM lab of a catalog with no provider chosen offers that choice first,
+  instead of a start that failed in its pane.
+- **The language is a workstation setting, `interface.lang`** (#482):
+  `auto`, `fr` or `en`. `DSOXLAB_LANG` and `use --lang` (one catalog) still
+  win over it; it wins over the system locale. Chosen in the workspace's
+  Settings, it switches the dashboard at once.
+
+### Changed
+
+- **F10 asks before quitting when a program still runs in a lab terminal**
+  (#479). F10 quit at once, and an editor left open lost what it had not
+  saved. It now names the program and the lab ("nano is still running in the
+  lab …") and waits for Enter; with idle shells it still quits at once. On a VM
+  lab, a program running on the remote machine is not seen: only the local
+  `ssh` is.
+- **Closed-list settings are chosen with ↑ ↓ instead of typed** (#481):
+  `logging.level`, `interface.mouse`, `catalogs.check_updates`,
+  `ansible.verbosity` and the new `interface.lang`. Wide integer ranges are
+  still typed.
+- **Zellij 0.45.1 is the minimum** for the workspace. `dsoxlab tui` refuses an
+  older Zellij with the reason, and `doctor` reports it with its remedy. An
+  unreadable version is reported as unknown, never as fine.
+
+### Fixed
+
+- **`dsoxlab tui` started inside a Zellij session joins the workspace**
+  (#475) instead of refusing: inside the workspace session it goes back to the
+  dashboard tab; from another session it switches to the workspace when it is
+  open, and says what to do otherwise.
+- **`r` on the Catalogs screen resumes the active lab** (#478) instead of
+  refusing with "This lab is not the active environment".
+
 ## [0.13.5] - 2026-12-12
 
 ### Fixed

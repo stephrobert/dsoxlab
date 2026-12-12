@@ -45,10 +45,10 @@ L'espace de formation s'ouvre sur six onglets :
 
 | Onglet | À quoi il sert |
 |---|---|
-| `1` Catalogues | choisir une formation : `i` l'installe, `a` l'active, `u` la met à jour |
-| `2` Labs | les labs de la formation active : `s` lance un lab, `r` reprend le lab en cours |
+| `1` Catalogues | choisir une formation : `i` l'installe, `a` l'active, `u` la met à jour. Si elle propose plusieurs providers, `m` choisit celui où tournent ses machines |
+| `2` Labs | les labs de la formation active : `s` lance un lab, `r` reprend le lab en cours, `v` le soumet, `z` le remet à zéro, `x` le nettoie |
 | `3` Recherche | chercher un lab dans tous les catalogues installés, avec `/` |
-| `4` Paramètres | vos préférences |
+| `4` Paramètres | vos préférences, dont la langue. `Entrée` modifie la valeur : `↑` `↓` la choisit quand la liste est fermée |
 | `5` Journaux | les traces des préparations de machines, utiles en cas de souci |
 | `6` Ressources | l'état du poste en jauges (CPU, mémoire, charge, disques), puis les machines et conteneurs que dsoxlab y fait tourner, tous catalogues confondus. `↑` `↓` choisit une ressource, `a` l'arrête, `p` la met en pause, `s` la démarre, `d` la détruit après confirmation. `R` actualise, `Esc` ferme |
 
@@ -199,7 +199,7 @@ Chaque lab ouvert depuis l'espace de formation a son onglet.
 |---|---|
 | Alt+q | revenir à l'espace de formation ; le lab reste ouvert |
 | Alt+w | fermer l'onglet du lab |
-| F10 | quitter DSOXLab |
+| F10 | quitter DSOXLab. Si un programme tourne encore dans un terminal de lab (un éditeur, par exemple), DSOXLab le nomme et demande confirmation |
 
 ## Votre compte
 

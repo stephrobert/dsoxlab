@@ -633,3 +633,40 @@ def test_a_chosen_value_runs_in_a_pane(tmp_path: Path, monkeypatch: pytest.Monke
     _vraies_preferences(tmp_path, monkeypatch)
     answer = workspace.pane_command("config_edit", "@admin", "interface.mouse", "false")
     assert answer["accepted"] is True and answer["argv"][-1] == "false"
+
+
+# --- #480 : choisir le provider d'un catalogue qui en déclare plusieurs ---
+
+
+def _depot_deux_providers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "meta.yml").write_text(
+        "repo:\n  id: deux\n  category: d\ninfra:\n  provider: [kvm, incus]\n  hosts:\n    - name: h.lab\n",
+        encoding="utf-8")
+    monkeypatch.delenv("DSOXLAB_PROVIDER", raising=False)
+    monkeypatch.setattr(workspace, "_catalogs", lambda: ([_entry()], {"demo": tmp_path}))
+    monkeypatch.setattr(workspace, "_active", lambda root: (None, None))
+    return tmp_path
+
+
+def test_the_snapshot_says_which_providers_a_catalog_offers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _depot_deux_providers(tmp_path, monkeypatch)
+    assert workspace._providers(root) == ("", ["kvm", "incus"])
+    (root / ".dsoxlab-context.json").write_text(json.dumps({"active_provider": "incus"}), encoding="utf-8")
+    assert workspace._providers(root) == ("incus", ["kvm", "incus"])
+
+
+def test_a_catalog_without_infra_offers_no_provider(tmp_path: Path) -> None:
+    (tmp_path / "meta.yml").write_text("repo:\n  id: rien\n  category: d\n", encoding="utf-8")
+    assert workspace._providers(tmp_path) == ("", [])
+
+
+def test_the_provider_is_chosen_among_the_declared_ones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _depot_deux_providers(tmp_path, monkeypatch)
+    assert workspace.command_for("provider", "demo", "", "incus") == [
+        "use", "--provider", "incus", "--lab-home", str(root)]
+    with pytest.raises(ValueError):
+        workspace.command_for("provider", "demo", "", "outscale")
+    with pytest.raises(ValueError):
+        workspace.command_for("provider", "demo", "", "")
+    answer = workspace.pane_command("provider", "demo", "", "kvm")
+    assert answer["accepted"] is True and answer["argv"][-1] == "kvm"

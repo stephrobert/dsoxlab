@@ -129,10 +129,13 @@ def _touches_du_lab(commande: str, spec: SessionSpec, root: Path) -> str:
 
 
 #: L'espace de formation : plusieurs labs partagent la session, chacun dans son onglet.
-#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab, F10
-#: quitte Zellij. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
+#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab. F10
+#: demande au tableau de bord de quitter (#479) : il quitte aussitôt si aucun programme ne
+#: tourne dans un terminal de lab, sinon il demande confirmation en le nommant. Le message
+#: n'a pas d'adresse : Zellij le diffuse à tous les plugins, et seul le tableau de bord le
+#: traite. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
 _TOUCHES_DE_L_ESPACE = (
-    '        bind "F10" { Quit; }\n'
+    '        bind "F10" { MessagePlugin { name "dsoxlab_quit"; }; }\n'
     '        bind "Alt q" "F2" { GoToTab 1; }\n'
     '        bind "Alt w" { CloseTab; }\n'
 )

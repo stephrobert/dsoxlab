@@ -54,7 +54,8 @@ TAB_ACTIONS = frozenset({"start", "resume"})
 # resolved again by `ressources.commande` at execution.
 RESOURCE_ACTIONS = frozenset({"resource_stop", "resource_pause", "resource_start", "resource_destroy"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "reset", "submit", "guide", "login", "logout", "push", "install_external", "update_all"}) \
+                     "clean", "reset", "submit", "guide", "login", "logout", "push", "install_external", "update_all",
+                     "provider"}) \
     | ADMIN_ACTIONS | RESOURCE_ACTIONS
 PANE_ACTIONS = ACTIONS
 # In a pane, a quiet success closes the pane by itself. These ones always wait for
@@ -222,6 +223,21 @@ def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _providers(root: Path) -> tuple[str, list[str]]:
+    """The provider in use and the declared candidates, from `meta.yml` (#480).
+
+    The candidates list is empty when the catalog declares one provider, or none:
+    there is nothing to choose. The provider is empty while none is resolved.
+    """
+    try:
+        meta = read_repo_metadata(root)
+    except Exception:  # noqa: BLE001 — an unreadable meta.yml offers no choice
+        return "", []
+    if meta is None or meta.infra is None:
+        return "", []
+    return meta.infra.provider or "", list(meta.infra.providers_available)
+
+
 def _search_item(catalog_id: str, item: dict[str, Any]) -> dict[str, Any]:
     """Compact cross-catalogue index: no runtime credentials or test details."""
     fields = ("id", "title", "section", "level", "kind", "skills", "difficulty", "state")
@@ -237,9 +253,11 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
         # The lab that blocks `update` and `remove` of THIS catalogue: the dashboard
         # acts on the highlighted catalogue, not only on the one it opened.
         entry["active_lab"] = None
+        entry["provider"], entry["providers"] = "", []
         root = roots.get(entry["id"])
         if root is None:
             continue
+        entry["provider"], entry["providers"] = _providers(root)
         if entry["managed"]:
             entry["git"] = catalog_status.status(root)
         try:
@@ -377,19 +395,31 @@ def _admin_command(action: str, selected: str, item: str, value: str = "") -> li
     return argv
 
 
+def _provider_command(root: Path, target: str) -> list[str]:
+    """Only one of the providers the catalog declares (#480); `use --provider` decides the rest."""
+    if not target or target not in _providers(root)[1]:
+        raise ValueError(_("workspace_bad_action"))
+    return ["use", "--provider", target, "--lab-home", str(root)]
+
+
+def _resource_command(action: str, selected: str, item: str) -> list[str]:
+    if selected != "@resources":
+        raise ValueError(_("workspace_bad_action"))
+    from . import ressources
+
+    return ressources.commande(action, item)
+
+
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
-    # The target is a machine for `start`, and a chosen value for `config_edit` (#481).
-    if action not in ACTIONS or (target and action not in {"start", "config_edit"}):
+    # The target is a machine for `start`, a chosen value for `config_edit` (#481),
+    # and a provider for `provider` (#480).
+    if action not in ACTIONS or (target and action not in {"start", "config_edit", "provider"}):
         raise ValueError(_("workspace_bad_action"))
     if action in ADMIN_ACTIONS:
         return _admin_command(action, selected, lab_id, target)
     if action in RESOURCE_ACTIONS:
-        if selected != "@resources":
-            raise ValueError(_("workspace_bad_action"))
-        from . import ressources
-
-        return ressources.commande(action, lab_id)
+        return _resource_command(action, selected, lab_id)
     if action in {"install_external", "update_all"}:
         return _special_command(action, selected, lab_id, target)
     entries, roots = _catalogs()
@@ -403,6 +433,8 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     root = roots.get(selected)
     if root is None:
         raise ValueError(_("workspace_install_first"))
+    if action == "provider":
+        return _provider_command(root, target)
     active, resumable = _active(root)
     if action in {"update", "remove", "use"}:
         return _catalog_command(action, selected, entry, active)
@@ -908,15 +940,74 @@ def _resources() -> dict[str, Any]:
     return {**inventaire.en_json(), "markdown": ressources.en_markdown(inventaire)}
 
 
+#: The variable a lab terminal carries (`shell.py`, `vm.py`): it names the lab.
+_VARIABLE_DU_LAB = b"DSOXLAB_LAB_SESSION="
+_SHELLS = frozenset({"bash", "zsh", "sh", "dash", "fish", "ksh"})
+
+
+def _stat(entree: Path) -> tuple[str, int, int, int] | None:
+    """(comm, ppid, pgrp, tpgid) of a process, or None when it cannot be read."""
+    try:
+        texte = (entree / "stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    # The command name is between parentheses and may hold spaces: split after the last one.
+    debut, fin = texte.find("("), texte.rfind(")")
+    champs = texte[fin + 2:].split()
+    if debut < 0 or fin < 0 or len(champs) < 6:
+        return None
+    return texte[debut + 1:fin], int(champs[1]), int(champs[2]), int(champs[5])
+
+
+def _lab_du_processus(entree: Path) -> str | None:
+    try:
+        environ = (entree / "environ").read_bytes()
+    except OSError:
+        return None
+    for variable in environ.split(b"\0"):
+        if variable.startswith(_VARIABLE_DU_LAB):
+            return variable[len(_VARIABLE_DU_LAB):].decode("utf-8", "replace") or None
+    return None
+
+
+def programmes_en_cours(proc: Path | None = None) -> list[dict[str, str]]:
+    """The programs a learner runs in the foreground of a lab terminal (#479).
+
+    A program counts when it leads the terminal's foreground group and its parent
+    is a shell of a lab terminal: an editor, a pager, a `sleep` left running. A
+    shell at its prompt is itself the foreground, and its parent is not a shell.
+    A background job is not the foreground. On a VM lab, what runs on the remote
+    machine is not visible from here: only the local `ssh` is.
+    """
+    racine = proc or Path("/proc")
+    infos: dict[int, tuple[str, int, int, int, str | None]] = {}
+    for entree in racine.iterdir() if racine.is_dir() else ():
+        if not entree.name.isdecimal():
+            continue
+        stat = _stat(entree)
+        if stat is not None:
+            infos[int(entree.name)] = (*stat, _lab_du_processus(entree))
+    trouves: list[dict[str, str]] = []
+    for pid, (comm, ppid, pgrp, tpgid, lab) in sorted(infos.items()):
+        parent = infos.get(ppid)
+        if lab is None or pgrp != tpgid or pid != pgrp or parent is None:
+            continue
+        if parent[0] in _SHELLS and parent[4] is not None:
+            trouves.append({"program": comm, "lab": lab})
+    return trouves
+
+
 def _bridge_answers(args: list[str]) -> dict[str, Any] | None:
     """The JSON a bridge call prints, or None when the arguments match nothing."""
     name, rest = (args[0], args[1:]) if args else ("", [])
     sizes = {"snapshot": 1, "periodic": 1, "check-updates": 1, "pane": 4, "request": 5,
-             "resources": 0}
+             "resources": 0, "busy": 0}
     if sizes.get(name) != len(rest):
         return None
     if name == "resources":
         return _resources()
+    if name == "busy":
+        return {"schema": 1, "busy": programmes_en_cours()}
     if name == "snapshot":
         return snapshot(rest[0])
     if name == "periodic":

@@ -9,6 +9,51 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.6] - 2026-12-12
+
+### Ajouté
+
+- **`z` remet le lab à zéro depuis l'espace de formation** (#476). Il fallait
+  un second terminal et `dsoxlab reset`. Après une confirmation qui prévient
+  que le travail local est supprimé, l'onglet du lab se ferme, le lab est
+  remis à zéro, et son onglet se rouvre sur le lab remis à zéro.
+- **`v` soumet le lab actif** (#477), après confirmation. Les résultats
+  restent affichés jusqu'à Entrée.
+- **Le provider d'un catalogue qui en déclare plusieurs se choisit depuis
+  l'espace** (#480). Le détail du catalogue affiche le provider en service, et
+  `m` en choisit un parmi ceux déclarés, appliqué par `use --provider`. `s` sur
+  un lab VM d'un catalogue sans provider choisi propose d'abord ce choix, au
+  lieu d'un démarrage qui échouait dans son panneau.
+- **La langue devient un réglage du poste, `interface.lang`** (#482) :
+  `auto`, `fr` ou `en`. `DSOXLAB_LANG` et `use --lang` (un catalogue) passent
+  toujours avant ; il passe avant la locale du système. Choisi dans les
+  Paramètres de l'espace, il bascule aussitôt le tableau de bord.
+
+### Modifié
+
+- **F10 demande confirmation quand un programme tourne encore dans un terminal
+  de lab** (#479). F10 quittait aussitôt, et un éditeur resté ouvert perdait ce
+  qu'il n'avait pas enregistré. Il nomme désormais le programme et le lab
+  (« nano tourne encore dans le lab … ») et attend Entrée ; avec des shells au
+  repos, il quitte toujours aussitôt. Sur un lab VM, un programme lancé sur la
+  machine distante n'est pas vu : seul le `ssh` local l'est.
+- **Les réglages à liste fermée se choisissent avec ↑ ↓ au lieu de se taper**
+  (#481) : `logging.level`, `interface.mouse`, `catalogs.check_updates`,
+  `ansible.verbosity` et le nouveau `interface.lang`. Les entiers à large plage
+  se tapent toujours.
+- **Zellij 0.45.1 est le minimum** de l'espace de formation. `dsoxlab tui`
+  refuse un Zellij plus ancien en disant pourquoi, et `doctor` le signale avec
+  son remède. Une version illisible est rendue inconnue, jamais conforme.
+
+### Corrigé
+
+- **`dsoxlab tui` lancé dans une session Zellij rejoint l'espace** (#475) au
+  lieu de refuser : dans la session de l'espace, il revient à l'onglet du
+  tableau de bord ; depuis une autre session, il bascule sur l'espace s'il est
+  ouvert, et dit quoi faire sinon.
+- **`r` sur l'écran Catalogues reprend le lab actif** (#478) au lieu de
+  refuser avec « Ce lab n'est pas l'environnement actif ».
+
 ## [0.13.5] - 2026-12-12
 
 ### Corrigé

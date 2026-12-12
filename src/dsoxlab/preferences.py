@@ -29,6 +29,10 @@ SETTINGS = {
     "ansible.verbosity": Setting(0, "DSOXLAB_ANSIBLE_VERBOSITY", bounds=(0, 3)),
     "logging.ansible_max_files": Setting(30, "DSOXLAB_ANSIBLE_MAX_FILES", bounds=(1, 200)),
     "logging.ansible_max_kib": Setting(1024, "DSOXLAB_ANSIBLE_MAX_KIB", bounds=(64, 4096)),
+    # The language of the whole workstation (#482). `use --lang` stays the choice of one
+    # catalog, and wins; DSOXLAB_LANG wins over both. Its own override variable, because
+    # the workspace passes DSOXLAB_LANG to every process it starts.
+    "interface.lang": Setting("auto", "DSOXLAB_INTERFACE_LANG", ("auto", "fr", "en")),
     "interface.mouse": Setting(True, "DSOXLAB_IMMERSIVE_MOUSE"),
     "interface.refresh_interval_seconds": Setting(60, "DSOXLAB_REFRESH_INTERVAL", bounds=(0, 3600)),
     "catalogs.check_updates": Setting(False, "DSOXLAB_CATALOG_CHECK_UPDATES"),
