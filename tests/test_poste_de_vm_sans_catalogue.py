@@ -96,3 +96,26 @@ def test_l_outil_iso_se_repare_par_le_composant_incus_du_playbook() -> None:
     from dsoxlab.services import remediation
 
     assert remediation._COMPOSANTS["iso_tool"] == "incus"
+
+
+def test_sans_catalogue_un_hyperviseur_n_exige_pas_de_catalogue(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Le poste de `vm` prêt conclut au vert : le catalogue n'est qu'une information (#404)."""
+    _poste(monkeypatch, kvm=True, incus=False)
+    monkeypatch.setattr(doctor, "_check_ssh_include",
+                        lambda: doctor._check("ssh_include", True, "présent"))
+    rapport = doctor.collect_checks(tmp_path, None)
+    assert "labs" not in {c.key for c in rapport.required}
+    assert "labs" in {c.key for c in rapport.optional}, "le remède reste affiché"
+    assert not rapport.failing(), [c.key for c in rapport.failing()]
+
+
+def test_sans_catalogue_ni_hyperviseur_le_catalogue_reste_requis(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Sans hyperviseur, un catalogue reste la seule chose que dsoxlab peut faire."""
+    _poste(monkeypatch, kvm=False, incus=False)
+    rapport = doctor.collect_checks(tmp_path, None)
+    assert "labs" in {c.key for c in rapport.required}
+    assert "labs" in {c.key for c in rapport.failing()}
