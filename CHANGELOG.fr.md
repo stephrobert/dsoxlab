@@ -9,6 +9,37 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.5] - 2026-12-12
+
+### Corrigé
+
+- **Après `reset`, l'espace de formation peut de nouveau reprendre et
+  nettoyer le lab** (#469). `reset` effaçait la préparation du lab sans en
+  noter une nouvelle : l'espace voyait un lab actif qu'on ne pouvait pas
+  reprendre, et refusait `s`, `r` et `x`. Seul `dsoxlab clean` en ligne de
+  commande permettait d'en sortir. Un `reset` réussi laisse maintenant le lab
+  actif et à reprendre, comme `run`. Dans l'espace, `s` ramène à l'onglet du
+  lab resté ouvert, `x` confirmé ferme l'onglet et nettoie, puis `s` propose
+  de relancer le lab. Un `reset` en échec ne note rien.
+- **Une seule session de l'espace, rejointe par le `dsoxlab tui` suivant**
+  (#468). L'espace tourne maintenant dans une session Zellij nommée
+  `dsoxlab`. Un second `dsoxlab tui` lancé pendant que le premier est ouvert
+  la rejoint (« Reprise de l'espace de formation déjà ouvert. ») au lieu
+  d'ouvrir une seconde session avec ses propres onglets. Une session terminée
+  est signalée puis remplacée, jamais réutilisée en silence.
+- **Le lab de démonstration nomme correctement ses critères** (#472). Les
+  critères de `premiers-pas` sont déclarés avec leurs libellés : « Le mot de
+  l'indice », et non plus « le mot de l indice », tiré du nom de la fonction
+  de test. `check` affiche aussi le libellé du critère déclaré pour un lab
+  guidé. Les messages de réparation de la démo suivent la langue de
+  l'apprenant : un apprenant anglophone lisait du français.
+- **`submit` ne conseille `dsoxlab destroy` que pour un lab qui a des
+  machines** (#470). Sur un lab `shell`, il finit maintenant par « Vous
+  pouvez enchaîner avec dsoxlab run <lab>. ».
+- **Les étapes de `doctor --fix --zellij` sont numérotées à partir de 1**
+  (#471). Le plan restreint gardait le numéro que l'étape avait dans le plan
+  complet : « Plan : 1 étape(s) », puis « 2. … ».
+
 ## [0.13.4] - 2026-12-12
 
 ### Corrigé
