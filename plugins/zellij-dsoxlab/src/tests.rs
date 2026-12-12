@@ -1071,6 +1071,22 @@ mod copy_tests {
     }
 
     #[test]
+    fn declining_a_hint_keeps_the_view_it_was_asked_from() {
+        // #473: Esc on the hint question was seen to bring the Course view back, during a
+        // capture. The reader must stay on the view the learner was reading.
+        for view in [View::Results, View::Challenge] {
+            for key in [Key::Esc, Key::Char('n'), Key::Enter] {
+                let mut ui = reading("null");
+                ui.selected = view;
+                ui.hint = Some(HintPopup::Asking(details()));
+                assert!(ui.hint_key(key));
+                assert_eq!(ui.selected, view, "{key:?} from {view:?}");
+                assert!(ui.hint.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn only_o_or_y_charges_a_hint() {
         for key in [Key::Char('o'), Key::Char('O'), Key::Char('y'), Key::Char('Y')] {
             let mut ui = reading("null");
