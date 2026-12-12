@@ -522,7 +522,7 @@ version shows just left of the button.
 | `q` | learning workspace | quit DSOXLab |
 | Alt+q | in a lab | go back to the learning workspace; the lab stays open in its tab |
 | Alt+w | in a lab opened from the learning workspace | close the tab of this lab |
-| F10 | everywhere | quit DSOXLab |
+| F10 | everywhere | quit DSOXLab; in the learning workspace, a confirmation names the program still running in a lab terminal |
 | Esc | everywhere | go back one step, close a window, cancel |
 
 A lab started with `--immersive` from the command line has no learning workspace to go

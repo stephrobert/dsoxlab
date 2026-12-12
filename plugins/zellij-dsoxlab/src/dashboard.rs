@@ -127,11 +127,18 @@ struct Catalog {
     // The active lab of this catalogue, which blocks its update and removal.
     #[serde(default)]
     active_lab: Option<String>,
+    // The provider in use, and the candidates when the catalogue declares several (#480).
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    providers: Vec<String>,
 }
 
 impl Catalog {
     /// No lab of this catalogue holds an environment: it may be updated or removed.
     fn idle(&self) -> bool { self.active_lab.is_none() }
+    /// The catalogue declares several providers, and none is chosen yet (#480).
+    fn provider_to_choose(&self) -> bool { self.providers.len() > 1 && self.provider.is_empty() }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -273,7 +280,12 @@ struct AdminData {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct SettingRow { key: String, value: serde_json::Value, source: String, environment: String }
+struct SettingRow {
+    key: String, value: serde_json::Value, source: String, environment: String,
+    /// The values of a closed setting, chosen from a list (#481); empty when it is typed.
+    #[serde(default)]
+    choices: Vec<String>,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 struct TraceRow { id: String, size: u64, modified: String }
@@ -303,12 +315,15 @@ fn action_label(fr: bool, action: &'static str) -> &'static str {
         "start" => ("Lancer le lab", "Start the lab"),
         "resume" => ("Reprendre le lab", "Resume the lab"),
         "clean" => ("Nettoyer le lab", "Clean the lab"),
+        "reset" => ("Remettre le lab à zéro", "Reset the lab"),
+        "submit" => ("Soumettre le lab", "Submit the lab"),
         "install" => ("Installer le catalogue", "Install the catalogue"),
         "install_external" => ("Ajouter un catalogue externe", "Add an external catalogue"),
         "update" => ("Mettre à jour le catalogue", "Update the catalogue"),
         "update_all" => ("Tout mettre à jour", "Update all"),
         "remove" => ("Retirer le catalogue", "Remove the catalogue"),
         "use" => ("Activer le catalogue", "Activate the catalogue"),
+        "provider" => ("Choisir le provider", "Choose the provider"),
         "login" => ("Se connecter", "Log in"),
         "logout" => ("Se déconnecter", "Log out"),
         "push" => ("Envoyer mes résultats", "Push my results"),
@@ -361,8 +376,8 @@ struct Request {
 }
 
 /// Actions the host may run in a pane beside the dashboard (mirrors `PANE_ACTIONS`).
-const PANE_ACTIONS: [&str; 21] = ["start", "resume", "clean", "install", "update", "remove",
-    "use", "login", "logout", "push", "install_external", "update_all", "doctor", "support",
+const PANE_ACTIONS: [&str; 24] = ["start", "resume", "clean", "reset", "submit", "install", "update", "remove",
+    "use", "provider", "login", "logout", "push", "install_external", "update_all", "doctor", "support",
     "show_log", "config_edit", "config_reset",
     "resource_stop", "resource_pause", "resource_start", "resource_destroy"];
 
@@ -376,6 +391,13 @@ fn short_url(url: &str, width: usize) -> String {
     let head = width - 1 - tail;
     format!("{}…{}", chars[..head].iter().collect::<String>(), chars[chars.len() - tail..].iter().collect::<String>())
 }
+
+/// A program in the foreground of a lab terminal, as the host probe names it (#479).
+#[derive(Clone, Debug, Deserialize)]
+struct BusyProgram { program: String, lab: String }
+
+#[derive(Deserialize)]
+struct BusyAnswer { schema: u32, busy: Vec<BusyProgram> }
 
 #[derive(Default)]
 pub struct Dashboard {
@@ -393,6 +415,10 @@ pub struct Dashboard {
     resources_open: bool,
     resources_doc: Option<ResDoc>,
     resources_failed: bool,
+    // F10 (#479): the programs still running in a lab terminal, named by the confirmation,
+    // and whether the dashboard has asked Zellij to quit (observable by the tests).
+    busy: Vec<BusyProgram>,
+    quitting: bool,
     resources_cursor: usize,
     // The pending confirmation came from the Resources window: go back there after it.
     resources_return: bool,
@@ -843,19 +869,42 @@ impl Dashboard {
 
     fn request(&mut self, action: &'static str) {
         if !self.allowed || self.pending || self.confirmation.is_some() || self.global_view { return; }
+        if action == "resume" && self.catalog_view && !self.resume_from_catalogues() { return; }
         if self.catalog_view && matches!(action, "install_external" | "update_all") {
             if action == "update_all" && !self.data.as_ref().is_some_and(|d| d.catalogs.iter().any(|c| c.installed && c.managed)) { return; }
             let catalog = if action == "update_all" { "@all" } else { "@external" };
             self.confirmation = Some(Request { action, catalog: catalog.into(), lab: String::new(), target: None });
             return;
         }
-        let lab_action = matches!(action, "start" | "resume" | "clean");
+        let lab_action = matches!(action, "start" | "resume" | "clean" | "reset" | "submit");
         if lab_action && self.open_lab_tab(action) { return; }
         let Some(catalog) = self.focused_catalog() else { return };
         let Some(data) = self.data.as_ref() else { return };
         let lab = self.selected_lab();
         if lab_action && lab.is_none() { return; }
         let id = lab.map(|l| l.id.as_str()).unwrap_or("");
+        // A VM lab of a catalogue whose provider is not chosen cannot start (#480): offer the
+        // choice first, instead of a start that fails in its pane.
+        let start_needs_provider = action == "start" && !self.catalog_view && catalog.provider_to_choose()
+            && lab.is_some_and(|l| l.runtime != "shell");
+        if action == "provider" || start_needs_provider {
+            let choice = (catalog.installed && catalog.providers.len() > 1 && data.error.is_none()).then(|| (
+                catalog.id.clone(), catalog.providers.iter().position(|p| *p == catalog.provider).unwrap_or(0)));
+            let fr = self.fr();
+            let tr = ui::translator(fr);
+            if let Some((catalog_id, current)) = choice {
+                if start_needs_provider {
+                    self.notice = tr("Choisissez d'abord le provider de ce catalogue, puis relancez le lab (s).",
+                        "Choose this catalogue's provider first, then start the lab again (s).").into();
+                }
+                self.confirmation = Some(Request { action: "provider", catalog: catalog_id,
+                    lab: String::new(), target: Some(current) });
+            } else {
+                self.notice = tr("Ce catalogue ne déclare qu'un provider : rien à choisir.",
+                    "This catalogue declares a single provider: nothing to choose.").into();
+            }
+            return;
+        }
         let permitted = match action {
             "install" => !catalog.installed,
             "update" | "remove" => catalog.installed && catalog.managed && catalog.idle() && data.error.is_none(),
@@ -865,7 +914,7 @@ impl Dashboard {
             "start" => !self.catalog_view && data.active_lab.as_deref() != Some(id) && data.error.is_none()
                 && lab.is_some_and(|l| l.runtime == "shell" || !l.targets.is_empty()),
             "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
-            "clean" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
+            "clean" | "reset" | "submit" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
             _ => false,
         };
         if permitted {
@@ -884,7 +933,7 @@ impl Dashboard {
                     tr("Connectez-vous d'abord (l).", "Sign in first (l)."),
                 "start" if data.active_lab.as_deref() == Some(id) =>
                     tr("Ce lab est déjà actif : reprenez-le (r).", "This lab is already active: resume it (r)."),
-                "resume" | "clean" => tr("Ce lab n'est pas l'environnement actif.", "This lab is not the active environment."),
+                "resume" | "clean" | "reset" | "submit" => tr("Ce lab n'est pas l'environnement actif.", "This lab is not the active environment."),
                 "update" | "remove" if !catalog.idle() =>
                     tr("Un lab de ce catalogue est actif : nettoyez-le d'abord (x).",
                        "A lab of this catalogue is active: clean it first (x)."),
@@ -895,6 +944,37 @@ impl Dashboard {
             // again, so that a second `s` acts on the real state (N26).
             if action == "start" { self.reread_after_refusal(); }
         }
+    }
+
+    /// `r` on the Catalogues screen (#478): go to the active lab of the opened catalogue, so
+    /// that the resume goes on as from the Labs screen. It refused before, with "not the active
+    /// environment", while the lab was active. Returns false when there is nothing to resume,
+    /// after saying why.
+    fn resume_from_catalogues(&mut self) -> bool {
+        let tr = ui::translator(self.fr());
+        let focused = self.focused_catalog().map(|c| c.id.clone());
+        let active = self.data.as_ref().and_then(|d| d.resume_lab.clone());
+        if focused.as_deref().is_some_and(|c| c != self.selected) {
+            self.notice = tr("Entrée ouvre ce catalogue ; r y reprend son lab actif.",
+                             "Enter opens this catalogue; r resumes its active lab there.").into();
+            return false;
+        }
+        let Some(lab) = active else {
+            self.notice = tr("Aucun lab à reprendre dans ce catalogue.", "No lab to resume in this catalogue.").into();
+            return false;
+        };
+        self.filter = 0;
+        self.query.clear();
+        let position = self.data.as_ref().and_then(|d| self.matches().iter().position(|i| d.labs[*i].id == lab));
+        let Some(position) = position else {
+            self.notice = tr("Aucun lab à reprendre dans ce catalogue.", "No lab to resume in this catalogue.").into();
+            return false;
+        };
+        self.catalog_view = false;
+        self.admin_view = None;
+        self.search = false;
+        self.cursor = position;
+        true
     }
 
     /// The selected lab's tab, if this session shows it.
@@ -908,7 +988,7 @@ impl Dashboard {
     /// a duplicate (#459). Returns whether the action was handled here. `clean` is not:
     /// once confirmed, it closes the tab itself (see `close_lab_tab`).
     fn open_lab_tab(&mut self, action: &str) -> bool {
-        if action == "clean" { return false; }
+        if matches!(action, "clean" | "reset" | "submit") { return false; }
         let Some(tab) = self.selected_lab_tab() else { return false };
         self.focus_tab(&tab);
         self.notice = format!("► {tab}");
@@ -967,7 +1047,26 @@ impl Dashboard {
         if self.should_refresh() { self.refresh(); }
     }
 
+    /// The closed list of values of a setting, empty when the value is typed (#481).
+    fn setting_choices(&self, key: &str) -> &[String] {
+        self.data.as_ref().and_then(|d| d.admin.settings.as_ref()?.iter().find(|r| r.key == key))
+            .map_or(&[], |r| r.choices.as_slice())
+    }
+
+    /// The providers a catalogue offers to choose from (#480).
+    fn catalog_providers(&self, id: &str) -> &[String] {
+        self.data.as_ref().and_then(|d| d.catalogs.iter().find(|c| c.id == id)).map_or(&[], |c| c.providers.as_slice())
+    }
+
     fn request_target(&self, req: &Request) -> Option<String> {
+        if req.action == "provider" {
+            return self.catalog_providers(&req.catalog).get(req.target?).cloned();
+        }
+        if req.action == "config_edit" {
+            let choices = self.setting_choices(&req.lab);
+            if choices.is_empty() { return Some(String::new()); }
+            return choices.get(req.target?).cloned();
+        }
         if req.action != "start" { return Some(String::new()); }
         let lab = self.data.as_ref()?.labs.iter().find(|l| l.id == req.lab)?;
         if lab.runtime == "shell" { return Some(String::new()); }
@@ -975,9 +1074,14 @@ impl Dashboard {
     }
 
     fn change_target(&mut self, forward: bool) {
+        let count = match self.confirmation.as_ref() {
+            Some(r) if r.action == "config_edit" => self.setting_choices(&r.lab).len(),
+            Some(r) if r.action == "provider" => self.catalog_providers(&r.catalog).len(),
+            Some(r) if r.action == "start" =>
+                self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == r.lab)).map_or(0, |l| l.targets.len()),
+            _ => return,
+        };
         let Some(req) = &mut self.confirmation else { return };
-        if req.action != "start" { return; }
-        let count = self.data.as_ref().and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(0, |l| l.targets.len());
         if count == 0 { return; }
         req.target = Some(match req.target {
             None => if forward { 0 } else { count - 1 },
@@ -986,18 +1090,62 @@ impl Dashboard {
         });
     }
 
+    fn quit_now(&mut self) {
+        self.quitting = true;
+        #[cfg(target_arch = "wasm32")]
+        quit_zellij();
+    }
+
+    fn ask_before_quitting(&mut self, busy: Vec<BusyProgram>) {
+        self.busy = busy;
+        self.admin_view = None;
+        self.resources_open = false;
+        self.help_open = false;
+        #[cfg(target_arch = "wasm32")]
+        switch_tab_to(1);
+        self.confirmation = Some(Request { action: "quit", catalog: "@quit".into(), lab: String::new(), target: None });
+    }
+
+    /// F10 (#479): Zellij sends `dsoxlab_quit` instead of quitting. Ask the host which programs
+    /// run in a lab terminal; quit at once only when the answer is "none".
+    pub fn quit_requested(&mut self) {
+        if self.confirmation.as_ref().is_some_and(|r| r.action == "quit") { return; }
+        if self.pending || !self.allowed || !self.valid() {
+            // Another command runs, or no probe can be run: ask, never quit blind.
+            self.ask_before_quitting(Vec::new());
+            return;
+        }
+        self.command("busy", &["busy".into()]);
+    }
+
+    /// The probe's answer. A failed or unreadable probe proves nothing: it asks.
+    pub fn receive_busy(&mut self, ok: bool, stdout: &[u8]) {
+        self.pending = false;
+        let answer = if ok { serde_json::from_slice::<BusyAnswer>(stdout).ok().filter(|a| a.schema == 1) } else { None };
+        match answer {
+            Some(a) if a.busy.is_empty() => self.quit_now(),
+            Some(a) => self.ask_before_quitting(a.busy),
+            None => self.ask_before_quitting(Vec::new()),
+        }
+    }
+
     fn confirm(&mut self) {
         if self.confirmation.as_ref().is_some_and(|r| r.action == "quit") {
             self.confirmation = None;
-            #[cfg(target_arch = "wasm32")]
-            quit_zellij();
+            self.quit_now();
             return;
         }
         let Some(req) = self.confirmation.as_ref() else { return };
         let Some(target) = self.request_target(req) else { return };
         let Some(req) = self.confirmation.take() else { return };
-        if req.action == "clean" { self.close_lab_tab(&req.catalog, &req.lab); }
-        self.opening_tab = if matches!(req.action, "start" | "resume") { lab_tab_name(&req.catalog, &req.lab) } else { String::new() };
+        // The language is a workstation setting (#482): the dashboard speaks it at once, and so do
+        // the commands it starts. `auto` takes effect at the next launch.
+        if req.action == "config_edit" && req.lab == "interface.lang" && matches!(target.as_str(), "fr" | "en") {
+            self.lang = target.clone();
+        }
+        if matches!(req.action, "clean" | "reset") { self.close_lab_tab(&req.catalog, &req.lab); }
+        // A reset reopens the tab on the lab just reset (#476): the pane resumes it.
+        self.opening_tab = if matches!(req.action, "start" | "resume" | "reset") { lab_tab_name(&req.catalog, &req.lab) } else { String::new() };
         if self.panes && PANE_ACTIONS.contains(&req.action) {
             self.command("pane", &["pane".into(), req.action.into(), req.catalog, req.lab, target]);
             return;
@@ -1025,7 +1173,15 @@ impl Dashboard {
             _ => None,
         };
         if let Some(item) = item {
-            self.confirmation = Some(Request { action, catalog: "@admin".into(), lab: item, target: None });
+            // A closed setting opens on its current value (#481).
+            let target = if action == "config_edit" {
+                self.data.as_ref().and_then(|d| d.admin.settings.as_ref()?.iter().find(|r| r.key == item))
+                    .and_then(|r| {
+                        let current = r.value.as_str().map(str::to_owned).unwrap_or_else(|| r.value.to_string());
+                        r.choices.iter().position(|c| *c == current).or((!r.choices.is_empty()).then_some(0))
+                    })
+            } else { None };
+            self.confirmation = Some(Request { action, catalog: "@admin".into(), lab: item, target });
         }
     }
 
@@ -1196,9 +1352,12 @@ impl Dashboard {
             Key::Char('A') => self.request("update_all"),
             Key::Char('d') => self.request("remove"),
             Key::Char('a') => self.request("use"),
+            Key::Char('m') => self.request("provider"),
             Key::Char('s') => self.request("start"),
             Key::Char('r') => self.request("resume"),
             Key::Char('x') => self.request("clean"),
+            Key::Char('z') => self.request("reset"),
+            Key::Char('v') => self.request("submit"),
             Key::Char('l') => self.request("login"),
             Key::Char('o') => self.request("logout"),
             Key::Char('p') => self.request("push"),
@@ -1295,6 +1454,7 @@ impl Dashboard {
             Event::RunCommandResult(code, stdout, _, context) => {
                 let Some(kind) = context.get("dashboard") else { return false };
                 if kind == "cleanup" { return false; }
+                if kind == "busy" { self.receive_busy(code == Some(0), &stdout); return true; }
                 self.pending = false;
                 if code != Some(0) || stdout.len() > 8 * 1024 * 1024 {
                     self.notice = "Action failed / Action en échec".into();
@@ -1480,6 +1640,9 @@ impl Dashboard {
                 Self::act(actions, frame, "i", tr("Installer", "Install"), Intent::Request("install"), ready && !c.installed, true);
                 Self::act(actions, frame, "u", tr("Mettre à jour", "Update"), Intent::Request("update"), ready && c.installed && c.managed && c.idle() && data.error.is_none(), false);
                 Self::act(actions, frame, "a", tr("Activer", "Activate"), Intent::Request("use"), ready && c.installed && c.managed, false);
+                if c.providers.len() > 1 {
+                    Self::act(actions, frame, "m", tr("Provider", "Provider"), Intent::Request("provider"), ready && c.installed, c.provider_to_choose());
+                }
                 Self::act(actions, frame, "d", tr("Retirer", "Remove"), Intent::Request("remove"), ready && c.installed && c.managed && c.idle() && data.error.is_none(), false);
                 frame.end_buttons();
             }
@@ -1527,6 +1690,8 @@ impl Dashboard {
                 Self::act(actions, frame, "s", tr("Lancer", "Start"), Intent::Request("start"), ready && can_start, true);
                 Self::act(actions, frame, "r", tr("Reprendre", "Resume"), Intent::Request("resume"), ready && can_resume, false);
                 Self::act(actions, frame, "x", tr("Nettoyer", "Clean"), Intent::Request("clean"), ready && can_resume, false);
+                Self::act(actions, frame, "z", tr("Remettre à zéro", "Reset"), Intent::Request("reset"), ready && can_resume, false);
+                Self::act(actions, frame, "v", tr("Soumettre", "Submit"), Intent::Request("submit"), ready && can_resume, false);
                 frame.end_buttons();
             }
     }
@@ -1697,10 +1862,18 @@ impl Dashboard {
                     frame.line(&ui::clip(&format!("Git : {}", git.label(fr)), tw), Style::Muted);
                     frame.line(&ui::clip(&git.check_label(fr), tw), if git.check_ok == Some(false) { Style::Warn } else { Style::Muted });
                 }
+                if c.providers.len() > 1 {
+                    // #480: which provider the labs of this catalogue will run on.
+                    let label = if c.provider.is_empty() { tr("à choisir (m)", "to choose (m)").to_owned() } else { c.provider.clone() };
+                    frame.line(&ui::clip(&format!("Provider : {label}"), tw), if c.provider.is_empty() { Style::Warn } else { Style::Muted });
+                }
                 frame.newline();
                 let managed = c.installed && c.managed;
                 frame.key_item("i", tr("Installer", "Install"), Self::push(&mut actions, Intent::Request("install")), ready && !c.installed, !c.installed);
                 frame.key_item("a", tr("Activer", "Activate"), Self::push(&mut actions, Intent::Request("use")), ready && managed, false);
+                if c.providers.len() > 1 {
+                    frame.key_item("m", tr("Choisir le provider", "Choose the provider"), Self::push(&mut actions, Intent::Request("provider")), ready && c.installed, c.provider_to_choose());
+                }
                 frame.key_item("U", tr("Vérifier les mises à jour", "Check for updates"), Self::push(&mut actions, Intent::CheckUpdates), ready && managed, false);
                 frame.key_item("u", tr("Mettre à jour", "Update"), Self::push(&mut actions, Intent::Request("update")), ready && managed && c.idle(), false);
                 frame.key_item("d", tr("Retirer", "Remove"), Self::push(&mut actions, Intent::Request("remove")), ready && managed && c.idle(), false);
@@ -1778,6 +1951,8 @@ impl Dashboard {
                 frame.key_item("s", tr("Lancer le lab", "Start the lab"), Self::push(&mut actions, Intent::Request("start")), ready && can_start, true);
                 frame.key_item("r", tr("Reprendre", "Resume"), Self::push(&mut actions, Intent::Request("resume")), ready && can_resume, false);
                 frame.key_item("x", tr("Nettoyer", "Clean"), Self::push(&mut actions, Intent::Request("clean")), ready && can_resume, false);
+                frame.key_item("z", tr("Remettre à zéro", "Reset"), Self::push(&mut actions, Intent::Request("reset")), ready && can_resume, false);
+                frame.key_item("v", tr("Soumettre", "Submit"), Self::push(&mut actions, Intent::Request("submit")), ready && can_resume, false);
             }
         }
 
@@ -1902,12 +2077,12 @@ impl Dashboard {
         let data = self.data.as_ref();
         let catalog = data.and_then(|d| d.catalogs.iter().find(|c| c.id == req.catalog))
             .map_or(req.catalog.as_str(), |c| c.title.as_str());
-        let subject = if matches!(req.action, "start" | "resume" | "clean") {
+        let subject = if matches!(req.action, "start" | "resume" | "clean" | "reset" | "submit") {
             data.and_then(|d| d.labs.iter().find(|l| l.id == req.lab)).map_or(req.lab.as_str(), |l| l.title.as_str())
         } else if req.lab.is_empty() { catalog } else { req.lab.as_str() };
         let mut parts = vec![action_label(fr, req.action).to_owned()];
         if !subject.is_empty() { parts.push(subject.to_owned()); }
-        if subject != catalog && !catalog.is_empty() && matches!(req.action, "start" | "resume" | "clean") {
+        if subject != catalog && !catalog.is_empty() && matches!(req.action, "start" | "resume" | "clean" | "reset" | "submit") {
             parts.push(catalog.to_owned());
         }
         parts.join(" · ")
@@ -1929,11 +2104,21 @@ impl Dashboard {
         let warn = |text: &'static str, en: &'static str| (if fr { text } else { en }.to_owned(), Style::Warn);
         match req.action {
             "remove" | "clean" => out.push(warn(" Attention : le travail local peut être supprimé.", " Warning: local work may be removed.")),
+            "submit" => out.push(warn(" Les tests sont rejoués, et cette soumission est enregistrée telle quelle.",
+                " The tests run again, and this submission is recorded as it stands.")),
+            "reset" => out.push(warn(" Attention : le travail local est supprimé, et le lab repart de zéro.",
+                " Warning: local work is removed, and the lab starts again from scratch.")),
             "install" | "install_external" => out.push(warn(" Installez uniquement un catalogue de confiance.", " Install only a trusted catalog.")),
             "show_log" => out.push(warn(" Trace locale potentiellement sensible. Ne pas partager sans relecture.", " Potentially sensitive local trace. Review before sharing.")),
             "update_all" => out.push(warn(" Tous les catalogues gérés, sauf les labs actifs.", " All managed catalogues except active labs.")),
-            "quit" => out.push(warn(" Les onglets de lab se ferment. Les machines des labs restent allumées.",
-                " The lab tabs close. The lab machines keep running.")),
+            "quit" => {
+                for b in &self.busy {
+                    out.push((if fr { format!(" {} tourne encore dans le lab {} : ce qu'il n'a pas enregistré sera perdu.", b.program, b.lab) }
+                        else { format!(" {} is still running in the lab {}: what it has not saved will be lost.", b.program, b.lab) }, Style::Warn));
+                }
+                out.push(warn(" Les onglets de lab se ferment. Les machines des labs restent allumées.",
+                " The lab tabs close. The lab machines keep running."));
+            }
             "resource_destroy" => out.push(warn(" Attention : la ressource et ses disques sont supprimés, sans retour possible.",
                 " Warning: the resource and its disks are removed, with no way back.")),
             _ => {}
@@ -1941,7 +2126,18 @@ impl Dashboard {
         let info = |text: &'static str, en: &'static str| (if fr { text } else { en }.to_owned(), Style::Normal);
         match req.action {
             "install_external" => out.push(info(" Vous saisirez l’URL HTTPS dans le terminal hôte.", " Enter the HTTPS URL in the host terminal.")),
-            "config_edit" => out.push(info(" Saisissez la nouvelle valeur dans le terminal hôte.", " Enter the new value in the host terminal.")),
+            "config_edit" if self.setting_choices(&req.lab).is_empty() =>
+                out.push(info(" Saisissez la nouvelle valeur dans le terminal hôte.", " Enter the new value in the host terminal.")),
+            "provider" => {
+                let value = self.request_target(req).unwrap_or_default();
+                out.push((format!(" Provider : ‹ {value} ›"), Style::H2));
+                out.push(info(" ↑ ↓ pour choisir, Entrée pour appliquer.", " ↑ ↓ to choose, Enter to apply."));
+            }
+            "config_edit" => {
+                let value = self.request_target(req).unwrap_or_default();
+                out.push((format!(" {} : ‹ {value} ›", tr("Nouvelle valeur", "New value")), Style::H2));
+                out.push(info(" ↑ ↓ pour choisir, Entrée pour appliquer.", " ↑ ↓ to choose, Enter to apply."));
+            }
             _ => {}
         }
         if self.panes && PANE_ACTIONS.contains(&req.action) {
@@ -1968,7 +2164,7 @@ impl Dashboard {
         let x = (cols - w) / 2;
         let y = frame.row() + 1;
         let h = rows.saturating_sub(y + 2).min(if req.action == "start" { 14 } else { 10 });
-        let danger = matches!(req.action, "remove" | "clean");
+        let danger = matches!(req.action, "remove" | "clean" | "reset");
         frame.full_width();
         frame.panel(x, y, w, h, tr("Confirmer", "Confirm"), "", true);
         frame.region(y + 1, x + 2, x + w - 2);
@@ -2836,6 +3032,100 @@ mod tests {
     }
 
     #[test]
+    fn z_resets_the_lab_from_the_workspace_and_reopens_its_tab() {
+        // #476, the course of capture N26 of the video tutorial, without a second terminal:
+        // the lab tab is open, `z` asks for a confirmation with the warning, the confirmed reset
+        // closes the tab, runs, and reopens the tab on the lab just reset (no `x` needed).
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        d.tab_ids = BTreeMap::from([(tab.clone(), 7)]);
+
+        assert!(d.key(Key::Char('z')));
+        let req = d.confirmation.as_ref().expect("z asks for a confirmation");
+        assert_eq!(req.action, "reset", "{}", d.notice);
+        assert_eq!(req.lab, "a");
+        assert!(d.confirm_lines(req, true).iter().any(|(l, _)| l.contains("travail local")),
+            "the confirmation warns that the work is erased");
+        d.confirm();
+        assert!(d.pending, "the reset runs");
+        assert!(!d.tab_names.contains(&tab), "the old tab is closed before the reset");
+        assert_eq!(d.opening_tab, tab, "the tab reopens on the lab once reset");
+    }
+
+    #[test]
+    fn v_submits_the_active_lab_after_a_confirmation() {
+        // #477 (video tutorial v2, S04-09: "Submit has no key").
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        assert!(d.key(Key::Char('v')));
+        let req = d.confirmation.as_ref().expect("v asks for a confirmation");
+        assert_eq!((req.action, req.lab.as_str()), ("submit", "a"), "{}", d.notice);
+        assert!(d.confirm_lines(req, true).iter().any(|(l, _)| l.contains("soumission")));
+        d.confirm();
+        assert!(d.pending, "the submit runs");
+    }
+
+    #[test]
+    fn v_is_refused_with_a_reason_on_a_lab_that_is_not_active() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, false);
+        assert!(d.key(Key::Char('v')));
+        assert!(d.confirmation.is_none());
+        assert!(!d.notice.is_empty(), "a key that does nothing says why");
+    }
+
+    #[test]
+    fn r_from_the_catalogues_view_resumes_the_active_lab() {
+        // #478 (video tutorial v2, S04B-03): from Catalogues, `r` answered "This lab is not the
+        // active environment" while the lab WAS active. It now goes to the lab and resumes it.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.catalog_view = true;
+        d.cursor = 0;
+        assert!(d.key(Key::Char('r')));
+        assert!(!d.catalog_view, "r leaves Catalogues for the lab");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "resume" && r.lab == "a"), "{}", d.notice);
+        assert!(!d.notice.contains("environnement actif"), "{}", d.notice);
+    }
+
+    #[test]
+    fn r_from_the_catalogues_view_goes_to_the_open_lab_tab() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        d.catalog_view = true;
+        d.cursor = 0;
+        assert!(d.key(Key::Char('r')));
+        assert!(d.confirmation.is_none());
+        assert_eq!(d.notice, format!("► {tab}"));
+    }
+
+    #[test]
+    fn r_from_the_catalogues_view_without_an_active_lab_says_so() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, false);
+        d.catalog_view = true;
+        d.cursor = 0;
+        assert!(d.key(Key::Char('r')));
+        assert!(d.confirmation.is_none());
+        assert!(d.notice.contains("Aucun lab à reprendre"), "{}", d.notice);
+    }
+
+    #[test]
+    fn z_is_refused_with_a_reason_on_a_lab_that_is_not_active() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, false);
+        assert!(d.key(Key::Char('z')));
+        assert!(d.confirmation.is_none());
+        assert!(!d.notice.is_empty(), "a key that does nothing says why");
+    }
+
+    #[test]
     fn after_a_reset_elsewhere_the_workspace_can_still_clean_and_restart_the_lab() {
         // #469, the course of capture N26 of the video tutorial: `dsoxlab reset` typed in another
         // terminal, the lab tab still open. Since 0.13.5, reset leaves the lab active AND resumable,
@@ -2929,5 +3219,175 @@ mod tests {
         d.request("login");
         assert!(d.confirmation.is_none());
         assert!(d.notice.contains("aucun portail"));
+    }
+
+    const SETTINGS_481: &[u8] = br#"{"schema":1,"selected":"","catalogs":[],"labs":[],"account":{"state":"unavailable","portal":""},"admin":{"settings":[
+        {"key":"logging.level","value":"warning","source":"default","environment":"DSOXLAB_LOG","choices":["debug","info","warning","error"]},
+        {"key":"interface.mouse","value":true,"source":"default","environment":"DSOXLAB_IMMERSIVE_MOUSE","choices":["true","false"]},
+        {"key":"interface.refresh_interval_seconds","value":60,"source":"default","environment":"DSOXLAB_REFRESH_INTERVAL","choices":[]}
+    ],"traces":[]}}"#;
+
+    #[test]
+    fn enter_on_a_closed_setting_offers_its_values_instead_of_a_prompt() {
+        // #481: a value picked from a closed list is chosen, not typed in the host terminal.
+        let mut d = ready_dashboard();
+        d.admin_view = Some(AdminView::Settings);
+        d.receive(SETTINGS_481);
+        assert!(d.key(Key::Enter));
+        let req = d.confirmation.as_ref().expect("Enter opens the choice");
+        assert_eq!((req.action, req.lab.as_str()), ("config_edit", "logging.level"));
+        assert_eq!(d.request_target(req).as_deref(), Some("warning"), "the list starts on the current value");
+        assert!(!d.confirm_lines(req, true).iter().any(|(l, _)| l.contains("terminal hôte")),
+            "no prompt is announced for a closed list");
+        assert!(d.key(Key::Down));
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("error"));
+        assert!(d.key(Key::Down));
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("debug"), "the list wraps");
+        assert!(d.key(Key::Enter));
+        assert!(d.confirmation.is_none() && d.pending, "the chosen value is applied");
+    }
+
+    #[test]
+    fn a_boolean_setting_is_a_choice_too() {
+        let mut d = ready_dashboard();
+        d.admin_view = Some(AdminView::Settings);
+        d.receive(SETTINGS_481);
+        d.admin_cursor = 1;
+        d.admin_request("config_edit");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(d.request_target(req).as_deref(), Some("true"));
+        d.activate(Intent::TargetNext);
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn a_wide_range_is_still_typed() {
+        let mut d = ready_dashboard();
+        d.admin_view = Some(AdminView::Settings);
+        d.receive(SETTINGS_481);
+        d.admin_cursor = 2;
+        d.admin_request("config_edit");
+        let req = d.confirmation.as_ref().unwrap();
+        assert_eq!(d.request_target(req).as_deref(), Some(""), "no value is sent: it is typed");
+        assert!(d.confirm_lines(req, true).iter().any(|(l, _)| l.contains("terminal hôte")));
+    }
+
+    #[test]
+    fn choosing_the_language_switches_the_dashboard_at_once() {
+        // #482: the language is a workstation setting, chosen in the list (#481), and the
+        // dashboard speaks it at once, as do the commands it starts (DSOXLAB_LANG).
+        let mut d = ready_dashboard();
+        d.admin_view = Some(AdminView::Settings);
+        d.receive(br#"{"schema":1,"selected":"","catalogs":[],"labs":[],"account":{"state":"unavailable","portal":""},"admin":{"settings":[
+            {"key":"interface.lang","value":"auto","source":"default","environment":"DSOXLAB_INTERFACE_LANG","choices":["auto","fr","en"]}],"traces":[]}}"#);
+        assert_eq!(d.lang, "fr");
+        assert!(d.key(Key::Enter));
+        assert!(d.key(Key::Down) && d.key(Key::Down));
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("en"));
+        assert!(d.key(Key::Enter));
+        assert_eq!(d.lang, "en", "the dashboard switches to the chosen language");
+    }
+
+    #[test]
+    fn auto_keeps_the_current_language_until_the_next_launch() {
+        let mut d = ready_dashboard();
+        d.admin_view = Some(AdminView::Settings);
+        d.receive(br#"{"schema":1,"selected":"","catalogs":[],"labs":[],"account":{"state":"unavailable","portal":""},"admin":{"settings":[
+            {"key":"interface.lang","value":"en","source":"user","environment":"DSOXLAB_INTERFACE_LANG","choices":["auto","fr","en"]}],"traces":[]}}"#);
+        assert!(d.key(Key::Enter));
+        assert!(d.key(Key::Down));
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("auto"));
+        assert!(d.key(Key::Enter));
+        assert_eq!(d.lang, "fr");
+    }
+
+    fn two_providers_snapshot(d: &mut Dashboard, provider: &str) {
+        let json = format!(r#"{{"schema":1,"selected":"c","catalogs":[{{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":"","providers":["kvm","incus"],"provider":"{provider}"}}],"labs":[{{"id":"a","title":"Un lab","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"vm","state":"new","best":null,"targets":[{{"id":"rhel","label":"Alma","hosts":["h.lab"]}}]}}],"active_lab":null,"resume_lab":null,"account":{{"state":"unavailable","portal":""}},"error":null}}"#);
+        d.receive(json.as_bytes());
+        assert!(d.data.is_some(), "snapshot parsed");
+    }
+
+    #[test]
+    fn s_on_a_vm_lab_without_a_provider_offers_the_choice_first() {
+        // #480: a catalogue that declares two providers and has none chosen. `s` used to fail
+        // in the pane; it now opens the provider choice, applied by `use --provider`.
+        let mut d = ready_dashboard();
+        two_providers_snapshot(&mut d, "");
+        assert!(d.key(Key::Char('s')));
+        let req = d.confirmation.as_ref().expect("s opens the provider choice");
+        assert_eq!((req.action, req.catalog.as_str()), ("provider", "c"));
+        assert_eq!(d.request_target(req).as_deref(), Some("kvm"));
+        assert!(d.notice.contains("provider"), "{}", d.notice);
+        assert!(d.key(Key::Down));
+        assert_eq!(d.request_target(d.confirmation.as_ref().unwrap()).as_deref(), Some("incus"));
+        assert!(d.key(Key::Enter));
+        assert!(d.pending, "the choice is applied");
+    }
+
+    #[test]
+    fn m_changes_the_provider_and_s_starts_once_it_is_chosen() {
+        let mut d = ready_dashboard();
+        two_providers_snapshot(&mut d, "incus");
+        assert!(d.key(Key::Char('m')));
+        let req = d.confirmation.as_ref().expect("m opens the provider choice");
+        assert_eq!(d.request_target(req).as_deref(), Some("incus"), "the list opens on the current provider");
+        d.activate(Intent::Cancel);
+        assert!(d.key(Key::Char('s')));
+        assert_eq!(d.confirmation.as_ref().map(|r| r.action), Some("start"));
+    }
+
+    #[test]
+    fn m_is_refused_with_a_reason_on_a_single_provider_catalogue() {
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, false);
+        assert!(d.key(Key::Char('m')));
+        assert!(d.confirmation.is_none());
+        assert!(!d.notice.is_empty());
+    }
+
+    #[test]
+    fn f10_with_nano_open_in_a_lab_asks_before_quitting() {
+        // #479, the course of S04B-03 of the video tutorial: nano open in the lab terminal, F10.
+        // Nothing closes without an answer, and the confirmation names the program and the lab.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.quit_requested();
+        assert!(d.pending, "F10 asks the host which programs run");
+        d.receive_busy(true, br#"{"schema":1,"busy":[{"program":"nano","lab":"l1-choose-distro"}]}"#);
+        assert!(!d.quitting, "nothing is closed without an answer");
+        let req = d.confirmation.as_ref().expect("a confirmation is shown");
+        assert_eq!(req.action, "quit");
+        let lines = d.confirm_lines(req, true);
+        assert!(lines.iter().any(|(l, _)| l.contains("nano") && l.contains("l1-choose-distro")), "{lines:?}");
+        d.confirm();
+        assert!(d.quitting, "Enter quits anyway");
+    }
+
+    #[test]
+    fn f10_with_resting_shells_quits_at_once() {
+        // The decision of #447 holds for the common case: no question when nothing runs.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.quit_requested();
+        d.receive_busy(true, br#"{"schema":1,"busy":[]}"#);
+        assert!(d.quitting && d.confirmation.is_none());
+    }
+
+    #[test]
+    fn f10_asks_when_the_probe_cannot_answer() {
+        // A probe that failed proves nothing: ask, never quit blind.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.quit_requested();
+        d.receive_busy(false, b"");
+        assert!(!d.quitting);
+        assert_eq!(d.confirmation.as_ref().map(|r| r.action), Some("quit"));
+        // While another command runs, F10 asks at once.
+        let mut d = ready_dashboard();
+        lab_snapshot(&mut d, true);
+        d.pending = true;
+        d.quit_requested();
+        assert!(!d.quitting);
+        assert_eq!(d.confirmation.as_ref().map(|r| r.action), Some("quit"));
     }
 }

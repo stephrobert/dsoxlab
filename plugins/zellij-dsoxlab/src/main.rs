@@ -1729,6 +1729,12 @@ impl ZellijPlugin for Ui {
     }
 
     fn pipe(&mut self, message: PipeMessage) -> bool {
+        // F10 in the workspace (#479): Zellij broadcasts `dsoxlab_quit` to every plugin, and only
+        // the dashboard answers it.
+        if let Some(dashboard) = &mut self.dashboard {
+            if message.name == "dsoxlab_quit" { dashboard.quit_requested(); return true; }
+            return false;
+        }
         // The paste bar above the terminal asks the reader, which holds the copied text, to paste it.
         if self.config.role.is_empty() && self.dashboard.is_none() && message.name == "paste" {
             self.paste_requested();

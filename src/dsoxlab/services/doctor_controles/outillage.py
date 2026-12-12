@@ -258,7 +258,20 @@ def _check_zellij() -> Check:
         detail = (result.stderr or result.stdout).strip().splitlines()
         return _check("zellij", False, detail[-1] if detail else _("detail_zellij_muet"),
                       remede=remede("zellij", _doctor()._systeme()))
-    return _check("zellij", True, result.stdout.strip() or "ok")
+    from .remedes import ZELLIJ_MINIMUM, ZELLIJ_MINIMUM_TEXTE, lire_version_zellij
+
+    sortie = result.stdout.strip()
+    version = lire_version_zellij(sortie)
+    if version is None:
+        # Une version qu'on ne sait pas lire ne conclut jamais au vert.
+        return _check("zellij", False, _("detail_zellij_illisible", sortie=sortie or "?"),
+                      forced_state=STATE_UNKNOWN)
+    if version < ZELLIJ_MINIMUM:
+        return _check("zellij", False,
+                      _("detail_zellij_trop_ancien", version=".".join(map(str, version)),
+                        minimum=ZELLIJ_MINIMUM_TEXTE),
+                      remede=remede("zellij", _doctor()._systeme()))
+    return _check("zellij", True, sortie)
 
 
 def _check_tf_providers(repo_meta: RepoMetadata | None) -> Check:

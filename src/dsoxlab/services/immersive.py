@@ -129,10 +129,13 @@ def _touches_du_lab(commande: str, spec: SessionSpec, root: Path) -> str:
 
 
 #: L'espace de formation : plusieurs labs partagent la session, chacun dans son onglet.
-#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab, F10
-#: quitte Zellij. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
+#: Alt+q et F2 reviennent au tableau de bord (onglet 1), Alt+w ferme l'onglet du lab. F10
+#: demande au tableau de bord de quitter (#479) : il quitte aussitôt si aucun programme ne
+#: tourne dans un terminal de lab, sinon il demande confirmation en le nommant. Le message
+#: n'a pas d'adresse : Zellij le diffuse à tous les plugins, et seul le tableau de bord le
+#: traite. Pas de F9 : « un terminal pour CE lab » n'a pas de sens ici.
 _TOUCHES_DE_L_ESPACE = (
-    '        bind "F10" { Quit; }\n'
+    '        bind "F10" { MessagePlugin { name "dsoxlab_quit"; }; }\n'
     '        bind "Alt q" "F2" { GoToTab 1; }\n'
     '        bind "Alt w" { CloseTab; }\n'
 )
@@ -215,7 +218,27 @@ def verifier(*, espace: bool = False) -> str:
         raise RuntimeError(_(f"{prefixe}_nested"))
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise RuntimeError(_(f"{prefixe}_tty"))
+    _exiger_version_minimale(executable, prefixe)
     return executable
+
+
+def _exiger_version_minimale(executable: str, prefixe: str) -> None:
+    """Refuser un Zellij antérieur à la version minimale (0.45.1).
+
+    Une version illisible ne bloque pas : on ne refuse pas l'espace sur une mesure
+    qui n'a pas eu lieu. `doctor` la signale, lui, en « non mesuré ».
+    """
+    from .doctor_controles.remedes import ZELLIJ_MINIMUM, ZELLIJ_MINIMUM_TEXTE, lire_version_zellij
+
+    try:
+        sortie = subprocess.run([executable, "--version"], check=False, capture_output=True,
+                                text=True, timeout=10).stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    version = lire_version_zellij(sortie)
+    if version is not None and version < ZELLIJ_MINIMUM:
+        raise RuntimeError(_(f"{prefixe}_zellij_trop_ancien", version=".".join(map(str, version)),
+                             minimum=ZELLIJ_MINIMUM_TEXTE))
 
 
 def verifier_lab(lab: LabDefinition) -> str:

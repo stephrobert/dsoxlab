@@ -532,7 +532,7 @@ La version de dsoxlab s'affiche juste à gauche du bouton.
 | `q` | espace de formation | quitter DSOXLab |
 | Alt+q | dans un lab | revenir à l'espace de formation ; le lab reste ouvert dans son onglet |
 | Alt+w | dans un lab ouvert depuis l'espace de formation | fermer l'onglet de ce lab |
-| F10 | partout | quitter DSOXLab |
+| F10 | partout | quitter DSOXLab ; dans l'espace de formation, une confirmation nomme le programme qui tourne encore dans un terminal de lab |
 | Esc | partout | revenir d'un cran, fermer une fenêtre, annuler |
 
 Un lab lancé avec `--immersive` depuis la ligne de commande n'a pas d'espace de

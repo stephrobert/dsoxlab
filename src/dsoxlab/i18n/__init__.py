@@ -31,6 +31,30 @@ def _read_context_lang() -> str | None:
     return None
 
 
+def _read_preference_lang() -> str | None:
+    """La langue réglée pour le poste (`interface.lang`, #482), ou rien sur `auto`.
+
+    Lue directement dans le TOML : passer par `preferences` ferait traduire ses
+    messages d'erreur, donc rappeler cette fonction. Aveugle et silencieux comme
+    `_read_context_lang`, pour la même raison.
+    """
+    try:
+        import tomllib
+
+        from ..preferences import chemin
+
+        override = os.environ.get("DSOXLAB_INTERFACE_LANG", "").lower()
+        if override in {"fr", "en"}:
+            return override
+        with chemin().open("rb") as stream:
+            lang = tomllib.load(stream).get("interface", {}).get("lang")
+        if lang in {"fr", "en"}:
+            return str(lang)
+    except Exception:  # noqa: S110, BLE001
+        pass
+    return None
+
+
 def get_lang(ctx_lang: str | None = None) -> str:
     """Détermine la langue active.
 
@@ -38,8 +62,9 @@ def get_lang(ctx_lang: str | None = None) -> str:
     1. Variable d'env DSOXLAB_LANG
     2. ctx_lang (passé explicitement)
     3. Fichier .dsoxlab-context.json
-    4. Variable d'env système LANG
-    5. "en" (défaut)
+    4. Réglage du poste ``interface.lang`` (#482), sauf ``auto``
+    5. Variable d'env système LANG
+    6. "en" (défaut)
     """
     env_lang = os.environ.get("DSOXLAB_LANG", "").lower()
     if env_lang:
@@ -49,6 +74,9 @@ def get_lang(ctx_lang: str | None = None) -> str:
     file_lang = _read_context_lang()
     if file_lang:
         return file_lang
+    pref_lang = _read_preference_lang()
+    if pref_lang:
+        return pref_lang
     sys_lang = os.environ.get("LANG", "").lower()
     if sys_lang and len(sys_lang) >= 2:
         return sys_lang[:2]

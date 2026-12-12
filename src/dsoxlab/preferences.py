@@ -29,11 +29,30 @@ SETTINGS = {
     "ansible.verbosity": Setting(0, "DSOXLAB_ANSIBLE_VERBOSITY", bounds=(0, 3)),
     "logging.ansible_max_files": Setting(30, "DSOXLAB_ANSIBLE_MAX_FILES", bounds=(1, 200)),
     "logging.ansible_max_kib": Setting(1024, "DSOXLAB_ANSIBLE_MAX_KIB", bounds=(64, 4096)),
+    # The language of the whole workstation (#482). `use --lang` stays the choice of one
+    # catalog, and wins; DSOXLAB_LANG wins over both. Its own override variable, because
+    # the workspace passes DSOXLAB_LANG to every process it starts.
+    "interface.lang": Setting("auto", "DSOXLAB_INTERFACE_LANG", ("auto", "fr", "en")),
     "interface.mouse": Setting(True, "DSOXLAB_IMMERSIVE_MOUSE"),
     "interface.refresh_interval_seconds": Setting(60, "DSOXLAB_REFRESH_INTERVAL", bounds=(0, 3600)),
     "catalogs.check_updates": Setting(False, "DSOXLAB_CATALOG_CHECK_UPDATES"),
     "catalogs.check_interval_hours": Setting(24, "DSOXLAB_CATALOG_CHECK_INTERVAL", bounds=(1, 168)),
 }
+
+
+# Au-delà de ce nombre de valeurs, un entier se tape : une liste trop longue n'est plus un choix.
+_CHOIX_MAX = 10
+
+
+def choix(key: str) -> list[str]:
+    """Les valeurs possibles d'un réglage à choix fermé, vide s'il se tape (#481)."""
+    setting = SETTINGS[key]
+    if type(setting.default) is bool:
+        return ["true", "false"]
+    if type(setting.default) is int:
+        low, high = setting.bounds
+        return [str(i) for i in range(low, high + 1)] if high - low < _CHOIX_MAX else []
+    return list(setting.choices)
 
 
 def chemin() -> Path:

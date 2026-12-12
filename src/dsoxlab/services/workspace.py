@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,12 +54,13 @@ TAB_ACTIONS = frozenset({"start", "resume"})
 # resolved again by `ressources.commande` at execution.
 RESOURCE_ACTIONS = frozenset({"resource_stop", "resource_pause", "resource_start", "resource_destroy"})
 ACTIONS = frozenset({"install", "update", "remove", "use", "start", "resume",
-                     "clean", "guide", "login", "logout", "push", "install_external", "update_all"}) \
+                     "clean", "reset", "submit", "guide", "login", "logout", "push", "install_external", "update_all",
+                     "provider"}) \
     | ADMIN_ACTIONS | RESOURCE_ACTIONS
 PANE_ACTIONS = ACTIONS
 # In a pane, a quiet success closes the pane by itself. These ones always wait for
 # Enter: the output is what the learner came for (receipt, diagnosis, trace, results).
-_LIRE_AVANT_FERMER = frozenset({"push", "doctor", "support", "show_log", "update", "update_all", "guide"})
+_LIRE_AVANT_FERMER = frozenset({"push", "submit", "doctor", "support", "show_log", "update", "update_all", "guide"})
 
 
 class _Panneau:
@@ -221,6 +223,21 @@ def _progress(items: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _providers(root: Path) -> tuple[str, list[str]]:
+    """The provider in use and the declared candidates, from `meta.yml` (#480).
+
+    The candidates list is empty when the catalog declares one provider, or none:
+    there is nothing to choose. The provider is empty while none is resolved.
+    """
+    try:
+        meta = read_repo_metadata(root)
+    except Exception:  # noqa: BLE001 — an unreadable meta.yml offers no choice
+        return "", []
+    if meta is None or meta.infra is None:
+        return "", []
+    return meta.infra.provider or "", list(meta.infra.providers_available)
+
+
 def _search_item(catalog_id: str, item: dict[str, Any]) -> dict[str, Any]:
     """Compact cross-catalogue index: no runtime credentials or test details."""
     fields = ("id", "title", "section", "level", "kind", "skills", "difficulty", "state")
@@ -236,9 +253,11 @@ def _overview(entries: list[dict[str, Any]], roots: dict[str, Path],
         # The lab that blocks `update` and `remove` of THIS catalogue: the dashboard
         # acts on the highlighted catalogue, not only on the one it opened.
         entry["active_lab"] = None
+        entry["provider"], entry["providers"] = "", []
         root = roots.get(entry["id"])
         if root is None:
             continue
+        entry["provider"], entry["providers"] = _providers(root)
         if entry["managed"]:
             entry["git"] = catalog_status.status(root)
         try:
@@ -308,6 +327,15 @@ def _lab_command(action: str, root: Path, lab_id: str,
         return ["resume", lab_id, "--immersive", *options]
     if action == "clean":
         return _clean_command(root, labs[lab_id], active, resumable)
+    if action == "submit":
+        # The lab the workspace prepared, as for clean (#477). submit asks nothing:
+        # the dashboard's confirmation is the only one.
+        command = _clean_command(root, labs[lab_id], active, resumable)
+        return ["submit", *command[1:]]
+    if action == "reset":
+        # Same condition as clean: only the lab the workspace prepared (#476). The
+        # dashboard already asked, with its warning: no second prompt in the pane.
+        return ["reset", *_clean_command(root, labs[lab_id], active, resumable)[1:], "--yes"]
     if action == "guide":
         if labs[lab_id].feedback_policy == "verdict":
             raise ValueError(_("workspace_guide_restricted"))
@@ -351,7 +379,7 @@ def _special_command(action: str, selected: str, lab_id: str, target: str) -> li
     return ["catalog", command]
 
 
-def _admin_command(action: str, selected: str, item: str) -> list[str]:
+def _admin_command(action: str, selected: str, item: str, value: str = "") -> list[str]:
     if selected != "@admin":
         raise ValueError(_("workspace_bad_action"))
     if action == "show_log":
@@ -361,24 +389,37 @@ def _admin_command(action: str, selected: str, item: str) -> list[str]:
             active, _resume = _active(root)
             if active and not any(lab.id == active and lab.feedback_policy != "verdict" for lab in _offered(root)):
                 raise ValueError(_("workspace_guide_restricted"))
-    argv = workspace_admin.command(action, item)
+    argv = workspace_admin.command(action, item, value)
     if argv is None:
         raise ValueError(_("workspace_bad_action"))
     return argv
 
 
+def _provider_command(root: Path, target: str) -> list[str]:
+    """Only one of the providers the catalog declares (#480); `use --provider` decides the rest."""
+    if not target or target not in _providers(root)[1]:
+        raise ValueError(_("workspace_bad_action"))
+    return ["use", "--provider", target, "--lab-home", str(root)]
+
+
+def _resource_command(action: str, selected: str, item: str) -> list[str]:
+    if selected != "@resources":
+        raise ValueError(_("workspace_bad_action"))
+    from . import ressources
+
+    return ressources.commande(action, item)
+
+
 def command_for(action: str, selected: str, lab_id: str = "", target: str = "") -> list[str]:
     """Resolve IDs again at handoff; reject stale selections and unsafe actions."""
-    if action not in ACTIONS or (target and action != "start"):
+    # The target is a machine for `start`, a chosen value for `config_edit` (#481),
+    # and a provider for `provider` (#480).
+    if action not in ACTIONS or (target and action not in {"start", "config_edit", "provider"}):
         raise ValueError(_("workspace_bad_action"))
     if action in ADMIN_ACTIONS:
-        return _admin_command(action, selected, lab_id)
+        return _admin_command(action, selected, lab_id, target)
     if action in RESOURCE_ACTIONS:
-        if selected != "@resources":
-            raise ValueError(_("workspace_bad_action"))
-        from . import ressources
-
-        return ressources.commande(action, lab_id)
+        return _resource_command(action, selected, lab_id)
     if action in {"install_external", "update_all"}:
         return _special_command(action, selected, lab_id, target)
     entries, roots = _catalogs()
@@ -392,6 +433,8 @@ def command_for(action: str, selected: str, lab_id: str = "", target: str = "") 
     root = roots.get(selected)
     if root is None:
         raise ValueError(_("workspace_install_first"))
+    if action == "provider":
+        return _provider_command(root, target)
     active, resumable = _active(root)
     if action in {"update", "remove", "use"}:
         return _catalog_command(action, selected, entry, active)
@@ -411,6 +454,14 @@ def pane_command(action: str, selected: str, lab_id: str = "", target: str = "")
         raise ValueError(_("workspace_bad_action"))
     argv = command_for(action, selected, lab_id, target)  # refuse early, before any pane
     env = f"os.environ['DSOXLAB_LANG']={langue_a_transmettre()!r}; "
+    if action == "reset":
+        # Reset, then resume in the same pane: the resume hands its layout back, and
+        # the dashboard reopens the lab tab on the lab just reset (#476).
+        layout_file = str(Path(tempfile.mkdtemp(prefix="dsoxlab-tab-")) / "layout.kdl")
+        env += f"os.environ['DSOXLAB_IMMERSIVE_LAYOUT_FILE']={layout_file!r}; "
+        code = f"import os, sys; {env}from dsoxlab.services.workspace import pane_reset; pane_reset(*sys.argv[1:])"
+        return {"schema": 1, "accepted": True, "title": f"reset {lab_id}",
+                "layout_file": layout_file, "argv": [sys.executable, "-c", code, selected, lab_id, target]}
     if action not in TAB_ACTIONS:
         code = f"import os, sys; {env}from dsoxlab.services.workspace import pane_run; pane_run(*sys.argv[1:])"
         return {"schema": 1, "accepted": True, "title": f"{action} {lab_id or selected}".strip(),
@@ -438,6 +489,33 @@ def pane_run(action: str, selected: str, lab_id: str = "", target: str = "") -> 
         input(_("workspace_return"))
         raise SystemExit(1) from None
     raise SystemExit(_Panneau.code)
+
+
+def pane_reset(selected: str, lab_id: str, target: str = "") -> None:
+    """Reset the lab, then resume it: its layout file reopens the lab tab (#476).
+
+    A failed reset stops there and stays on screen; nothing is resumed on a lab
+    whose reset did not finish.
+    """
+    _Panneau.actif = True
+    cli = [sys.executable, "-c", "from dsoxlab.cli import main; main()"]
+    try:
+        argv = command_for("reset", selected, lab_id, target)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(_("workspace_refused", detail=str(exc)))
+        input(_("workspace_return"))
+        raise SystemExit(1) from None
+    result = subprocess.run([*cli, *argv], env={**os.environ}, check=False)
+    if result.returncode:
+        _pause("reset", True)
+        raise SystemExit(result.returncode)
+    try:
+        resume = command_for("resume", selected, lab_id)
+    except ValueError as exc:
+        print(_("workspace_refused", detail=str(exc)))
+        input(_("workspace_return"))
+        raise SystemExit(1) from None
+    raise SystemExit(subprocess.run([*cli, *resume], env={**os.environ}, check=False).returncode)
 
 
 def _pane_answer(action: str, selected: str, lab_id: str, target: str) -> dict[str, Any]:
@@ -642,7 +720,7 @@ def _update_all(env: dict[str, str]) -> str:
 
 
 def _execute_admin(action: str, argv: list[str], env: dict[str, str]) -> str:
-    if action == "config_edit":
+    if action == "config_edit" and "--" not in argv:
         raw = input(_("workspace_setting_value", setting=argv[-1])).strip()
         if not raw:
             return _("workspace_cancelled")
@@ -717,7 +795,7 @@ def _execute_lab(action: str, argv: list[str], env: dict[str, str]) -> tuple[str
 def _next_view(action: str, lab: str, view: str, focus: str) -> tuple[str, str]:
     if action in ADMIN_ACTIONS:
         return ("logs" if action in {"show_log", "doctor", "support"} else "settings"), focus
-    if action in {"start", "resume", "clean", "guide"}:
+    if action in {"start", "resume", "clean", "reset", "submit", "guide"}:
         return "labs", lab
     if action in {"install", "install_external", "update", "update_all", "remove", "use"}:
         return "catalogs", ""
@@ -747,7 +825,35 @@ def _handle_request(
     return selected, notice, view, focus_lab
 
 
+def _rejoindre_depuis_zellij() -> None:
+    """Lancé dans une session Zellij : rejoindre l'espace au lieu de refuser (#475).
+
+    Dans la session de l'espace, on revient au tableau de bord (premier onglet). Dans une
+    autre session, on bascule sur l'espace s'il est ouvert. Sans espace ouvert, ou si la
+    bascule échoue (Zellij antérieur à 0.44), le refus dit quoi faire.
+    """
+    from ..reporting import info
+
+    executable = shutil.which("zellij")
+    if executable is None:
+        raise RuntimeError(_("tui_missing"))
+    env = dict(os.environ)
+    if env.get("ZELLIJ_SESSION_NAME") == SESSION_ESPACE:
+        subprocess.run([executable, "action", "go-to-tab", "1"], env=env, check=False)
+        info(_("tui_deja_dans_l_espace"))
+        return
+    if _etat_de_l_espace(executable, env) != "vivante":
+        raise RuntimeError(_("tui_nested_sans_espace"))
+    bascule = subprocess.run([executable, "action", "switch-session", SESSION_ESPACE],
+                             env=env, check=False)
+    if bascule.returncode:
+        raise RuntimeError(_("tui_nested"))
+
+
 def ouvrir() -> None:
+    if os.environ.get("ZELLIJ") and not os.environ.get(immersive.VARIABLE_FICHIER_DISPOSITION):
+        _rejoindre_depuis_zellij()
+        return
     executable = immersive.verifier(espace=True)
     plugin = immersive.plugin_experimental()
     if plugin is None:
@@ -834,15 +940,74 @@ def _resources() -> dict[str, Any]:
     return {**inventaire.en_json(), "markdown": ressources.en_markdown(inventaire)}
 
 
+#: The variable a lab terminal carries (`shell.py`, `vm.py`): it names the lab.
+_VARIABLE_DU_LAB = b"DSOXLAB_LAB_SESSION="
+_SHELLS = frozenset({"bash", "zsh", "sh", "dash", "fish", "ksh"})
+
+
+def _stat(entree: Path) -> tuple[str, int, int, int] | None:
+    """(comm, ppid, pgrp, tpgid) of a process, or None when it cannot be read."""
+    try:
+        texte = (entree / "stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    # The command name is between parentheses and may hold spaces: split after the last one.
+    debut, fin = texte.find("("), texte.rfind(")")
+    champs = texte[fin + 2:].split()
+    if debut < 0 or fin < 0 or len(champs) < 6:
+        return None
+    return texte[debut + 1:fin], int(champs[1]), int(champs[2]), int(champs[5])
+
+
+def _lab_du_processus(entree: Path) -> str | None:
+    try:
+        environ = (entree / "environ").read_bytes()
+    except OSError:
+        return None
+    for variable in environ.split(b"\0"):
+        if variable.startswith(_VARIABLE_DU_LAB):
+            return variable[len(_VARIABLE_DU_LAB):].decode("utf-8", "replace") or None
+    return None
+
+
+def programmes_en_cours(proc: Path | None = None) -> list[dict[str, str]]:
+    """The programs a learner runs in the foreground of a lab terminal (#479).
+
+    A program counts when it leads the terminal's foreground group and its parent
+    is a shell of a lab terminal: an editor, a pager, a `sleep` left running. A
+    shell at its prompt is itself the foreground, and its parent is not a shell.
+    A background job is not the foreground. On a VM lab, what runs on the remote
+    machine is not visible from here: only the local `ssh` is.
+    """
+    racine = proc or Path("/proc")
+    infos: dict[int, tuple[str, int, int, int, str | None]] = {}
+    for entree in racine.iterdir() if racine.is_dir() else ():
+        if not entree.name.isdecimal():
+            continue
+        stat = _stat(entree)
+        if stat is not None:
+            infos[int(entree.name)] = (*stat, _lab_du_processus(entree))
+    trouves: list[dict[str, str]] = []
+    for pid, (comm, ppid, pgrp, tpgid, lab) in sorted(infos.items()):
+        parent = infos.get(ppid)
+        if lab is None or pgrp != tpgid or pid != pgrp or parent is None:
+            continue
+        if parent[0] in _SHELLS and parent[4] is not None:
+            trouves.append({"program": comm, "lab": lab})
+    return trouves
+
+
 def _bridge_answers(args: list[str]) -> dict[str, Any] | None:
     """The JSON a bridge call prints, or None when the arguments match nothing."""
     name, rest = (args[0], args[1:]) if args else ("", [])
     sizes = {"snapshot": 1, "periodic": 1, "check-updates": 1, "pane": 4, "request": 5,
-             "resources": 0}
+             "resources": 0, "busy": 0}
     if sizes.get(name) != len(rest):
         return None
     if name == "resources":
         return _resources()
+    if name == "busy":
+        return {"schema": 1, "busy": programmes_en_cours()}
     if name == "snapshot":
         return snapshot(rest[0])
     if name == "periodic":

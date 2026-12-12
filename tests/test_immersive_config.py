@@ -121,7 +121,7 @@ def test_le_profil_de_l_espace_revient_au_tableau_de_bord_et_n_a_pas_de_f9() -> 
     """Le profil est construit, pas obtenu en réécrivant le texte d'un autre : il ne peut pas dériver."""
     espace = immersive.construire_config(_spec(), Path("/racine"), espace=True)
 
-    assert 'bind "F10" { Quit; }' in espace
+    assert 'bind "F10" { MessagePlugin { name "dsoxlab_quit"; }; }' in espace  # #479
     assert 'bind "Alt q" "F2" { GoToTab 1; }' in espace
     assert 'bind "Alt w" { CloseTab; }' in espace
     # Ni F9 (un terminal pour UN lab) ni l'ancienne liaison où Alt+q quitte.

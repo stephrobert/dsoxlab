@@ -44,10 +44,10 @@ The learning workspace opens on six tabs:
 
 | Tab | What it is for |
 |---|---|
-| `1` Catalogs | pick a course: `i` installs it, `a` activates it, `u` updates it |
-| `2` Labs | the labs of the active course: `s` starts a lab, `r` resumes the current one |
+| `1` Catalogs | pick a course: `i` installs it, `a` activates it, `u` updates it. If it offers several providers, `m` picks the one its machines run on |
+| `2` Labs | the labs of the active course: `s` starts a lab, `r` resumes the current one, `v` submits it, `z` resets it, `x` cleans it |
 | `3` Search | search a lab in every installed catalog, with `/` |
-| `4` Settings | your preferences |
+| `4` Settings | your preferences, the language included. `Enter` edits the value: `↑` `↓` picks it when the list is closed |
 | `5` Logs | the traces of machine preparations, useful when something goes wrong |
 | `6` Resources | the state of the computer as gauges (CPU, memory, load, disks), then the machines and containers dsoxlab runs on it, all catalogs together. `↑` `↓` picks a resource, `a` stops it, `p` pauses it, `s` starts it, `d` destroys it after a confirmation. `R` refreshes, `Esc` closes |
 
@@ -196,7 +196,7 @@ Each lab opened from the learning workspace has its own tab.
 |---|---|
 | Alt+q | back to the learning workspace; the lab stays open |
 | Alt+w | close the lab's tab |
-| F10 | quit DSOXLab |
+| F10 | quit DSOXLab. If a program still runs in a lab terminal (an editor, for instance), DSOXLab names it and asks first |
 
 ## Your account
 

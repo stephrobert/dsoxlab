@@ -33,8 +33,9 @@ def projection() -> dict[str, Any]:
     traces = trace_module()
     result: dict[str, Any] = {"settings": None, "traces": None}
     if prefs is not None:
+        choix = getattr(prefs, "choix", None)
         result["settings"] = [
-            {"key": key, **entry} for key, entry in prefs.show().items()
+            {"key": key, **entry, "choices": choix(key) if choix else []} for key, entry in prefs.show().items()
         ]
     if traces is not None:
         try:
@@ -52,13 +53,25 @@ def setting(key: str, fallback: str | int | bool) -> str | int | bool:
     return value if isinstance(value, type(fallback)) else fallback
 
 
-def command(action: str, item: str) -> list[str] | None:
+def _config_command(action: str, item: str, value: str) -> list[str] | None:
+    prefs = preference_module()
+    if prefs is None or item not in prefs.SETTINGS:
+        return None
+    if not value:
+        return ["config", "set" if action == "config_edit" else "reset", item]
+    # A value chosen from the list (#481): only one of the listed values.
+    if action != "config_edit" or value not in prefs.choix(item):
+        return None
+    return ["config", "set", "--", item, value]
+
+
+def command(action: str, item: str, value: str = "") -> list[str] | None:
+    if action in {"config_edit", "config_reset"}:
+        return _config_command(action, item, value)
+    if value:
+        return None
     if action in {"doctor", "support"} and not item:
         return [action]
-    if action in {"config_edit", "config_reset"}:
-        prefs = preference_module()
-        if prefs is not None and item in prefs.SETTINGS:
-            return ["config", "set" if action == "config_edit" else "reset", item]
     if action == "show_log":
         traces = trace_module()
         if traces is not None and any(entry["id"] == item for entry in traces.list_traces()):
