@@ -40,6 +40,7 @@ from ..services import (
 )
 from ..services.politique_affichage import (
     lignes_a_afficher,
+    nommer_par_critere,
     separer_les_non_evalues,
 )
 from ._commun import _ensure_services, _verrou
@@ -310,7 +311,7 @@ def _montrer_l_echec(lab: LabDefinition, result: CheckResult) -> None:
         # lab guidé, qui est le premier que l'apprenant rencontre, était le
         # seul à la perdre.
         non_evalues, restants = separer_les_non_evalues(lab, result, echecs)
-        print_echecs_de_tests(restants)
+        print_echecs_de_tests(nommer_par_critere(lab, restants))
         if non_evalues:
             # Après les échecs, et sous le même titre : ce sont deux natures de
             # ligne dans une seule liste, pas deux listes.

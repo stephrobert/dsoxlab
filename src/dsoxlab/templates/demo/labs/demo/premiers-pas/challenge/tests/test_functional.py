@@ -9,6 +9,7 @@ le cours, lire la mission, demander un indice.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 
 WORK = pathlib.Path()
@@ -22,22 +23,30 @@ ATTENDUS = {
 }
 
 
+def message(en: str, fr: str) -> str:
+    """Le message dans la langue de l'apprenant : dsoxlab la transmet par DSOXLAB_LANG (défaut : en)."""
+    return fr if os.environ.get("DSOXLAB_LANG", "").lower().startswith("fr") else en
+
+
 def _verifier(nom: str) -> None:
     mot, ou = ATTENDUS[nom]
     fichier = REPONSES / nom
 
-    assert fichier.exists(), (
-        f"{fichier} manquant. Le mot attendu se lit dans : {ou}\n"
-        f"Crée le fichier, par exemple : mkdir -p reponses && "
-        f"echo <le mot> > reponses/{nom}"
+    assert fichier.exists(), message(
+        en=(f"{fichier} is missing. The expected word is in: {ou}\n"
+            f"Create the file, for example: mkdir -p reponses && echo <the word> > reponses/{nom}"),
+        fr=(f"{fichier} manquant. Le mot attendu se lit dans : {ou}\n"
+            f"Créez le fichier, par exemple : mkdir -p reponses && echo <le mot> > reponses/{nom}"),
     )
 
     contenu = fichier.read_text(encoding="utf-8", errors="replace").strip().lower()
-    assert contenu, f"{fichier} est vide. Le mot attendu se lit dans : {ou}"
-    assert mot in contenu, (
-        f"{fichier} ne contient pas le mot attendu.\n"
-        f"Il se lit dans : {ou}\n"
-        f"Obtenu : {contenu[:60]!r}"
+    assert contenu, message(
+        en=f"{fichier} is empty. The expected word is in: {ou}",
+        fr=f"{fichier} est vide. Le mot attendu se lit dans : {ou}",
+    )
+    assert mot in contenu, message(
+        en=f"{fichier} does not contain the expected word.\nIt is in: {ou}\nGot: {contenu[:60]!r}",
+        fr=f"{fichier} ne contient pas le mot attendu.\nIl se lit dans : {ou}\nObtenu : {contenu[:60]!r}",
     )
 
 

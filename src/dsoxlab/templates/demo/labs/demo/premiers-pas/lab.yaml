@@ -15,3 +15,13 @@ runtime:
   workdir: challenge/work
 validation:
   functional: true
+criteria:
+  - id: cours
+    tests: [test_le_mot_du_cours]
+    label: The word from the course
+  - id: mission
+    tests: [test_le_mot_de_la_mission]
+    label: The word from the challenge
+  - id: indice
+    tests: [test_le_mot_de_l_indice]
+    label: The word revealed by the hint

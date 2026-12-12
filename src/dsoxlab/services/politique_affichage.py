@@ -23,7 +23,7 @@ locale de l'apprenant et dans ``check.output`` du mode machine.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from ..models.lab import LabDefinition
@@ -107,6 +107,26 @@ def lignes_a_afficher(
             premiere_ligne(echec.message) if politique == "first-line" else None,
         )
         for echec in echecs_de_tests(result.output)
+    ]
+
+
+def nommer_par_critere(lab: LabDefinition, echecs: list[EchecDeTest]) -> list[EchecDeTest]:
+    """Chaque échec porte le libellé du critère déclaré qui le couvre, s'il y en a un.
+
+    La politique ``full`` lit ses échecs dans le texte de pytest, donc par nom de
+    fonction : un lab qui déclarait ses critères y voyait quand même « le mot de
+    l indice », alors que l'espace de formation affichait le libellé de l'auteur
+    (issue #472). Le nom et le message ne changent pas : ``--json`` garde le nom
+    de pytest, et l'apprenant garde la phrase de réparation.
+    """
+    libelles: dict[str, str] = {}
+    for declare in lab.criteria:
+        if declare.label:
+            for test in declare.tests:
+                libelles.setdefault(nom_de_controle(test), declare.label)
+    return [
+        replace(echec, libelle=libelles.get(nom_de_controle(echec.nom), echec.libelle))
+        for echec in echecs
     ]
 
 
