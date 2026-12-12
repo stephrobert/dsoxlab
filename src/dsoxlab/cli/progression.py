@@ -864,6 +864,16 @@ def reset(
         from ..services.lab_state import enregistrer_depart
 
         enregistrer_depart(root, lab)
+        # Le lab repart neuf ET préparé, comme après `run` : il redevient donc à
+        # reprendre. Sans cette marque, l'espace de formation lisait un lab actif
+        # sans préparation, et refusait `s`, `r` et `x` : il ne restait que
+        # `dsoxlab clean` en ligne de commande (issue #469). La marque n'est posée
+        # qu'ici, après un reset réussi : un échec part plus bas, sans elle.
+        set_active_lab(root, lab.id)
+        try:
+            reprise.enregistrer(root, lab, target)
+        except (OSError, RuntimeError) as exc:
+            warn(_("resume_marker_error", detail=str(exc)))
         success(_("lab_reset"))
     except Interrupted as exc:
         _interrompu(exc, f"dsoxlab reset {lab.id}")
