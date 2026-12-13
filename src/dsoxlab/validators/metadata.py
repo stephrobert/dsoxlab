@@ -175,6 +175,29 @@ def _controler_les_lecons(declare: Any, report: MetadataReport) -> None:
         vues.add(url)
 
 
+def _controler_le_feedback_selon_le_type(
+    lab: LabDefinition, report: MetadataReport
+) -> None:
+    """Un ``feedback`` déclaré qui contredit ce que le lab EST.
+
+    La règle d'auteur : un ``lab`` guidé enseigne, il montre le message entier
+    (``full``) ; un ``challenge`` ou un ``capstone`` évalue, il n'en montre que
+    la première ligne ou le seul verdict. Le défaut du moteur
+    (:attr:`LabDefinition.feedback_policy`) la suit déjà : seule une valeur
+    DÉCLARÉE peut la contredire, et c'est elle qu'on contrôle. Un lab
+    ``validation`` ne note personne, sa politique ne s'affiche jamais.
+    """
+    if lab.feedback not in FEEDBACK_POLICIES:
+        return
+    if lab.lab_type == "lab" and lab.feedback != "full":
+        report.issues.append(MetadataIssue(
+            "feedback", "metadata_feedback_lab_guide", {"value": lab.feedback}))
+    elif lab.lab_type in ("challenge", "capstone") and lab.feedback == "full":
+        report.issues.append(MetadataIssue(
+            "feedback", "metadata_feedback_epreuve_ouverte",
+            {"value": lab.feedback, "lab_type": lab.lab_type}))
+
+
 def _controler_les_criteres(lab: LabDefinition, report: MetadataReport) -> None:
     """``criteria:`` et ``feedback:`` : ce que l'auteur peut déclarer, et ce qui
     vide un critère en silence.
@@ -189,6 +212,7 @@ def _controler_les_criteres(lab: LabDefinition, report: MetadataReport) -> None:
             "feedback", "metadata_feedback_inconnu",
             {"value": lab.feedback, "expected": ", ".join(FEEDBACK_POLICIES)},
         ))
+    _controler_le_feedback_selon_le_type(lab, report)
     if not lab.criteria:
         return
     existants = _fonctions_de_test(lab)

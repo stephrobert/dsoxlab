@@ -1619,6 +1619,16 @@ silent.
         "feedback is `{value}`; expected one of: {expected}. The engine "
         "applies the default of the lab type instead."
     ),
+    "metadata_feedback_lab_guide": (
+        "feedback is `{value}` on a guided lab: a lab teaches, so it shows "
+        "the whole message of a failed check. Declare `feedback: full`, or "
+        "remove the key."
+    ),
+    "metadata_feedback_epreuve_ouverte": (
+        "feedback is `full` on a {lab_type}: a {lab_type} assesses, and the "
+        "whole message would give the answer away. Declare `first-line` or "
+        "`verdict`, or remove the key."
+    ),
     "metadata_critere_id_invalide": (
         "criteria declares the id `{value}`, which does not match "
         "[\\w.:\\[\\]-]{{1,128}}: letters, digits and _ . : [ ] -, 128 "

@@ -1643,6 +1643,16 @@ hors ligne, elle se tait.
         "feedback vaut `{value}` ; valeurs attendues : {expected}. Le moteur "
         "applique à la place le défaut du type de lab."
     ),
+    "metadata_feedback_lab_guide": (
+        "feedback vaut `{value}` sur un lab guidé : un lab enseigne, il montre "
+        "le message entier d'un contrôle raté. Déclarez `feedback: full`, ou "
+        "retirez la clé."
+    ),
+    "metadata_feedback_epreuve_ouverte": (
+        "feedback vaut `full` sur un {lab_type} : un {lab_type} évalue, et le "
+        "message entier donnerait la réponse. Déclarez `first-line` ou "
+        "`verdict`, ou retirez la clé."
+    ),
     "metadata_critere_id_invalide": (
         "criteria déclare l'id `{value}`, qui ne respecte pas "
         "[\\w.:\\[\\]-]{{1,128}} : lettres, chiffres et _ . : [ ] -, 128 "
