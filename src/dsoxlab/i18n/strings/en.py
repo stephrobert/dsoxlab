@@ -160,6 +160,8 @@ STRINGS: dict[str, str] = {
     "opt_check_target":  "Target to validate against (overrides the session target). Must match a runtime.targets[].name: the tests run on that host.",
     "unknown_target":    "Unknown target '{target}' for this lab. Declared targets: {declared}.",
     "run_cible_non_montee": "This lab targets {hosts}, which is not running: it was not brought up (a provision limited with --host, or not enough memory for the whole catalogue). Nothing was played.\nBring it up, then run the lab again:\n  {command}",
+    "run_machine_autre_clone": "{host} was brought up from {source}, whose SSH key is not the one of this catalogue ({here}): dsoxlab cannot connect to it. Nothing was played.",
+    "run_machine_autre_clone_gestes": "Either play the lab from the catalogue that owns the machine:\n  cd {source} && dsoxlab start {lab_id}\nor remove the machine from there, then start again from here:\n  dsoxlab destroy --lab-home {source}",
     "infra_not_provisioned": "This lab needs a VM, and none is running: the lab infrastructure is not provisioned.\nBring it up first:\n  dsoxlab provision",
     "cmd_list_labs_help":"List all available labs (filtered by active context if set).",
     "cmd_progress_help": "Show progression by bloc (labs completed, average score, challenges and capstones).",
@@ -231,6 +233,9 @@ STRINGS: dict[str, str] = {
         "  already on « {section} », nothing to set",
     "start_deps_ok":       "  {count} required checks, all green",
     "start_deps_failing":  "  missing: {components}",
+    "start_deps_remede":   "    to fix it: {command}",
+    "start_cle_ssh_creee": "  catalogue SSH key created: {path}",
+    "start_cle_ssh_echec": "  the catalogue SSH key could not be created: {detail}",
     "start_infra_already":
         "  already provisioned: the declared hosts have addresses, nothing to "
         "build again",

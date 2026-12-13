@@ -692,3 +692,49 @@ def catalogues_de_meme_id(origine: Origine) -> list[Path]:
         if meta is not None and meta.id == origine.catalog_id:
             candidats.append(catalogue.racine)
     return candidats
+
+
+def cle_publique(racine: Path) -> str | None:
+    """La clé publique SSH d'un catalogue, sans son commentaire, ou ``None``.
+
+    Le commentaire est écarté : deux clones qui portent la même clé sous deux
+    commentaires différents se connectent tous les deux.
+    """
+    try:
+        champs = (racine / "ssh" / "id_ed25519.pub").read_text(encoding="utf-8").split()
+    except OSError:
+        return None
+    return " ".join(champs[:2]) if len(champs) >= 2 else None
+
+
+def machines_d_un_autre_clone(repo_meta: RepoMetadata, fqdns: list[str]) -> list[Origine]:
+    """Les machines de ``fqdns`` montées par un AUTRE clone, dont la clé diffère (#486).
+
+    Deux clones d'un même catalogue partagent le ``repo.id``, donc le state : le
+    second trouve debout la machine du premier et la réutilise. Elle porte la clé
+    du premier, et Ansible s'y heurte en ``Permission denied``.
+
+    Le critère est la clé publique, pas le chemin seul : un clone déplacé ou une
+    clé copiée se connectent très bien. Un clone d'origine disparu ne bloque
+    rien, faute de pouvoir comparer : on ne refuse pas sur ce qu'on ignore.
+    """
+    provider = repo_meta.infra.provider
+    if not provider or not fqdns:
+        return []
+    ici = repo_meta.path.resolve()
+    notre_cle = cle_publique(ici)
+    if notre_cle is None:
+        # Sans clé ici, aucune connexion n'aboutira : c'est le contrôle des
+        # prérequis qui le dit, pas celui-ci.
+        return []
+    noms = {nom_chez_le_provider(provider, fqdn) for fqdn in fqdns}
+    etrangeres: list[Origine] = []
+    for origine in lire_l_index(repo_meta.id):
+        if origine.provider != provider or origine.resource not in noms:
+            continue
+        if origine.chemin == ici:
+            continue
+        leur_cle = cle_publique(origine.chemin)
+        if leur_cle is not None and leur_cle != notre_cle:
+            etrangeres.append(origine)
+    return etrangeres

@@ -179,6 +179,41 @@ def _refuser_les_cibles_non_montees(
     raise typer.Exit(2)
 
 
+def _refuser_les_machines_d_un_autre_clone(
+    root: Path, lab: LabDefinition, target: str | None
+) -> None:
+    """Arrête ``run`` avant tout playbook si une machine du lab vient d'un autre clone (#486).
+
+    Deux clones d'un même catalogue partagent le state. Le second réutilisait la
+    machine montée par le premier, qui porte la clé SSH du premier : Ansible
+    échouait en ``Permission denied``, sans rien qui nomme la cause. La
+    provenance (#345) la connaît, et le message donne les deux gestes possibles.
+    """
+    from ..runtimes.vm import TargetNotResolved, resoudre_target
+    from ..services.provenance import machines_d_un_autre_clone
+
+    if lab.runtime.type.value not in ("vm", "kvm", "incus"):
+        return
+    repo_meta = _read_repo(root)
+    if repo_meta is None:
+        return
+    try:
+        hotes = resoudre_target(lab, target).hosts()
+    except TargetNotResolved:
+        return
+    etrangeres = machines_d_un_autre_clone(repo_meta, hotes)
+    if not etrangeres:
+        return
+    for origine in etrangeres:
+        error(_(
+            "run_machine_autre_clone",
+            host=origine.resource, source=origine.catalog_path, here=str(root),
+        ))
+    source = etrangeres[0].catalog_path
+    info(_("run_machine_autre_clone_gestes", source=source, lab_id=lab.id))
+    raise typer.Exit(2)
+
+
 def _immersif_ou_refus(lab: LabDefinition) -> str:
     """Le binaire Zellij à utiliser, ou la sortie en erreur avant tout setup."""
     try:
@@ -237,6 +272,7 @@ def run(
         _ensure_services(lab, root)
         _monter_les_hotes_optionnels(root, lab, target)
         _refuser_les_cibles_non_montees(root, lab, target)
+        _refuser_les_machines_d_un_autre_clone(root, lab, target)
         try:
             if lab.runtime.type.value in ("vm", "kvm", "incus"):
                 _run_ansible_with_progress(

@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.7] - 2026-12-13
+
+### Fixed
+
+- **`start` creates the catalog SSH key when it is missing** (#485). A catalog
+  installed by `catalog add` never has `ssh/`: the key belongs to the
+  workstation and is not versioned. `start` on a VM lab stopped on "missing:
+  Catalogue SSH key" and suggested `dsoxlab doctor`, which repairs nothing and,
+  run from another directory, does not even look at the catalog ("Everything
+  is ready"). `start` now creates the key, as `instructor bootstrap` does, and
+  carries on. For any other missing prerequisite it prints the fix of each
+  check, and the replay command is `dsoxlab doctor --fix`, with `--lab-home`
+  when the current directory is outside the catalog. The `doctor` remedy for
+  the key names the catalog too.
+- **`run` refuses a machine brought up by another clone of the same catalog**
+  (#486). Two clones share the `repo.id`, hence the Terraform state: the second
+  reused the machine of the first, which carries the first one's SSH key, and
+  Ansible failed with `Permission denied`. `run` now compares the public key of
+  the clone recorded in the provenance (#345) with its own, stops before any
+  playbook, names the owning directory and gives both ways out: play the lab
+  from there, or remove the machine from there. A moved clone, or a copied key,
+  is not refused.
+
+### Internal
+
+- **The unit tests no longer read the workstation's preferences.** A setting
+  saved in the workspace (`interface.lang`, Ansible verbosity, update check)
+  made six tests fail locally while CI passed.
+
 ## [0.13.6] - 2026-12-12
 
 ### Added

@@ -77,6 +77,38 @@ _VARIABLES_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"
 
 
 @pytest.fixture(autouse=True)
+def _sans_les_preferences_de_l_appelant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Les préférences du poste (``~/.config/dsoxlab/config.toml``) restent dehors.
+
+    Un réglage posé par l'utilisateur dans l'espace (langue de l'interface,
+    verbosité d'Ansible, vérification des mises à jour) était lu par la suite :
+    six tests échouaient en local et passaient en CI, où le fichier n'existe pas
+    (mesuré le 2026-12-13, avec ``interface.lang = "fr"``).
+
+    On ne redéfinit pas ``XDG_CONFIG_HOME`` : mise le lit aussi, et le shim
+    ``terraform`` perdait sa version. Seul le chemin du fichier de dsoxlab est
+    détourné, et seulement tant que le test garde le ``HOME`` et le
+    ``XDG_CONFIG_HOME`` du poste : un test qui pose les siens lit ses préférences.
+    """
+    import os
+
+    from dsoxlab import preferences
+
+    original = preferences.chemin
+    home, xdg = os.environ.get("HOME"), os.environ.get("XDG_CONFIG_HOME")
+    isole = tmp_path / "config-isolee" / "dsoxlab" / "config.toml"
+
+    def _chemin() -> Path:
+        if os.environ.get("HOME") != home or os.environ.get("XDG_CONFIG_HOME") != xdg:
+            return original()
+        return isole
+
+    monkeypatch.setattr(preferences, "chemin", _chemin)
+
+
+@pytest.fixture(autouse=True)
 def _git_sans_le_depot_de_l_appelant(monkeypatch: pytest.MonkeyPatch) -> None:
     """Un test qui crée son dépôt git jetable ne doit parler qu'à lui.
 
