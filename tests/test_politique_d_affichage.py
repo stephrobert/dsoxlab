@@ -453,9 +453,68 @@ BONS_TESTS = "def test_a():\n    assert True\n\nclass TestC:\n    def test_b(sel
 def test_un_contrat_conforme_n_a_aucune_anomalie(tmp_path: Path) -> None:
     racine = _catalogue(
         tmp_path / "d", tests=BONS_TESTS,
-        extra="feedback: first-line\ncriteria:\n  - id: un\n    tests: [test_a, test_b]\n",
+        extra="lab_type: challenge\nfeedback: first-line\n"
+              "criteria:\n  - id: un\n    tests: [test_a, test_b]\n",
     )
     assert _issues(racine) == []
+
+
+# La règle d'auteur (D2, demandée par le site le 2026-12-13) : un lab guidé
+# enseigne, donc il montre tout ; un challenge ou une épreuve évalue, donc il
+# ne donne pas le message entier. Seul un `feedback` DÉCLARÉ est contrôlé : le
+# défaut du moteur suit déjà la règle.
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "",
+        "feedback: full\n",
+        "lab_type: challenge\n",
+        "lab_type: challenge\nfeedback: first-line\n",
+        "lab_type: challenge\nfeedback: verdict\n",
+        "lab_type: capstone\nfeedback: first-line\n",
+        "lab_type: capstone\nfeedback: verdict\n",
+        "lab_type: challenge\nexam_passing_score: 70\nfeedback: verdict\n",
+        # Un lab `validation` ne note personne : sa politique ne se voit pas.
+        "lab_type: validation\nfeedback: verdict\n",
+    ],
+)
+def test_un_feedback_conforme_au_type_de_lab_passe(tmp_path: Path, extra: str) -> None:
+    racine = _catalogue(tmp_path / "d", tests=BONS_TESTS, extra=extra)
+    assert [k for k, _ in _issues(racine) if k.startswith("metadata_feedback")] == []
+
+
+@pytest.mark.parametrize("valeur", ["first-line", "verdict"])
+def test_un_lab_guide_qui_cache_le_message_est_refuse(tmp_path: Path, valeur: str) -> None:
+    racine = _catalogue(tmp_path / "d", tests=BONS_TESTS, extra=f"feedback: {valeur}\n")
+    assert ("metadata_feedback_lab_guide", valeur) in _issues(racine)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "lab_type: challenge\nfeedback: full\n",
+        "lab_type: capstone\nfeedback: full\n",
+        "lab_type: challenge\nexam_passing_score: 70\nfeedback: full\n",
+    ],
+)
+def test_une_epreuve_qui_montre_tout_est_refusee(tmp_path: Path, extra: str) -> None:
+    racine = _catalogue(tmp_path / "d", tests=BONS_TESTS, extra=extra)
+    assert ("metadata_feedback_epreuve_ouverte", "full") in _issues(racine)
+
+
+def test_validate_structure_refuse_un_feedback_contraire_au_type(tmp_path: Path) -> None:
+    """Le parcours entier : la commande sort en échec et nomme la clé."""
+    racine = _catalogue(
+        tmp_path / "d", tests=BONS_TESTS, extra="lab_type: challenge\nfeedback: full\n"
+    )
+    resultat = CliRunner().invoke(
+        app, ["validate-structure", "--json", "--lab-home", str(racine)]
+    )
+    assert resultat.exit_code != 0
+    cles = [i["key"] for i in json.loads(resultat.output)["issues"]]
+    assert "metadata_feedback_epreuve_ouverte" in cles
 
 
 @pytest.mark.parametrize(

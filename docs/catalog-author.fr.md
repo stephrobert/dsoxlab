@@ -206,6 +206,16 @@ n'est accepté que sur un `lab_type` qui évalue, et chaque nom doit correspondr
 à une fonction de `challenge/tests/test_functional.py` : un test renommé
 désarmerait l'exigence en silence, donc `validate-structure` le refuse.
 
+**`feedback` : ce que montre un contrôle raté dépend de ce que le lab est.**
+Un lab guidé enseigne : il montre le message entier, `feedback: full`. Un
+challenge ou une épreuve évalue : il montre la première ligne
+(`first-line`) ou le seul verdict (`verdict`), sinon le message donnerait la
+réponse. Le moteur applique déjà cette règle quand `feedback` est absent, et
+c'est le plus simple : ne déclarez la clé que pour choisir `verdict` sur un
+challenge. `validate-structure` refuse une valeur déclarée qui contredit la
+règle, `first-line` ou `verdict` sur un `lab`, `full` sur un `challenge` ou un
+`capstone`.
+
 Un mot sur la dernière valeur, parce qu'elle change ce que fait dsoxlab et non
 l'ampleur du lab : un lab `validation` n'est **pas un exercice**. C'est une
 suite d'assertions qui défend un guide publié, donc il n'inscrit aucune note,
@@ -250,6 +260,8 @@ la suite.
 | `metadata_blocking_check_inconnu` | `exam_blocking_checks` nomme un test absent de `challenge/tests/test_functional.py` : un test renommé désarmerait l'exigence en silence |
 | `metadata_blocking_sans_epreuve` | `exam_blocking_checks` est déclaré sur un `lab_type` qui ne note personne : seuls `challenge` et `capstone` évaluent |
 | `metadata_feedback_inconnu` | `feedback` sort de `full`, `first-line`, `verdict` : le moteur applique à la place le défaut du type de lab |
+| `metadata_feedback_lab_guide` | un `lab` guidé déclare `feedback: first-line` ou `verdict` : il cacherait le message qui enseigne |
+| `metadata_feedback_epreuve_ouverte` | un `challenge` ou un `capstone` déclare `feedback: full` : le message entier donnerait la réponse |
 | `metadata_critere_id_invalide` | un `criteria[].id` ne respecte pas `[\w.:\[\]-]{1,128}` |
 | `metadata_critere_id_double` | deux critères déclarent le même `id` |
 | `metadata_critere_sans_test` | un critère ne liste aucun test : il ne serait jamais évalué |

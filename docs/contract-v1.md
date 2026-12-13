@@ -415,8 +415,13 @@ saying the detail is not available for an exam. In `check --json`, `output` is
 the empty string and `output_withheld` is `true`; the counters, `failed_checks`
 and `criteria` (with an `observation` of `null`) remain. On a lab in `full` or
 `first-line`, `-v` and `output` keep carrying the raw output. The only way to
-open an exam is for its author to declare `feedback: full` or `first-line`
-explicitly.
+open an exam is for its author to declare `feedback: first-line` explicitly.
+
+**A declared `feedback` follows the lab type.** `validate-structure` refuses
+`first-line` or `verdict` on a `lab`, which teaches and shows everything
+(`metadata_feedback_lab_guide`), and `full` on a `challenge` or a `capstone`,
+which assesses (`metadata_feedback_epreuve_ouverte`). The engine still applies
+the declared value: this is a catalog check, not a refusal to load.
 
 **`criteria[].lessons`.** Each declared criterion may carry `lessons`, one to
 five URLs of lessons of the site where to review it, in the format of `doc_url`

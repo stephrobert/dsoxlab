@@ -9,6 +9,20 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.8] - 2026-12-13
+
+### Ajouté
+
+- **`validate-structure` vérifie qu'un `feedback` déclaré suit le type du
+  lab.** Un `lab` guidé enseigne et montre le message entier d'un contrôle
+  raté : `first-line` ou `verdict` y est refusé (`metadata_feedback_lab_guide`).
+  Un `challenge` ou un `capstone` évalue : `full` y donnerait la réponse et est
+  refusé (`metadata_feedback_epreuve_ouverte`). Le défaut du moteur suivait
+  déjà cette règle ; seule une valeur déclarée pouvait la contredire, et le
+  moteur l'applique toujours. La règle est écrite dans le guide de l'auteur de
+  catalogue. Aucun des 55 labs qui déclarent `feedback` dans les catalogues du
+  poste n'est touché.
+
 ## [0.13.7] - 2026-12-13
 
 ### Corrigé

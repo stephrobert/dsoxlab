@@ -426,7 +426,13 @@ critère, et une ligne qui dit que le détail n'est pas disponible pour une
 vaut `true` ; les compteurs, `failed_checks` et `criteria` (avec une
 `observation` à `null`) restent. Sur un lab en `full` ou `first-line`, `-v` et
 `output` portent toujours la sortie brute. Le seul moyen d'ouvrir une épreuve
-est que son auteur déclare explicitement `feedback: full` ou `first-line`.
+est que son auteur déclare explicitement `feedback: first-line`.
+
+**Un `feedback` déclaré suit le type du lab.** `validate-structure` refuse
+`first-line` ou `verdict` sur un `lab`, qui enseigne et montre tout
+(`metadata_feedback_lab_guide`), et `full` sur un `challenge` ou un `capstone`,
+qui évalue (`metadata_feedback_epreuve_ouverte`). Le moteur applique quand même
+la valeur déclarée : c'est un contrôle du catalogue, pas un refus de charger.
 
 **`criteria[].lessons`.** Chaque critère déclaré peut porter `lessons`, une à
 cinq URL de leçons du site où le réviser, au format de `doc_url` (`http` ou

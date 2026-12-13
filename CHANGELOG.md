@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.8] - 2026-12-13
+
+### Added
+
+- **`validate-structure` checks that a declared `feedback` follows the lab
+  type.** A guided `lab` teaches and shows the whole message of a failed check:
+  `first-line` or `verdict` there is refused (`metadata_feedback_lab_guide`).
+  A `challenge` or a `capstone` assesses: `full` there would give the answer
+  away and is refused (`metadata_feedback_epreuve_ouverte`). The engine default
+  already followed this rule; only a declared value could contradict it, and
+  the engine still applies it. The rule is written in the catalog author guide.
+  None of the 55 labs that declare `feedback` on the workstation's catalogs is
+  affected.
+
 ## [0.13.7] - 2026-12-13
 
 ### Fixed

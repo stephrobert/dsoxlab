@@ -201,6 +201,16 @@ accepted only on a `lab_type` that assesses, and every name must match a
 function of `challenge/tests/test_functional.py`: a renamed test would disarm
 the requirement in silence, so `validate-structure` refuses it.
 
+**`feedback`: what a failed check shows depends on what the lab is.** A
+guided lab teaches: it shows the whole message, `feedback: full`. A challenge
+or an exam assesses: it shows the first line (`first-line`) or the verdict
+alone (`verdict`), otherwise the message would give the answer away. The
+engine already applies this rule when `feedback` is absent, and that is the
+simplest: declare the key only to choose `verdict` on a challenge.
+`validate-structure` refuses a declared value that contradicts the rule,
+`first-line` or `verdict` on a `lab`, `full` on a `challenge` or a
+`capstone`.
+
 A word on the last value, because it changes what dsoxlab does rather than how
 big the lab is: a `validation` lab is **not an exercise**. It is a set of
 assertions defending a published guide, so it records no score, takes no place
@@ -243,6 +253,8 @@ step with the code: adding a check without documenting it here fails the suite.
 | `metadata_blocking_check_inconnu` | `exam_blocking_checks` names a test that does not exist in `challenge/tests/test_functional.py`: a renamed test would disarm the requirement in silence |
 | `metadata_blocking_sans_epreuve` | `exam_blocking_checks` is declared on a `lab_type` that grades nobody: only `challenge` and `capstone` assess |
 | `metadata_feedback_inconnu` | `feedback` is outside `full`, `first-line`, `verdict`: the engine applies the default of the lab type instead |
+| `metadata_feedback_lab_guide` | a guided `lab` declares `feedback: first-line` or `verdict`: it would hide the message that teaches |
+| `metadata_feedback_epreuve_ouverte` | a `challenge` or a `capstone` declares `feedback: full`: the whole message would give the answer away |
 | `metadata_critere_id_invalide` | a `criteria[].id` does not match `[\w.:\[\]-]{1,128}` |
 | `metadata_critere_id_double` | two criteria declare the same `id` |
 | `metadata_critere_sans_test` | a criterion lists no test: it would never be evaluated |
