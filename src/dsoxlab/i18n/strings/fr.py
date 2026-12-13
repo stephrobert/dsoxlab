@@ -160,6 +160,8 @@ STRINGS: dict[str, str] = {
     "opt_check_target":   "Cible sur laquelle valider (override la cible de session). Doit matcher un runtime.targets[].name : les tests tournent sur cet hôte.",
     "unknown_target":     "Cible '{target}' inconnue pour ce lab. Cibles déclarées : {declared}.",
     "run_cible_non_montee": "Ce lab vise {hosts}, qui ne tourne pas : cette machine n'a pas été montée (un provision limité par --host, ou une mémoire qui ne suffit pas pour tout le catalogue). Rien n'a été joué.\nMontez-la, puis relancez le lab :\n  {command}",
+    "run_machine_autre_clone": "{host} a été montée depuis {source}, dont la clé SSH n'est pas celle de ce catalogue ({here}) : dsoxlab ne peut pas s'y connecter. Rien n'a été joué.",
+    "run_machine_autre_clone_gestes": "Jouez le lab depuis le catalogue qui possède la machine :\n  cd {source} && dsoxlab start {lab_id}\nou retirez la machine depuis ce catalogue, puis relancez ici :\n  dsoxlab destroy --lab-home {source}",
     "infra_not_provisioned": "Ce lab a besoin d'une VM, et aucune ne tourne : l'infrastructure du lab n'est pas provisionnée.\nMonte-la d'abord :\n  dsoxlab provision",
     "opt_lang":           "Langue pour le contenu des labs (ex: en, fr). Remplace l'auto-détection.",
     "cmd_list_labs_help": "Liste tous les labs disponibles (filtrés par contexte actif si défini).",
@@ -233,6 +235,9 @@ STRINGS: dict[str, str] = {
         "  déjà sur « {section} », rien à poser",
     "start_deps_ok":       "  {count} contrôles requis, tous verts",
     "start_deps_failing":  "  il manque : {components}",
+    "start_deps_remede":   "    pour réparer : {command}",
+    "start_cle_ssh_creee": "  clé SSH du catalogue créée : {path}",
+    "start_cle_ssh_echec": "  la clé SSH du catalogue n'a pas pu être créée : {detail}",
     "start_infra_already":
         "  déjà provisionnée : les hôtes déclarés ont une adresse, rien à "
         "remonter",

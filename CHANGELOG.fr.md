@@ -9,6 +9,36 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.7] - 2026-12-13
+
+### Corrigé
+
+- **`start` crée la clé SSH du catalogue quand elle manque** (#485). Un
+  catalogue installé par `catalog add` n'a jamais de `ssh/` : la clé est propre
+  au poste et n'est pas versionnée. `start` sur un lab VM s'arrêtait sur « il
+  manque : Clé SSH du catalogue » et proposait `dsoxlab doctor`, qui ne répare
+  rien et qui, lancé d'un autre répertoire, ne regarde même pas le catalogue
+  (« Tout est prêt »). `start` crée maintenant la clé, comme
+  `instructor bootstrap`, et continue. Pour un autre prérequis manquant, il
+  affiche la commande qui répare chaque contrôle, et la reprise devient
+  `dsoxlab doctor --fix`, avec `--lab-home` quand le répertoire courant est hors
+  du catalogue. Le remède de `doctor` pour la clé nomme aussi le catalogue.
+- **`run` refuse une machine montée par un autre clone du même catalogue**
+  (#486). Deux clones partagent le `repo.id`, donc le state Terraform : le
+  second réutilisait la machine du premier, qui porte la clé SSH du premier, et
+  Ansible échouait en `Permission denied`. `run` compare maintenant la clé
+  publique du clone consigné dans la provenance (#345) à la sienne, s'arrête
+  avant tout playbook, nomme le dossier propriétaire et donne les deux gestes :
+  jouer le lab depuis ce dossier, ou y retirer la machine. Un clone déplacé ou
+  une clé copiée ne sont pas refusés.
+
+### Interne
+
+- **Les tests unitaires ne lisent plus les préférences du poste.** Un réglage
+  enregistré dans l'espace (`interface.lang`, verbosité d'Ansible, vérification
+  des mises à jour) faisait échouer six tests en local, pendant que la CI
+  passait.
+
 ## [0.13.6] - 2026-12-12
 
 ### Ajouté

@@ -93,7 +93,7 @@ def _check_cle_ssh(root: Path) -> Check:
         return _check("cle_ssh", True, str(publique))
     return _check(
         "cle_ssh", False, _("detail_cle_ssh_absente", path=str(publique)),
-        remede=remede("cle_ssh", _doctor()._systeme()),
+        remede=remede("cle_ssh", _doctor()._systeme(), racine=str(root)),
     )
 
 

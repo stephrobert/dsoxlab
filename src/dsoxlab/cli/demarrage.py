@@ -88,9 +88,25 @@ class Etape:
     """La commande unitaire équivalente, telle qu'on la taperait."""
 
 
+def _commande_des_prerequis(root: Path | None) -> str:
+    """La reprise de l'étape des prérequis : celle qui RÉPARE, et sur ce catalogue (#485).
+
+    ``dsoxlab doctor`` seul ne corrige rien, et lancé depuis un autre répertoire
+    il ne voit pas le catalogue : il concluait « Tout est prêt » pendant que
+    ``start`` refusait. ``--lab-home`` n'est ajouté que si le répertoire courant
+    n'est pas dans le catalogue, pour garder la commande courte dans le cas
+    ordinaire.
+    """
+    commande = ["dsoxlab", "doctor", "--fix"]
+    if root is not None and not Path.cwd().resolve().is_relative_to(root.resolve()):
+        commande.extend(["--lab-home", str(root)])
+    return shlex.join(commande)
+
+
 def _sequence(
     lab: LabDefinition, section: str | None, *,
     mode_immersif: bool = False, target: str | None = None,
+    root: Path | None = None,
 ) -> list[Etape]:
     """Les étapes que ce lab-ci demande, dans l'ordre, et pas une de plus.
 
@@ -110,7 +126,7 @@ def _sequence(
     etapes: list[Etape] = []
     if section is not None:
         etapes.append(Etape("start_step_context", f"dsoxlab use {section}"))
-    etapes.append(Etape("start_step_deps", "dsoxlab doctor"))
+    etapes.append(Etape("start_step_deps", _commande_des_prerequis(root)))
     if lab.runtime.type is not RuntimeType.SHELL:
         etapes.append(Etape("start_step_infra", "dsoxlab provision"))
     commande = ["dsoxlab", "run", lab.id]
@@ -277,7 +293,9 @@ def start(
         mode_immersif=mode_immersif,
     )
 
-    etapes = _sequence(lab, section, mode_immersif=mode_immersif, target=target)
+    etapes = _sequence(
+        lab, section, mode_immersif=mode_immersif, target=target, root=root,
+    )
     total = len(etapes)
     console.print(_("start_plan", lab_id=texte_affichable(lab.id), total=total))
 
@@ -322,7 +340,7 @@ def _poser_le_contexte(situation: _Situation) -> None:
 
 
 def _verifier_les_dependances(situation: _Situation) -> None:
-    from ..services.doctor import collect_checks
+    from ..services.doctor import DoctorReport, collect_checks
 
     # `hosts=` restreint le contrôle de ressources aux hôtes de ce lab-ci QUI NE
     # TOURNENT PAS ENCORE (issue #358). Deux défauts se cumulaient :
@@ -337,23 +355,52 @@ def _verifier_les_dependances(situation: _Situation) -> None:
     #
     # Le diagnostic lancé seul ne passe rien et garde le total du catalogue :
     # c'est une information sur le pire cas, pas un refus.
-    rapport = collect_checks(
-        situation.root,
-        _read_repo(situation.root),
-        hosts=_hotes_a_monter(situation.root, _hotes_du_lab(situation)),
-        # Les prérequis sont ceux de CE lab : sans cela, le premier lab `shell`
-        # d'un catalogue fraîchement cloné était refusé faute de provider et de
-        # clé SSH, dont il ne se sert pas (0.11.1).
-        lab=situation.lab,
-    )
+    def _diagnostiquer() -> DoctorReport:
+        return collect_checks(
+            situation.root,
+            _read_repo(situation.root),
+            hosts=_hotes_a_monter(situation.root, _hotes_du_lab(situation)),
+            # Les prérequis sont ceux de CE lab : sans cela, le premier lab
+            # `shell` d'un catalogue fraîchement cloné était refusé faute de
+            # provider et de clé SSH, dont il ne se sert pas (0.11.1).
+            lab=situation.lab,
+        )
+
+    rapport = _diagnostiquer()
+    if any(c.key == "cle_ssh" for c in rapport.failing()) and _creer_la_cle(situation.root):
+        rapport = _diagnostiquer()
     manquants = rapport.failing()
     if manquants:
         console.print(_(
             "start_deps_failing",
             components=", ".join(_(f"check_{c.key}") for c in manquants),
         ))
+        for controle in manquants:
+            if controle.remede is not None:
+                for ligne in controle.remede.lignes:
+                    console.print(_("start_deps_remede", command=ligne), markup=False)
         raise typer.Exit(2)
     console.print(_("start_deps_ok", count=len(rapport.required)))
+
+
+def _creer_la_cle(root: Path) -> bool:
+    """Crée la clé SSH du catalogue qui manque, et dit ce qui s'est passé (#485).
+
+    Un clone posé par ``catalog add`` n'a jamais de ``ssh/`` : la clé est propre
+    au poste et n'est pas versionnée. La créer est le geste d'``instructor
+    bootstrap`` et de ``doctor --fix``, sans privilège ni effet hors du
+    catalogue. Arrêter ``start`` pour le faire taper n'apprenait rien.
+    """
+    from ..services.doctor_controles import catalogue as controles
+
+    detail = controles.creer_cle_ssh(root)
+    if detail is not None:
+        console.print(_("start_cle_ssh_echec", detail=detail), markup=False)
+        return False
+    console.print(
+        _("start_cle_ssh_creee", path=str(root / "ssh" / "id_ed25519.pub")), markup=False,
+    )
+    return True
 
 
 def _hotes_du_lab(situation: _Situation) -> list[str]:

@@ -287,7 +287,7 @@ def test_une_cle_absente_fait_proposer_bootstrap(tmp_path: Path) -> None:
     check = doctor._check_cle_ssh(tmp_path)
     assert check.state == doctor.STATE_FAILED
     assert check.remede is not None
-    assert check.remede.lignes == ("dsoxlab instructor bootstrap",)
+    assert check.remede.lignes == (f"dsoxlab instructor bootstrap --lab-home {tmp_path}",)
 
 
 @pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="ssh-keygen absent")
