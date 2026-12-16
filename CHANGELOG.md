@@ -9,10 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.13.8] - 2026-12-13
+## [0.13.8] - 2026-12-16
+
+### Fixed
+
+- **The title of a code block is displayed** (#494). In a course or a brief,
+  `title="/etc/exports"` tells which file to edit, and neither `course`,
+  `challenge` nor `tui` showed it. Both interfaces now read the header of the
+  block the same way and show its language and its title: `text · /etc/exports`.
+  In the terminal, this header takes the place of the empty line at the top of
+  the block, so a course is not longer. In the `tui`, a title too long for the
+  border is written above the block, whole, and the copy and paste buttons stay.
+  Reported by Vincent Martel (@vmartel08).
 
 ### Added
 
+- **The Rudder catalog joins the known catalogs.** `dsoxlab catalog add rudder`
+  installs it: one Rudder server and two agents, from the installation to the
+  audit of a fleet.
 - **`validate-structure` checks that a declared `feedback` follows the lab
   type.** A guided `lab` teaches and shows the whole message of a failed check:
   `first-line` or `verdict` there is refused (`metadata_feedback_lab_guide`).

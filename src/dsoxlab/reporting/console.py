@@ -1544,8 +1544,9 @@ def print_course_section(
     total: int = 0,
 ) -> None:
     """Display a single course section, from its file or from its own text."""
-    from rich.markdown import Markdown
     from rich.rule import Rule
+
+    from dsoxlab.reporting.markdown import MarkdownDeLab
 
     console.print(Rule(
         f"[bold cyan]{texte_affichable(section.id)} · "
@@ -1555,7 +1556,7 @@ def print_course_section(
     # Le contenu porté par la section l'emporte : un découpage déduit des
     # titres du cours n'a pas de fichier à lire.
     if section.contenu is not None:
-        console.print(Markdown(section.contenu))
+        console.print(MarkdownDeLab(section.contenu))
         console.print(Rule())
         _barre_de_navigation(lab, pos, total)
         return
@@ -1569,7 +1570,7 @@ def print_course_section(
             while start < len(lines) and lines[start].strip() == "":
                 start += 1
             text = "\n".join(lines[start:])
-        console.print(Markdown(text))
+        console.print(MarkdownDeLab(text))
     else:
         msg = _("course_section_file_missing", file=texte_affichable(section.file))
         console.print(f"[yellow]{msg}[/yellow]")
@@ -1661,8 +1662,9 @@ def print_lab_course(lab: LabDefinition, lang: str = "en") -> None:
     dépôt, exposées par rien). L'apprenant en concluait qu'il n'y avait pas de
     cours, et allait chercher la réponse dans l'énoncé du challenge.
     """
-    from rich.markdown import Markdown
     from rich.rule import Rule
+
+    from dsoxlab.reporting.markdown import MarkdownDeLab
 
     console.print(Rule(f"[bold cyan]{texte_affichable(lab.id)}[/bold cyan]"))
     parties = [
@@ -1673,7 +1675,7 @@ def print_lab_course(lab: LabDefinition, lang: str = "en") -> None:
         for i, fichier in enumerate(parties):
             if i:
                 console.print(Rule(style="dim"))
-            console.print(Markdown(fichier.read_text(encoding="utf-8")))
+            console.print(MarkdownDeLab(fichier.read_text(encoding="utf-8")))
     else:
         msg = _("course_missing")
         console.print(f"[yellow]{msg}[/yellow]")
@@ -1772,13 +1774,14 @@ def enonce_du_challenge(lab: LabDefinition, lang: str = "en") -> Path | None:
 
 def print_lab_challenge(lab: LabDefinition, lang: str = "en") -> None:
     """Display the challenge brief (challenge/README.md or README.<lang>.md)."""
-    from rich.markdown import Markdown
     from rich.rule import Rule
+
+    from dsoxlab.reporting.markdown import MarkdownDeLab
 
     challenge_file = enonce_du_challenge(lab, lang)
     console.print(Rule(f"[bold cyan]{texte_affichable(lab.id)} · challenge[/bold cyan]"))
     if challenge_file is not None:
-        console.print(Markdown(challenge_file.read_text(encoding="utf-8")))
+        console.print(MarkdownDeLab(challenge_file.read_text(encoding="utf-8")))
     else:
         msg = _("challenge_missing")
         console.print(f"[yellow]{msg}[/yellow]")
@@ -1891,6 +1894,6 @@ def print_provenance(origine: Any, *, autres: list[Path] | None = None) -> None:
 
 def print_markdown_document(texte: str) -> None:
     """Affiche un document Markdown déjà traduit (fenêtre Ressources, issue #443)."""
-    from rich.markdown import Markdown
+    from dsoxlab.reporting.markdown import MarkdownDeLab
 
-    console.print(Markdown(texte))
+    console.print(MarkdownDeLab(texte))
