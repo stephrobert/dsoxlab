@@ -64,6 +64,11 @@ catalogues:
     description_en: Terraform and infrastructure as code
     description_fr: Terraform et l'infrastructure as code
 
+  - id: rudder
+    depot: https://github.com/stephrobert/rudder-dsoxlab-training
+    description_en: "Rudder: continuous configuration and compliance of a fleet"
+    description_fr: "Rudder : configuration continue et conformité d'un parc"
+
   - id: kubernetes
     depot: https://github.com/stephrobert/kubernetes-dsoxlab-training
     description_en: Kubernetes on a kubeadm cluster, for CKA, CKAD and CKS

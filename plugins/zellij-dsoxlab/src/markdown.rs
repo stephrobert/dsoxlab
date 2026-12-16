@@ -51,6 +51,12 @@ pub struct Doc {
     pub languages: Vec<String>,
 }
 
+struct Code {
+    lang: String,
+    title: String,
+    text: String,
+}
+
 struct Reader {
     refs: std::collections::BTreeMap<usize, CodeRef>,
     blocks: Vec<Vec<String>>,
@@ -63,13 +69,29 @@ struct Reader {
     styles: Vec<Style>,
     lists: Vec<Option<u64>>,
     heading: Option<HeadingLevel>,
-    code: Option<(String, String)>,
+    code: Option<Code>,
     table: Option<Table>,
 }
 
 /// A block that shows output or a file, not a command: no copy / paste buttons on it.
 fn is_output(lang: &str) -> bool {
     matches!(lang.trim().to_ascii_lowercase().as_str(), "text" | "txt" | "plain" | "plaintext" | "output")
+}
+
+/// Language and `title=` of a code fence, empty when not written. The CLI reads
+/// them the same way (`src/dsoxlab/reporting/markdown.py`).
+fn fence_info(info: &str) -> (String, String) {
+    let lang = info.split_whitespace().next().filter(|w| !w.contains('=')).unwrap_or("").to_lowercase();
+    let start = info.match_indices("title=")
+        .find(|(i, _)| info[..*i].chars().next_back().is_none_or(char::is_whitespace));
+    let Some((at, key)) = start else { return (lang, String::new()) };
+    let value = &info[at + key.len()..];
+    let title = match value.chars().next() {
+        // An unclosed quote gives no title: its end is not ours to invent.
+        Some(q @ ('"' | '\'')) => value[1..].split_once(q).map_or("", |(t, _)| t),
+        _ => value.split_whitespace().next().filter(|_| !value.starts_with(char::is_whitespace)).unwrap_or(""),
+    };
+    (lang, title.trim().to_owned())
 }
 
 fn text_width(text: &str) -> usize {
@@ -152,7 +174,7 @@ impl Reader {
     }
 
     fn text(&mut self, text: &str) {
-        if let Some((_, code)) = &mut self.code { code.push_str(text); return; }
+        if let Some(code) = &mut self.code { code.text.push_str(text); return; }
         if let Some(table) = &mut self.table { table.cell.push_str(text); return; }
         let style = self.style();
         let text = strip_pictographs(text);
@@ -232,11 +254,11 @@ impl Reader {
             }
             Tag::CodeBlock(kind) => {
                 self.flush();
-                let lang = match kind {
-                    CodeBlockKind::Fenced(info) => info.split_whitespace().next().unwrap_or("").to_lowercase(),
-                    CodeBlockKind::Indented => String::new(),
+                let (lang, title) = match kind {
+                    CodeBlockKind::Fenced(info) => fence_info(&info),
+                    CodeBlockKind::Indented => Default::default(),
                 };
-                self.code = Some((lang, String::new()));
+                self.code = Some(Code { lang, title, text: String::new() });
             }
             Tag::List(start) => {
                 self.flush();
@@ -300,7 +322,7 @@ impl Reader {
                 if !self.in_item() && !self.levels.iter().any(|l| matches!(l, Level::Quote(_))) { self.blank(); }
             }
             TagEnd::CodeBlock => {
-                if let Some((lang, code)) = self.code.take() { self.code_block(&lang, &code); }
+                if let Some(Code { lang, title, text }) = self.code.take() { self.code_block(&lang, &title, &text); }
                 if !self.in_item() { self.blank(); }
             }
             TagEnd::List(_) => {
@@ -419,15 +441,26 @@ impl Reader {
         }
     }
 
-    fn code_block(&mut self, lang: &str, code: &str) {
+    fn code_block(&mut self, lang: &str, title: &str, code: &str) {
         let (_, p) = self.prefix(false);
         let outer = self.width.saturating_sub(p).max(8);
         let inner = outer.saturating_sub(4).max(4);
-        let label = if lang.is_empty() { String::new() } else { format!(" {lang} ") };
         // Two buttons on the top border; dropped when the block is too narrow.
         let chips = [if self.fr { " copier " } else { " copy " }, if self.fr { " coller " } else { " paste " }];
         let chips_width = text_width(chips[0]) + 1 + text_width(chips[1]);
-        let with_chips = !is_output(lang) && outer >= 3 + text_width(&label) + chips_width + 2;
+        let fits = |label: &str| outer >= 3 + text_width(label) + if is_output(lang) { 0 } else { chips_width + 2 };
+        let mut label = if lang.is_empty() { String::new() } else { format!(" {lang} ") };
+        if !title.is_empty() {
+            let full = if lang.is_empty() { format!(" {title} ") } else { format!(" {lang} · {title} ") };
+            if fits(&full) {
+                label = full;
+            } else {
+                // Too long for the border: above the block, whole, rather than cut
+                // (it is often the path to edit) or at the expense of the buttons.
+                for line in chunk_spans(vec![(title.to_owned(), Style::Note)], outer) { self.push_line(line); }
+            }
+        }
+        let with_chips = !is_output(lang) && fits(&label);
         let fill = outer.saturating_sub(3 + text_width(&label) + if with_chips { chips_width + 1 } else { 0 }).max(0);
         let block = self.blocks.len();
         self.languages.push(lang.to_owned());
@@ -674,6 +707,47 @@ mod tests {
         assert!(styles.contains(&Style::CodeComment));
         assert!(styles.contains(&Style::CodeString));
         assert!(styles.contains(&Style::CodeNumber));
+    }
+
+    // Same cases as tests/test_entete_bloc_de_code.py on the CLI side (#494).
+    #[test]
+    fn the_fence_info_gives_a_language_and_a_title() {
+        for (info, lang, title) in [
+            ("", "", ""), ("bash", "bash", ""),
+            ("text title=\"/etc/exports\"", "text", "/etc/exports"),
+            ("text title=\"Extrait de la sortie\"", "text", "Extrait de la sortie"),
+            ("ini title='/etc/samba/smb.conf'", "ini", "/etc/samba/smb.conf"),
+            ("yaml title=compose.yaml", "yaml", "compose.yaml"),
+            ("yaml {2-3} title=\"a.yaml\" showLineNumbers", "yaml", "a.yaml"),
+            ("title=\"/etc/fstab\"", "", "/etc/fstab"),
+            ("bash subtitle=\"non\"", "bash", ""),
+            ("bash title=\"\"", "bash", ""),
+            ("bash title=\"/etc/x", "bash", ""),
+        ] {
+            assert_eq!(fence_info(info), (lang.to_owned(), title.to_owned()), "{info}");
+        }
+    }
+
+    #[test]
+    fn a_titled_block_shows_its_title_on_the_border() {
+        let rows = text(&render("```text title=\"/etc/exports\"\n/srv *(ro)\n```\n", 40, true));
+        assert!(rows[0].starts_with("╭─ text · /etc/exports ─"), "{}", rows[0]);
+        assert!(rows.iter().all(|r| text_width(r) == 40));
+    }
+
+    #[test]
+    fn a_title_too_long_for_the_border_goes_above_and_keeps_the_buttons() {
+        let title = "/etc/systemd/system/un-service-au-nom-assez-long.service";
+        let doc = render_doc(&format!("```bash title=\"{title}\"\nls\n```\n"), 40, true);
+        let rows = text(&doc.lines);
+        let top = rows.iter().position(|r| r.starts_with('╭')).unwrap();
+        assert_eq!(rows[..top].iter().map(|r| r.trim()).collect::<String>(), title);
+        assert!(rows[top].starts_with("╭─ bash ") && rows[top].contains("copier"));
+        assert!(rows.iter().all(|r| text_width(r) <= 40));
+        // Copying still maps to the code, not to the title.
+        assert_eq!(doc.refs.get(&top), Some(&CodeRef { block: 0, line: None }));
+        assert_eq!(doc.refs.get(&(top + 1)), Some(&CodeRef { block: 0, line: Some(0) }));
+        assert_eq!(doc.blocks[0], vec!["ls".to_owned()]);
     }
 
     #[test]

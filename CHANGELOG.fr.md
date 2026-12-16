@@ -9,10 +9,24 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
-## [0.13.8] - 2026-12-13
+## [0.13.8] - 2026-12-16
+
+### Corrigé
+
+- **Le titre d'un bloc de code s'affiche** (#494). Dans un cours ou un énoncé,
+  `title="/etc/exports"` dit quel fichier modifier, et ni `course`, ni
+  `challenge`, ni `tui` ne le montraient. Les deux interfaces lisent maintenant
+  l'en-tête du bloc de la même façon et affichent son langage et son titre :
+  `text · /etc/exports`. Dans le terminal, cet en-tête prend la place de la
+  ligne vide en haut du bloc, donc un cours ne s'allonge pas. Dans le `tui`, un
+  titre trop long pour la bordure s'écrit en entier au-dessus du bloc, et les
+  boutons copier et coller restent. Signalé par Vincent Martel (@vmartel08).
 
 ### Ajouté
 
+- **Le catalogue Rudder rejoint les catalogues connus.**
+  `dsoxlab catalog add rudder` l'installe : un serveur Rudder et deux agents, de
+  l'installation à l'audit d'un parc.
 - **`validate-structure` vérifie qu'un `feedback` déclaré suit le type du
   lab.** Un `lab` guidé enseigne et montre le message entier d'un contrôle
   raté : `first-line` ou `verdict` y est refusé (`metadata_feedback_lab_guide`).
