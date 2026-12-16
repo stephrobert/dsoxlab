@@ -54,7 +54,7 @@ jobs:
       - name: Plumber compliance scan
         # No `version:` input: the action installs the binary of its own release
         # (the default in its action.yml), so Dependabot moves both together.
-        uses: getplumber/plumber@c0df14f86c609730ba38547751449cf17813f89d # v0.7.26
+        uses: getplumber/plumber@e18ebae58440cee6258b2d0b4cd079047d640c62 # v0.7.29
         with:
           verify-attestation: "true"   # check the binary's SLSA provenance before running
           threshold: "100"
