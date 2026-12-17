@@ -379,6 +379,10 @@ pub(crate) struct Check {
 #[derive(Deserialize)]
 pub(crate) struct Criterion {
     pub(crate) id: String,
+    // The author's label, in the interface language (issue #500). Older
+    // engines do not send it: the id is then the only name there is.
+    #[serde(default)]
+    pub(crate) label: Option<String>,
     pub(crate) state: String,
     #[serde(default)]
     pub(crate) mention: Option<String>,
@@ -416,7 +420,9 @@ pub(crate) fn result_view(bytes: &[u8], fr: bool) -> Option<ResultView> {
     let c = serde_json::from_slice::<Report>(bytes).ok()?.check;
     if c.output_withheld || !matches!(c.status.as_str(), "passed" | "failed") { return None; }
     let criteria = c.criteria.unwrap_or_default().into_iter().map(|k| CriterionView {
-        label: humanize(&k.id),
+        label: k.label.as_deref().map(|l| ui::safe_line(&clean(l)))
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| humanize(&k.id)),
         state: State::parse(&k.state),
         observation: k.observation.map(|o| clean(&o)).filter(|o| !o.trim().is_empty()),
         cleanup_failed: k.mention.as_deref() == Some("teardown_error"),

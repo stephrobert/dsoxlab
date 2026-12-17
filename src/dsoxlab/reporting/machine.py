@@ -212,7 +212,7 @@ def detail_de_check(result: Any, lab: LabDefinition) -> dict[str, Any]:
     en ``verdict``).
     """
     from ..services.lab_service import echecs_de_tests
-    from ..services.politique_affichage import observation_exportee
+    from ..services.politique_affichage import libelle_du_test, observation_exportee
 
     politique = lab.feedback_policy
     criteres = result.criteres
@@ -223,6 +223,10 @@ def detail_de_check(result: Any, lab: LabDefinition) -> dict[str, Any]:
         "criteria": None if criteres is None else [
             {
                 "id": c.identifiant,
+                # Le libellé de l'auteur, dans la langue de l'interface : c'est
+                # lui que l'onglet Résultats de l'espace affiche (issue #500).
+                "label": lab.libelle_de_critere(c.identifiant)
+                or libelle_du_test(c.identifiant),
                 "state": c.etat,
                 "phase": c.phase,
                 "mention": c.mention,

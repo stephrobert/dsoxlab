@@ -564,7 +564,7 @@ refuses before sending and says which limit it is.
 | `check.output` | string | pytest's raw output, where the detail of a failure lives. **Empty for a lab in `verdict`** (an exam): see `output_withheld` |
 | `check.output_withheld` | bool | `true` when `output` was withheld because the lab's `feedback` policy is `verdict`; an empty `output` alone would read as "pytest wrote nothing" |
 | `check.failed_checks` | array of strings | the names of the checks that failed, as in `export` |
-| `check.criteria` | array or null | one entry per criterion, `{id, state, phase, mention, observation}`, as in `export`; `observation` follows the lab's `feedback` policy (`null` in `verdict`); `null` when unknown |
+| `check.criteria` | array or null | one entry per criterion, `{id, label, state, phase, mention, observation}`; `label` (0.13.9) is the author's label in the interface language, or the test's name when none is declared, and `export` does not carry it; `observation` follows the lab's `feedback` policy (`null` in `verdict`); `null` when unknown |
 
 The command exits 1 when `ok` is false, and still prints the document.
 

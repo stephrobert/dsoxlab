@@ -584,7 +584,7 @@ maximum, `push` refuse avant d'envoyer et dit quelle limite.
 | `check.output` | chaîne | la sortie brute de pytest, où vit le détail d'un échec. **Vide pour un lab en `verdict`** (une épreuve) : voir `output_withheld` |
 | `check.output_withheld` | booléen | `true` quand `output` est retenu parce que la politique `feedback` du lab est `verdict` ; un `output` vide seul se lirait « pytest n'a rien écrit » |
 | `check.failed_checks` | tableau de chaînes | les noms des contrôles en échec, comme dans `export` |
-| `check.criteria` | tableau ou null | une entrée par critère, `{id, state, phase, mention, observation}`, comme dans `export` ; `observation` suit la politique `feedback` du lab (`null` en `verdict`) ; `null` si inconnu |
+| `check.criteria` | tableau ou null | une entrée par critère, `{id, label, state, phase, mention, observation}` ; `label` (0.13.9) est le libellé de l'auteur dans la langue de l'interface, ou le nom du test sans libellé déclaré, et `export` ne le porte pas ; `observation` suit la politique `feedback` du lab (`null` en `verdict`) ; `null` si inconnu |
 
 La commande sort en 1 quand `ok` vaut faux, et rend le document quand même.
 

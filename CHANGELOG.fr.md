@@ -9,6 +9,17 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.9] - 2026-12-17
+
+### Corrigé
+
+- **L'onglet Résultats du `tui` affiche le libellé que l'auteur a écrit pour
+  chaque critère** (#500). Il en fabriquait un à partir de l'identifiant :
+  `blob-altere-designe` devenait « Blob altere designe », sans ses accents et
+  dans les mêmes mots quelle que soit la langue de l'interface. `check --json`
+  donne désormais un `label` par critère, dans la langue de l'interface, et
+  l'onglet le lit. Sans libellé déclaré, l'onglet garde l'identifiant.
+
 ## [0.13.8] - 2026-12-16
 
 ### Corrigé
