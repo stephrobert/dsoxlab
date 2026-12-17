@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.9] - 2026-12-17
+
+### Fixed
+
+- **The Results tab of the `tui` shows the label the author wrote for each
+  criterion** (#500). It built one from the identifier instead:
+  `blob-altere-designe` became « Blob altere designe », without its accents and
+  in the same words whatever the interface language. `check --json` now gives a
+  `label` for each criterion, in the interface language, and the tab reads it.
+  Without a declared label, the tab still shows the identifier.
+
 ## [0.13.8] - 2026-12-16
 
 ### Fixed

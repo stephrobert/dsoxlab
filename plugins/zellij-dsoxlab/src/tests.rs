@@ -184,6 +184,26 @@ mod dashboard_tests {
     }
 
     #[test]
+    fn the_declared_label_is_shown_and_the_id_is_only_a_fallback() {
+        // Issue #500: the view built "Blob altere designe" from the id and
+        // dropped the label the author wrote, accents included.
+        let report = r#"{"check":{"status":"failed","passed":1,"total":2,"score":50,"max_score":100,"output_withheld":false,"criteria":[
+            {"id":"blob-altere-designe","label":"Le blob altéré du layout suspect est désigné","state":"unsatisfied"},
+            {"id":"layout-oci","label":"","state":"satisfied"}]}}"#;
+        let text = rows(&result_lines(&result_view(report.as_bytes(), true).unwrap(), 80, true)).join("\n");
+        assert!(text.contains("✗ Le blob altéré du layout suspect est désigné"), "{text}");
+        assert!(!text.contains("Blob altere designe"), "{text}");
+        assert!(text.contains("✓ Layout oci"), "an empty label falls back to the id: {text}");
+    }
+
+    #[test]
+    fn a_label_cannot_smuggle_terminal_codes() {
+        let report = b"{\"check\":{\"status\":\"passed\",\"passed\":1,\"total\":1,\"score\":100,\"max_score\":100,\"output_withheld\":false,\"criteria\":[\n            {\"id\":\"x\",\"label\":\"Done\\u001b]8;;http://evil\\u0007 here\",\"state\":\"satisfied\"}]}}";
+        let text = rows(&result_lines(&result_view(report, false).unwrap(), 80, false)).join("\n");
+        assert!(text.contains("Done") && !text.contains("http://evil"), "{text}");
+    }
+
+    #[test]
     fn teardown_error_is_a_side_note_not_a_label() {
         let text = rows(&result_lines(&result_view(REPORT, true).unwrap(), 60, true));
         let line = text.iter().find(|r| r.contains("Blocage action")).unwrap();

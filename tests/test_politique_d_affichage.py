@@ -332,6 +332,26 @@ def test_les_libelles_se_surchargent_par_id_dans_lab_fr(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("langue", "attendu"), [("en", "Documented access"), ("fr", "Accès documenté")]
+)
+def test_check_json_porte_le_libelle_du_critere_dans_la_langue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, langue: str, attendu: str
+) -> None:
+    """L'onglet Résultats de l'espace lit `check --json` : sans `label`, il
+    fabriquait « Acces documente » à partir de l'id (issue #500)."""
+    monkeypatch.setenv("DSOXLAB_LANG", langue)
+    racine = _catalogue(tmp_path / "d", extra=CRITERES, lab_fr=CRITERES_FR)
+
+    _, sortie, _ = _invoquer(racine, "--json")
+    libelles = {c["id"]: c["label"] for c in json.loads(sortie)["check"]["criteria"]}
+
+    assert libelles["acces-documente"] == attendu
+    # Sans libellé déclaré, l'id du critère ; pour un test non regroupé, sa phrase.
+    assert libelles["socle.pret"] == "socle.pret"
+    assert libelles["test_ok"] == "ok"
+
+
 def test_un_lab_sans_criteres_ne_declare_rien(tmp_path: Path) -> None:
     lab = _lab(_catalogue(tmp_path / "d"))
     assert lab.criteria == () and lab.feedback is None
