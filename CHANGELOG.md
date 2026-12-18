@@ -18,6 +18,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an unreachable host did not say which one. It now gives the same detail as a
   failed `setup.yaml`: each failed task with its host, whether that host was
   unreachable, and the path of the full Ansible output.
+- **The cause of a failed Ansible task follows the interface language** (#505).
+  Under `DSOXLAB_LANG=en`, the detail of a failed `setup.yaml` or `cleanup.yaml`
+  still said `injoignable` or `échec`. It now says `unreachable` or `failed`.
+- **`doctor --fix` installs qemu on Ubuntu 26.04** (#496). It asked apt for
+  `qemu-kvm`, a package Ubuntu 26.04 no longer provides, so the install stopped
+  there. On Debian and Ubuntu it now installs `qemu-system-x86`, which exists on
+  Ubuntu 22.04 to 26.04 and on Debian 12 and 13, and brings `qemu-img` with it.
+  AlmaLinux and the other Red Hat systems keep `qemu-kvm`.
+- **`doctor --fix --zellij` installs Zellij 0.46.1** (#498). With 0.45.1, a
+  pane opened from the workspace could stay invisible
+  (zellij-org/zellij#5650); 0.46.1 fixes it. `support` now reports the Zellij
+  version.
+- **In the `tui`, a lab whose environment is gone starts again** (#459). When
+  the machines of the active lab had been destroyed elsewhere, `s` refused
+  because the lab was still active, and `r` refused because there was nothing
+  to resume: no key could leave that state. `s` now starts the lab again and
+  closes its old tab first.
+- **The Labs view of the `tui` opens on the active lab** (#497), and comes back
+  on the lab you had selected after a visit to another view.
+- **`doctor --fix` no longer writes as root inside dsoxlab's own install**
+  (#508). The workstation playbook found its Python through a `PATH` that
+  starts with dsoxlab's own environment, so its tasks ran as root with that
+  Python, which left root-owned cache files there. The next
+  `uv tool install --reinstall` or upgrade then stopped halfway and removed the
+  `dsoxlab` command. The playbook now runs with the system Python,
+  `/usr/bin/python3`. If you already ran `doctor --fix`, give the files back to
+  your account before upgrading:
+  `sudo chown -R "$USER": "$(uv tool dir)/dsoxlab"`.
+- **`doctor --fix` installs Docker, Terraform and Incus on a fresh Ubuntu
+  26.04** (#507). Declaring their apt repositories needs `python3-debian`, which
+  a fresh system lacks; the playbook now installs it when needed. A failed
+  playbook is also reported on the first step still missing, not on a step that
+  is already done, and a failure in one of its other tasks is now said.
+- **The ACTIVE LAB band of the `tui` no longer shows `r` and `x`** (#499). Those
+  keys act on the selected lab, not on the active one, so the band promised the
+  wrong target. The band names the active lab; the actions stay in the details
+  of the selected lab.
 
 ## [0.13.9] - 2026-12-17
 

@@ -703,7 +703,7 @@ Un catalogue sans bloc `infra:` est un cas normal, pas une erreur : il rend
       "fix": null,
       "fix_kind": null,
       "hint": null,
-      "commands": ["sudo apt install libvirt-clients libvirt-daemon-system qemu-kvm"],
+      "commands": ["sudo apt install libvirt-clients libvirt-daemon-system qemu-system-x86"],
       "after": null,
       "warning": null
     }
