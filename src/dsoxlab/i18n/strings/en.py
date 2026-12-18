@@ -2013,7 +2013,7 @@ silent.
         "Known cause: `qemu-img` is missing, so libvirt can only create raw "
         "volumes: every qcow2 volume of the plan fails at once. On Debian and "
         "Ubuntu it lives in `qemu-utils`, which is only a *recommendation* of "
-        "qemu-kvm: an install made with --no-install-recommends leaves it out.",
+        "qemu-system-x86: an install made with --no-install-recommends leaves it out.",
     "explain_pool_full":
         "Known cause: the libvirt storage pool is full. qcow2 disks grow with use, "
         "so a pool that was enough yesterday can run short today. Check what is "
@@ -2102,6 +2102,7 @@ silent.
     "fix_pas_d_ansible": 'ansible-playbook is not available: the sudo steps are shown below, to paste in a terminal.',
     "fix_playbook": 'Workstation playbook: {path}',
     "fix_etape_ok": '{step}. {label}: done, checked again.',
+    "fix_playbook_ko_etapes_ok": 'The workstation playbook failed (code {code}), although every step above checks out: one of its other tasks broke. Its output is above.',
     "fix_etape_ko": '{step}. {label}: failed (code {code}).',
     "fix_etape_non_verifiee": '{step}. {label}: the command succeeded, but the check is still not green.',
     "fix_arret": 'Stopped. Remaining steps: {steps}. Fix the cause, then run again: dsoxlab doctor --fix',
@@ -2376,6 +2377,9 @@ silent.
     "ansible_interrupted_trace": "Playbook interrupted.",
     "ansible_no_diagnostic": "No detailed output was available; check the host prerequisites and journal.",
     "ansible_sans_message": "(no message)",
+    "ansible_tache_en_echec": "{tache} ({hote}, {cause}): {message}",
+    "ansible_cause_injoignable": "unreachable",
+    "ansible_cause_echec": "failed",
     "ansible_autres_echecs":
         "  … and {count} more failed task(s), see the trace",
     "ansible_trace_conservee":

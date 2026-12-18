@@ -465,7 +465,7 @@ def test_le_json_porte_les_commandes_l_attente_et_la_mise_en_garde(
     for champ in ("key", "state", "ok", "label", "detail", "fix", "fix_kind", "hint"):
         assert champ in par_cle["kvm"], champ
     assert par_cle["kvm"]["commands"] == [
-        "sudo apt install libvirt-clients libvirt-daemon-system qemu-kvm",
+        "sudo apt install libvirt-clients libvirt-daemon-system qemu-system-x86",
     ]
     assert par_cle["libvirt_pool"]["after"] == "kvm"
     assert par_cle["libvirt_pool"]["state"] == "unknown"

@@ -623,7 +623,7 @@ def test_debian_garde_apt(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
         kvm = doctor._check_kvm()
         assert kvm.remede is not None, (contenu, presents)
         assert kvm.remede.lignes == (
-            "sudo apt install libvirt-clients libvirt-daemon-system qemu-kvm",
+            "sudo apt install libvirt-clients libvirt-daemon-system qemu-system-x86",
         ), (contenu, presents)
 
 
@@ -648,7 +648,7 @@ def test_un_qemu_img_absent_est_nomme(
 
     libvirt dit « creation of non-raw file images is not supported without
     qemu-img » et les quatre volumes du plan échouent d'un coup. Le paquet qui
-    manque — `qemu-utils` sur Debian, simple *recommandation* de qemu-kvm — n'est
+    manque — `qemu-utils` sur Debian, simple *recommandation* de qemu-system-x86 — n'est
     nommé nulle part dans ce message.
     """
     _poste(monkeypatch, "apt-get")

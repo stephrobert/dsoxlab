@@ -545,11 +545,20 @@ def _jouer_root(
     code = _jouer_playbook(chemin, variables, mot_de_passe)
     apres = remesurer()
     for etape in etapes:
-        application = Application(etape, code, code == 0 and etape_verifiee(etape, apres))
+        # Un seul playbook pour toutes les étapes : son code ne dit pas laquelle a
+        # échoué. Une étape que la remesure trouve en place est faite ; l'échec
+        # revient à la première qui manque encore (#507).
+        verifiee = etape_verifiee(etape, apres)
+        application = Application(etape, 0 if verifiee else code, verifiee)
         _dire_le_resultat(application)
         if not application.ok:
             _arreter(restantes[restantes.index(etape):])
             return False
+    if code != 0:
+        # Chaque étape est en place, mais une tâche annexe du playbook a cassé :
+        # sa sortie est au-dessus, et un succès annoncé la ferait oublier.
+        error(_("fix_playbook_ko_etapes_ok", code=code))
+        return False
     if any(e.remede is not None and e.remede.reconnexion for e in etapes):
         warn(_("fix_reconnexion_finale"))
     info(_("fix_rerun"))

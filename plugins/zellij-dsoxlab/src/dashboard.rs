@@ -431,6 +431,11 @@ pub struct Dashboard {
     theme: Theme,
     selected: String,
     focus_lab: String,
+    /// The lab last chosen in each catalogue's list, to find it again after another view (#497).
+    lab_memory: BTreeMap<String, String>,
+    /// The catalogue whose list was already placed: the first snapshot of a catalogue
+    /// opens on its remembered or active lab (#497), the next ones keep the cursor.
+    placed_catalog: String,
     data: Option<Snapshot>,
     allowed: bool,
     pending: bool,
@@ -557,6 +562,24 @@ impl Dashboard {
         self.cursor = 0;
         self.data = None;
         self.refresh();
+    }
+
+    /// Remember the lab chosen in this catalogue's list, before another view takes the cursor (#497).
+    fn remember_lab(&mut self) {
+        if self.catalog_view || self.global_view || self.admin_view.is_some() { return; }
+        if let Some(id) = self.selected_lab().map(|l| l.id.clone()) {
+            self.lab_memory.insert(self.selected.clone(), id);
+        }
+    }
+
+    /// Where the labs list of this catalogue opens: the lab chosen there last, else the
+    /// active lab, else the first one (#497).
+    fn opening_lab_position(&self) -> Option<usize> {
+        let data = self.data.as_ref()?;
+        let matches = self.matches();
+        let at = |id: &str| matches.iter().position(|i| data.labs[*i].id == id);
+        self.lab_memory.get(&self.selected).and_then(|id| at(id))
+            .or_else(|| data.active_lab.as_deref().and_then(at))
     }
 
     fn selected_lab(&self) -> Option<&Lab> {
@@ -905,16 +928,20 @@ impl Dashboard {
             }
             return;
         }
+        // The selected lab is active and its environment still answers.
+        let resumable = data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id);
         let permitted = match action {
             "install" => !catalog.installed,
             "update" | "remove" => catalog.installed && catalog.managed && catalog.idle() && data.error.is_none(),
             "use" => catalog.installed && catalog.managed,
             "login" => catalog.installed && data.error.is_none() && data.account.state != "unavailable",
             "logout" | "push" => catalog.installed && data.error.is_none() && matches!(data.account.state.as_str(), "local_session" | "expired"),
-            "start" => !self.catalog_view && data.active_lab.as_deref() != Some(id) && data.error.is_none()
+            // Only a lab that can be resumed is refused: one whose environment is gone starts again (#459).
+            "start" => !self.catalog_view && !resumable
+                && data.error.is_none()
                 && lab.is_some_and(|l| l.runtime == "shell" || !l.targets.is_empty()),
             "resume" => !self.catalog_view && data.resume_lab.as_deref() == Some(id),
-            "clean" | "reset" | "submit" => !self.catalog_view && data.active_lab.as_deref() == Some(id) && data.resume_lab.as_deref() == Some(id),
+            "clean" | "reset" | "submit" => !self.catalog_view && resumable,
             _ => false,
         };
         if permitted {
@@ -933,6 +960,9 @@ impl Dashboard {
                     tr("Connectez-vous d'abord (l).", "Sign in first (l)."),
                 "start" if data.active_lab.as_deref() == Some(id) =>
                     tr("Ce lab est déjà actif : reprenez-le (r).", "This lab is already active: resume it (r)."),
+                "resume" if data.active_lab.as_deref() == Some(id) =>
+                    tr("L'environnement de ce lab n'existe plus : relancez-le (s).",
+                       "This lab's environment is gone: start it again (s)."),
                 "resume" | "clean" | "reset" | "submit" => tr("Ce lab n'est pas l'environnement actif.", "This lab is not the active environment."),
                 "update" | "remove" if !catalog.idle() =>
                     tr("Un lab de ce catalogue est actif : nettoyez-le d'abord (x).",
@@ -990,6 +1020,13 @@ impl Dashboard {
     fn open_lab_tab(&mut self, action: &str) -> bool {
         if matches!(action, "clean" | "reset" | "submit") { return false; }
         let Some(tab) = self.selected_lab_tab() else { return false };
+        // A tab whose environment is gone (VM destroyed elsewhere) shows a dead terminal:
+        // `s` starts the lab again instead, and closes that tab (#459).
+        let resumable = self.data.as_ref().and_then(|d| d.resume_lab.as_deref())
+            .is_some_and(|lab| self.selected_lab().is_some_and(|l| l.id == lab));
+        let active = self.data.as_ref().and_then(|d| d.active_lab.as_deref())
+            .is_some_and(|lab| self.selected_lab().is_some_and(|l| l.id == lab));
+        if active && !resumable { return false; }
         self.focus_tab(&tab);
         self.notice = format!("► {tab}");
         true
@@ -1143,7 +1180,8 @@ impl Dashboard {
         if req.action == "config_edit" && req.lab == "interface.lang" && matches!(target.as_str(), "fr" | "en") {
             self.lang = target.clone();
         }
-        if matches!(req.action, "clean" | "reset") { self.close_lab_tab(&req.catalog, &req.lab); }
+        // A start closes a tab left on an environment that is gone (#459).
+        if matches!(req.action, "clean" | "reset" | "start") { self.close_lab_tab(&req.catalog, &req.lab); }
         // A reset reopens the tab on the lab just reset (#476): the pane resumes it.
         self.opening_tab = if matches!(req.action, "start" | "resume" | "reset") { lab_tab_name(&req.catalog, &req.lab) } else { String::new() };
         if self.panes && PANE_ACTIONS.contains(&req.action) {
@@ -1218,6 +1256,7 @@ impl Dashboard {
         }
         if self.pending || !self.allowed { return; }
         if self.confirmation.is_some() && !matches!(intent, Intent::Confirm | Intent::Cancel | Intent::TargetNext | Intent::TargetPrev) { return; }
+        if matches!(intent, Intent::Admin(_) | Intent::Global | Intent::Catalogs | Intent::Catalog(_)) { self.remember_lab(); }
         match intent {
             Intent::Admin(view) => { self.admin_view = Some(view); self.global_view = false; self.search = false; self.admin_cursor = 0; }
             Intent::AdminRow(i) => self.admin_cursor = i.min(self.admin_rows().saturating_sub(1)),
@@ -1225,7 +1264,7 @@ impl Dashboard {
             Intent::Global => { self.admin_view = None; self.global_view = true; self.search = false; }
             Intent::GlobalHit(i) => self.open_global_hit(i),
             Intent::Catalogs => { self.admin_view = None; self.global_view = false; self.catalog_view = true; self.cursor = self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0); self.search = false; }
-            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.admin_view = None; self.global_view = false; self.catalog_view = false; self.cursor = 0; self.search = false; },
+            Intent::Labs => if self.catalog().is_some_and(|c| c.installed) { self.admin_view = None; self.global_view = false; self.catalog_view = false; self.search = false; self.cursor = self.opening_lab_position().unwrap_or(0); },
             Intent::Catalog(i) => {
                 if let Some(c) = self.data.as_ref().and_then(|d| d.catalogs.get(i)) {
                     self.selected = c.id.clone();
@@ -1532,9 +1571,11 @@ impl Dashboard {
                     self.data.as_ref().and_then(|d| d.catalogs.iter().position(|c| c.id == self.selected)).unwrap_or(0)
                 } else {
                     let matches = self.matches();
-                    let index = self.data.as_ref().and_then(|d| matches.iter().position(|i| d.labs[*i].id == self.focus_lab));
+                    let index = self.data.as_ref().and_then(|d| matches.iter().position(|i| d.labs[*i].id == self.focus_lab))
+                        .or_else(|| (self.placed_catalog != self.selected).then(|| self.opening_lab_position()).flatten());
                     index.unwrap_or_else(|| self.cursor.min(matches.len().saturating_sub(1)))
                 };
+                if !self.catalog_view { self.placed_catalog = self.selected.clone(); }
                 self.focus_lab.clear();
                 let matches = self.global_matches();
                 let index = self.global_focus.take().and_then(|(catalog, id)| self.data.as_ref().and_then(|d| matches.iter().position(|i| { let hit = &d.search_index[*i]; hit.catalog == catalog && hit.id == id })));
@@ -2041,18 +2082,14 @@ impl Dashboard {
     fn active_banner(frame: &mut Frame, data: &Snapshot, fr: bool) {
         let Some(active) = &data.active_lab else { return };
         let title = data.labs.iter().find(|l| &l.id == active).map_or(active.as_str(), |l| l.title.as_str());
-        let hint = if fr { "r Reprendre · x Nettoyer" } else { "r Resume · x Clean" };
         let cols = frame.width();
         frame.region(frame.row(), 0, cols);
         let label = if fr { " ► LAB ACTIF " } else { " ► ACTIVE LAB " };
         frame.span(label, Style::Active);
-        // On a narrow screen the title wins over the reminder of the keys.
-        let used = UnicodeWidthStr::width(label) + 1;
-        let tail = UnicodeWidthStr::width(hint) + 5;
-        let with_hint = cols >= used + UnicodeWidthStr::width(title) + tail;
-        let room = cols.saturating_sub(used + if with_hint { tail } else { 0 });
+        // The band only names the active lab (#499). Resume and Clean act on the
+        // selected lab, so their keys live in the details and the key bar, never here.
+        let room = cols.saturating_sub(UnicodeWidthStr::width(label) + 1);
         frame.span(&format!(" {}", ui::clip(title, room)), Style::Strong);
-        if with_hint { frame.span(&format!("  ·  {hint}"), Style::Muted); }
         frame.full_width();
         frame.newline();
     }
@@ -2509,7 +2546,11 @@ impl Dashboard {
         let mut d = Self { lang: "fr".into(), allowed: true, ..Self::default() };
         let json = Self::preview_json();
         d.receive(json.as_bytes());
-        d.catalog_view = catalogs;
+        // Enter the catalogue view the way a user does, so the cursor lands on the
+        // selected catalogue and not on the position the labs view left behind.
+        if catalogs {
+            d.activate(Intent::Catalogs);
+        }
         match screen {
             "settings" => d.admin_view = Some(AdminView::Settings),
             "logs" => d.admin_view = Some(AdminView::Logs),
@@ -2913,6 +2954,9 @@ mod tests {
             // The title of the active lab, never its bare identifier.
             let band = rows.iter().find(|r| r.contains("LAB ACTIF")).unwrap();
             assert!(band.contains("DEMONSTRATION Permissions et utilisateurs"), "{band}");
+            // #499: the band names the active lab and nothing else. The keys act on the
+            // selected lab, so printed next to the active one they promised the wrong target.
+            assert!(!band.contains("Reprendre") && !band.contains("Nettoyer"), "{band}");
             assert!(!rows.iter().any(|r| r.contains("Environnement actif")));
             assert!(rows.last().unwrap().contains(" q  Quitter"));
         }
@@ -2952,6 +2996,43 @@ mod tests {
     fn ready_dashboard() -> Dashboard {
         Dashboard { allowed: true, lang: "fr".into(), python: "/usr/bin/python3".into(),
             root: "/tmp".into(), mailbox: "/tmp/boite".into(), ..Dashboard::default() }
+    }
+
+    /// Catalogue `c` with labs `a`, `b`, `d`; `b` is the active lab.
+    fn three_labs(d: &mut Dashboard) {
+        let lab = |id: &str| format!(r#"{{"id":"{id}","title":"Lab {id}","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}}"#);
+        d.receive(format!(r#"{{"schema":1,"selected":"c","catalogs":[{{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}}],"labs":[{},{},{}],"active_lab":"b","resume_lab":"b","account":{{"state":"unavailable","portal":""}},"error":null}}"#, lab("a"), lab("b"), lab("d")).as_bytes());
+        assert!(d.data.is_some() && !d.pending);
+    }
+
+    #[test]
+    fn the_labs_view_opens_on_the_active_lab() {
+        // #497: the active lab was named in the banner, but the list opened on its first lab.
+        let mut d = ready_dashboard();
+        three_labs(&mut d);
+        assert_eq!(d.selected_lab().map(|l| l.id.as_str()), Some("b"), "first opening");
+        d.activate(Intent::Catalogs);
+        d.activate(Intent::Labs);
+        assert_eq!(d.selected_lab().map(|l| l.id.as_str()), Some("b"), "back from the catalogues");
+    }
+
+    #[test]
+    fn the_labs_view_keeps_the_lab_chosen_before_another_view() {
+        // #497: going to Catalogs, Search, Settings or Logs and back lost the selection.
+        let mut d = ready_dashboard();
+        three_labs(&mut d);
+        assert!(d.key(Key::Down));
+        assert_eq!(d.selected_lab().map(|l| l.id.as_str()), Some("d"));
+        for view in [Intent::Catalogs, Intent::Global, Intent::Admin(AdminView::Settings), Intent::Admin(AdminView::Logs)] {
+            d.activate(view);
+            d.activate(Intent::Labs);
+            assert_eq!(d.selected_lab().map(|l| l.id.as_str()), Some("d"));
+        }
+        // A new snapshot of the same catalogue keeps it too.
+        d.pending = false;
+        d.data = None;
+        three_labs(&mut d);
+        assert_eq!(d.selected_lab().map(|l| l.id.as_str()), Some("d"), "after a refresh");
     }
 
     #[test]
@@ -3152,6 +3233,31 @@ mod tests {
         d.tabs_changed(vec!["Tab #1".into()]);
         d.request("start");
         assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "start"), "s asks to start: {}", d.notice);
+    }
+
+    #[test]
+    fn an_active_lab_whose_environment_is_gone_starts_again() {
+        // Reported on #459 (2026-12-18): the VM of the active lab destroyed from Resources. The
+        // lab stays active but is no longer resumable, and its old tab shows a dead SSH prompt.
+        // `s` said "resume it (r)", `r` said "not the active environment": a dead end that only
+        // `dsoxlab start` in a terminal left. `s` starts the lab again, closing the dead tab.
+        let mut d = ready_dashboard();
+        d.receive(br#"{"schema":1,"selected":"c","catalogs":[{"id":"c","title":"C","installed":true,"managed":true,"active":true,"description":"","repository":""}],"labs":[{"id":"a","title":"Un lab","section":"s","level":"l1","kind":"lab","bloc":1,"skills":[],"difficulty":"","duration":"30m","runtime":"shell","state":"new","best":null}],"active_lab":"a","resume_lab":null,"account":{"state":"unavailable","portal":""},"error":null}"#);
+        assert!(d.data.is_some() && !d.pending);
+        let tab = lab_tab_name("c", "a");
+        d.tab_opened(&tab);
+        d.tabs_changed(vec!["Tab #1".into(), tab.clone()]);
+        d.tab_ids = BTreeMap::from([(tab.clone(), 7)]);
+
+        d.request("resume");
+        assert!(d.notice.contains("(s)"), "r points to s: {}", d.notice);
+
+        d.notice.clear();
+        d.request("start");
+        assert!(d.confirmation.as_ref().is_some_and(|r| r.action == "start"),
+            "s asks to start the lab again, not to go to its dead tab: {}", d.notice);
+        d.confirm();
+        assert!(!d.tab_names.contains(&tab), "the dead tab is closed before the start");
     }
 
     #[test]

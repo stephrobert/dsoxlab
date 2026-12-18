@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from dsoxlab.i18n import set_lang
 from dsoxlab.infra.ansible import PlaybookResult, TacheEnEchec, detailler
 
 
@@ -43,12 +44,25 @@ def test_la_tache_fautive_est_nommee() -> None:
     assert "kubeadm init a rendu 1" in detail
 
 
-def test_un_hote_injoignable_se_distingue_d_une_tache_en_echec() -> None:
-    """Les deux appellent des gestes opposés : réparer le lab, ou le lien."""
-    detail = detailler(
-        PlaybookResult(rc=4, status="failed", echecs=[_echec(injoignable=True)])
-    )
-    assert "injoignable" in detail
+@pytest.mark.parametrize(
+    ("langue", "injoignable", "echec"),
+    [("fr", "injoignable", "échec"), ("en", "unreachable", "failed")],
+)
+def test_un_hote_injoignable_se_distingue_d_une_tache_en_echec(
+    langue: str, injoignable: str, echec: str
+) -> None:
+    """Les deux appellent des gestes opposés : réparer le lab, ou le lien.
+
+    La langue est posée ici : le mot qui le dit suit l'interface (#505).
+    """
+    set_lang(langue)
+    try:
+        lien = detailler(PlaybookResult(rc=4, status="failed", echecs=[_echec(injoignable=True)]))
+        tache = detailler(PlaybookResult(rc=2, status="failed", echecs=[_echec()]))
+    finally:
+        set_lang("en")
+    assert f", {injoignable})" in lien, lien
+    assert f", {echec})" in tache, tache
 
 
 def test_les_echecs_en_nombre_sont_bornes_et_le_reste_annonce() -> None:

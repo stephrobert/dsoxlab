@@ -436,3 +436,50 @@ def test_all_fait_entrer_un_terraform_que_le_catalogue_n_exige_pas(
     assert lancements[0][2] is None, "NOPASSWD : aucun mot de passe demandé"
     assert lancements[0][1]["composants"] == [
         "git", "kvm", "efi", "groupes", "pool", "docker", "incus", "terraform"]
+
+
+def test_un_playbook_en_echec_n_accuse_pas_une_etape_faite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le playbook échoue sur Docker : git, installé, se dit fait (#507).
+
+    Le code du playbook était donné à chaque étape root, si bien que la première
+    affichée, déjà en place, se lisait « échec (code 2) ». L'échec revient à la
+    première étape que la remesure trouve encore à faire.
+    """
+    binaire = tmp_path / "ansible-playbook"
+    binaire.write_text("#!/bin/sh\n", encoding="utf-8")
+    binaire.chmod(0o755)
+    git = Remede("git", ("sudo apt install git",), root=True, tag="git")
+    monkeypatch.setattr(diagnostic, "_interactif", lambda: True)
+    monkeypatch.setattr(diagnostic, "_current_user", lambda: "student")
+    monkeypatch.setattr(diagnostic, "_sudo_sans_mot_de_passe", lambda: True)
+    monkeypatch.setattr(diagnostic, "_ansible_disponible", binaire.exists)
+    monkeypatch.setattr(diagnostic, "_jouer_playbook", lambda chemin, variables, mdp: 2)
+
+    _, resultat = _doctor_fix(monkeypatch, Diagnostics([None, None], [git, _ROOT], repares={0}), "--yes")
+    sortie = _texte(resultat)
+
+    assert sortie.count("failed (code 2)") == 1, sortie
+    assert "done, checked again" in sortie, sortie
+
+
+def test_un_playbook_en_echec_se_dit_meme_si_chaque_etape_est_en_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Toutes les étapes remesurées en place, le playbook pourtant en échec :
+    une tâche annexe a cassé. Le dire plutôt que conclure au succès."""
+    binaire = tmp_path / "ansible-playbook"
+    binaire.write_text("#!/bin/sh\n", encoding="utf-8")
+    binaire.chmod(0o755)
+    monkeypatch.setattr(diagnostic, "_interactif", lambda: True)
+    monkeypatch.setattr(diagnostic, "_current_user", lambda: "student")
+    monkeypatch.setattr(diagnostic, "_sudo_sans_mot_de_passe", lambda: True)
+    monkeypatch.setattr(diagnostic, "_ansible_disponible", binaire.exists)
+    monkeypatch.setattr(diagnostic, "_jouer_playbook", lambda chemin, variables, mdp: 2)
+
+    _, resultat = _doctor_fix(monkeypatch, Diagnostics([None], [_ROOT]), "--yes")
+    sortie = _texte(resultat)
+
+    assert "done, checked again" in sortie, sortie
+    assert "The workstation playbook failed (code 2)" in sortie, sortie

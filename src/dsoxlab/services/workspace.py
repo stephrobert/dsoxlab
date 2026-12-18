@@ -318,7 +318,10 @@ def _lab_command(action: str, root: Path, lab_id: str,
         raise ValueError(_("workspace_lab_missing"))
     options = ["--lab-home", str(root)]
     if action == "start":
-        if active == lab_id:
+        # Only a lab that can be resumed is refused. An active lab whose environment
+        # is gone (a VM destroyed from Resources) starts again, as `dsoxlab start`
+        # does in a terminal: refusing it left the workspace with no way out (#459).
+        if active == lab_id and resumable == lab_id:
             raise ValueError(_("workspace_resume_first"))
         return ["start", lab_id, "--immersive", *_target_options(labs[lab_id], target), *options]
     if action == "resume":

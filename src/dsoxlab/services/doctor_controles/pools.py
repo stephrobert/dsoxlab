@@ -252,7 +252,7 @@ def explique_echec_provision(
 
     # `qemu-img` absent : libvirt sait créer un volume brut, pas un qcow2, et le
     # dit dans ses termes. Rencontré dans l'appliance, où le paquet `qemu-utils`
-    # n'est qu'une recommandation de qemu-kvm : `--no-install-recommends` l'écarte,
+    # n'est qu'une recommandation de qemu-system-x86 : `--no-install-recommends` l'écarte,
     # et les quatre volumes du plan échouent d'un coup sans que rien ne nomme le
     # paquet qui manque.
     if "without qemu-img" in bas or "non-raw file images" in bas:

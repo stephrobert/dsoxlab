@@ -2056,7 +2056,7 @@ hors ligne, elle se tait.
         "Cause connue : « qemu-img » manque, donc libvirt ne sait créer que des "
         "volumes bruts et tous les volumes qcow2 du plan échouent d'un coup. Sur "
         "Debian et Ubuntu il vit dans « qemu-utils », qui n'est qu'une "
-        "*recommandation* de qemu-kvm : une installation faite avec "
+        "*recommandation* de qemu-system-x86 : une installation faite avec "
         "--no-install-recommends l'écarte.",
     "explain_pool_full":
         "Cause connue : le pool de stockage libvirt est plein. Les disques qcow2 "
@@ -2150,6 +2150,7 @@ hors ligne, elle se tait.
     "fix_pas_d_ansible": "ansible-playbook n'est pas disponible : les étapes avec sudo sont affichées ci-dessous, à coller dans un terminal.",
     "fix_playbook": 'Playbook du poste : {path}',
     "fix_etape_ok": '{step}. {label} : fait, revérifié.',
+    "fix_playbook_ko_etapes_ok": 'Le playbook du poste a échoué (code {code}), alors que chaque étape ci-dessus est en place : une autre de ses tâches a cassé. Sa sortie est au-dessus.',
     "fix_etape_ko": '{step}. {label} : échec (code {code}).',
     "fix_etape_non_verifiee": "{step}. {label} : la commande a réussi, mais le contrôle n'est toujours pas vert.",
     "fix_arret": 'Arrêt. Restent les étapes : {steps}. Corrigez la cause, puis relancez : dsoxlab doctor --fix',
@@ -2428,6 +2429,9 @@ hors ligne, elle se tait.
     "ansible_interrupted_trace": "Playbook interrompu.",
     "ansible_no_diagnostic": "Aucun détail disponible ; vérifiez les prérequis du poste et le journal.",
     "ansible_sans_message": "(aucun message)",
+    "ansible_tache_en_echec": "{tache} ({hote}, {cause}) : {message}",
+    "ansible_cause_injoignable": "injoignable",
+    "ansible_cause_echec": "échec",
     "ansible_autres_echecs":
         "  … et {count} autre(s) tâche(s) en échec, voir la trace",
     "ansible_trace_conservee":

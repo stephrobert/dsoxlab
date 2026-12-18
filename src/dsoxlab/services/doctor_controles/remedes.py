@@ -14,8 +14,10 @@ Les commandes viennent des pages officielles, lues le 2026-11-16 :
   HashiCorp, jamais le paquet de la distribution, en retard d'une version) ;
 - Docker : https://docs.docker.com/engine/install/ubuntu/ et /rhel/ ;
 - libvirt, git, OVMF : les paquets des distributions, noms relevés sur les
-  machines de mesure (``libvirt-clients libvirt-daemon-system qemu-kvm`` sur
-  Ubuntu 24.04, ``libvirt qemu-kvm`` sur AlmaLinux 10).
+  machines de mesure (``libvirt-clients libvirt-daemon-system qemu-system-x86``
+  sur Debian et Ubuntu, ``libvirt qemu-kvm`` sur AlmaLinux 10). Sur Ubuntu
+  26.04, ``qemu-kvm`` n'est plus qu'un paquet virtuel à deux fournisseurs,
+  qu'apt refuse d'installer (#496).
 
 La famille se lit dans ``/etc/os-release`` (``ID``, puis ``ID_LIKE``), et
 retombe sur la présence d'``apt-get`` ou de ``dnf`` quand le fichier ne dit
@@ -192,7 +194,7 @@ def _paquets(sys_: Systeme, apt: str, dnf: str) -> tuple[str, ...]:
 
 
 def _kvm(s: Systeme, v: dict[str, str]) -> Remede:
-    lignes = _paquets(s, "libvirt-clients libvirt-daemon-system qemu-kvm", "libvirt qemu-kvm")
+    lignes = _paquets(s, "libvirt-clients libvirt-daemon-system qemu-system-x86", "libvirt qemu-kvm")
     if s.famille is Famille.RHEL:
         # Sur AlmaLinux 10, le paquet n'active aucun démon (mesuré le
         # 2026-11-16) : sans cette ligne, l'étape suivante n'apparaissait
@@ -230,10 +232,12 @@ def _docker(s: Systeme, v: dict[str, str]) -> Remede:
     return Remede("docker", lignes, root=True, tag="docker", reconnexion=True)
 
 
-#: La version de Zellij que dsoxlab a éprouvée avec son plugin (Zellij 0.45.1,
-#: zellij-tile 0.44.3, mesurée le 2026-12-09). La dernière version amont, la
-#: 0.46.1 ce jour-là, n'a pas été jouée : on épingle la combinaison testée.
-VERSION_ZELLIJ = "0.45.1"
+#: La version de Zellij que dsoxlab installe, éprouvée avec son plugin
+#: (zellij-tile 0.44.3). La 0.45.1, épinglée le 2026-12-09, n'ouvre aucun
+#: panneau demandé depuis une disposition faite seulement de plugins : traces,
+#: contrôle d'installation, rapport, connexion et ajout de catalogue restaient
+#: invisibles dans l'espace de formation (#498, zellij-org/zellij#5650).
+VERSION_ZELLIJ = "0.46.1"
 
 #: La plus ancienne version que dsoxlab accepte, décidée par Stéphane le
 #: 2026-12-12. En dessous, `doctor` signale Zellij en échec, et `tui` comme

@@ -67,9 +67,12 @@ class TacheEnEchec:
         deux-points, ce qui se lit comme un bug d'affichage plutôt que comme
         un module muet.
         """
-        quoi = "injoignable" if self.injoignable else "échec"
+        # La cause et la ponctuation suivent la langue de la session (#505).
+        cause = _("ansible_cause_injoignable") if self.injoignable else _("ansible_cause_echec")
         message = " ".join(self.message.split())[:largeur] or _("ansible_sans_message")
-        return texte_affichable(f"{self.tache} ({self.hote}, {quoi}) : {message}")
+        return texte_affichable(
+            _("ansible_tache_en_echec", tache=self.tache, hote=self.hote, cause=cause, message=message)
+        )
 
 
 @dataclass
