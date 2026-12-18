@@ -2389,7 +2389,7 @@ silent.
         "The lab is not ready: fix the playbook, then run the command again.",
     "err_vm_cleanup_failed":
         "cleanup.yaml failed for {lab_id} on target '{target}' "
-        "(rc={rc}, status={status}).",
+        "(rc={rc}, status={status}).{detail}",
     "err_vm_no_target":
         "Lab {lab_id} (runtime: vm) must declare at least one target under "
         "runtime.targets[] in lab.yaml.",

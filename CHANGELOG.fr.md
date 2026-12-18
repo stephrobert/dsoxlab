@@ -9,6 +9,17 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.10] - 2026-12-18
+
+### Corrigé
+
+- **Un `cleanup.yaml` en échec nomme la tâche et l'hôte** (#504). Son message
+  s'arrêtait à `(rc=4, status=failed).` : un `clean` ou un `reset` qui échouait
+  sur un hôte injoignable ne disait pas lequel. Il donne désormais le même
+  détail qu'un `setup.yaml` en échec : chaque tâche en échec avec son hôte,
+  `injoignable` quand c'est le lien qui manque, et le chemin de la sortie
+  complète d'Ansible.
+
 ## [0.13.9] - 2026-12-17
 
 ### Corrigé

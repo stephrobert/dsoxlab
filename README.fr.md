@@ -186,13 +186,13 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 | [`linux-dsoxlab-training`](https://github.com/stephrobert/linux-dsoxlab-training) | 89 | Administration Linux, RHCSA et LFCS |
 | [`publier-service-dsoxlab-training`](https://github.com/stephrobert/publier-service-dsoxlab-training) | 63 | Publier un service web derrière un reverse proxy, avec des certificats automatiques |
 | [`gitlab-ci-dsoxlab-training`](https://github.com/stephrobert/gitlab-ci-dsoxlab-training) | 29 | GitLab CI/CD, sur une forge hébergée par vos soins |
+| [`rudder-dsoxlab-training`](https://github.com/stephrobert/rudder-dsoxlab-training) | 22 | Rudder : configuration continue et conformité d'un parc |
 | [`bdd-dsoxlab-training`](https://github.com/stephrobert/bdd-dsoxlab-training) | 17 | Bases relationnelles : installer, sécuriser, protéger et répliquer PostgreSQL et MySQL |
 | [`iam-dsoxlab-training`](https://github.com/stephrobert/iam-dsoxlab-training) | 16 | Gestion des identités et des accès, avec Keycloak et un annuaire |
 | [`applications-ia-dsoxlab-training`](https://github.com/stephrobert/applications-ia-dsoxlab-training) | 14 | Sécuriser et gouverner les applications générées par IA : classer, cadrer, vibe coder avec méthode |
 | [`dev-pour-ops-dsoxlab-training`](https://github.com/stephrobert/dev-pour-ops-dsoxlab-training) | 14 | Le développement pour les Ops, autour d'un outil hérité |
 | [`cloud-dsoxlab-training`](https://github.com/stephrobert/cloud-dsoxlab-training) | 13 | Le cloud, pratiqué contre un émulateur local |
 | [`devsecops-dsoxlab-training`](https://github.com/stephrobert/devsecops-dsoxlab-training) | 13 | DevSecOps, une application durcie version après version |
-| [`rudder-dsoxlab-training`](https://github.com/stephrobert/rudder-dsoxlab-training) | 12 | Rudder : configuration continue et conformité d'un parc |
 | [`artefacts-dsoxlab-training`](https://github.com/stephrobert/artefacts-dsoxlab-training) | 11 | Dépôts d'artefacts : héberger, sécuriser, signer et servir paquets et images |
 | [`mlops-dsoxlab-training`](https://github.com/stephrobert/mlops-dsoxlab-training) | 7 | MLOps : reproduire, livrer et exploiter un modèle |
 | [`python-dsoxlab-training`](https://github.com/stephrobert/python-dsoxlab-training) | 7 | Python, la construction pas à pas d'un outil de sécurité |
@@ -200,7 +200,7 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 | [`cicd-dsoxlab-training`](https://github.com/stephrobert/cicd-dsoxlab-training) | 5 | Les pipelines CI/CD, sur une forge locale et sans compte en ligne |
 | [`github-actions-training`](https://github.com/stephrobert/github-actions-training) | 1 | GitHub Actions, des workflows rejoués en local |
 
-_808 labs dans 20 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
+_818 labs dans 20 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
 
 <!-- CATALOGUES:END -->
 

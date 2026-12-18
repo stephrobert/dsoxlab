@@ -267,7 +267,7 @@ class VmRuntime(BaseRuntime):
             raise RuntimeError(_(
                 "err_vm_cleanup_failed",
                 lab_id=lab.id, target=target.name, rc=result.rc,
-                status=result.status,
+                status=result.status, detail=ansible_infra.detailler(result),
             ))
 
         # Le point de reprise a fait son temps. Le laisser laisserait un
