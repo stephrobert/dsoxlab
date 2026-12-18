@@ -116,7 +116,7 @@ The same steps by hand. On **Debian or Ubuntu**:
 
 ```bash
 sudo apt install git
-sudo apt install libvirt-clients libvirt-daemon-system qemu-kvm
+sudo apt install libvirt-clients libvirt-daemon-system qemu-system-x86
 sudo usermod -aG kvm,libvirt $USER
 sudo virsh pool-define-as default dir --target /var/lib/libvirt/images
 sudo virsh pool-build default
@@ -206,10 +206,10 @@ Zellij is only needed by `dsoxlab tui`, `run --immersive` and `start --immersive
 every lab also works without it. `dsoxlab doctor --fix --zellij` installs it alone into
 `~/.local/bin` (make sure that folder is in your `PATH`). No Debian or Ubuntu
 base repository ships it (nothing on Ubuntu 24.04). `doctor` downloads the release
-tested with dsoxlab (0.45.1) and checks its SHA256 before installing it. By hand:
+tested with dsoxlab (0.46.1) and checks its SHA256 before installing it. By hand:
 
 ```bash
-cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.45.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
+cd $(mktemp -d) && A=zellij-$(uname -m)-unknown-linux-musl && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.46.1/$A.tar.gz && curl -fsSLO https://github.com/zellij-org/zellij/releases/download/v0.46.1/$A.sha256sum && tar xzf $A.tar.gz && echo "$(cut -d' ' -f1 $A.sha256sum)  zellij" | sha256sum -c - && install -D -m 0755 zellij ~/.local/bin/zellij
 ```
 
 Incus is packaged on Debian and Ubuntu (`sudo apt install incus genisoimage qemu-system-x86 ovmf`, then `sudo usermod -aG incus-admin $USER` and `sudo incus admin init --auto`, and a new login), and in no
@@ -446,6 +446,17 @@ Four exit codes are worth recognising:
 
 [The full list](./exit-codes.md) matters to a script, not to you.
 
+**An upgrade that removed the `dsoxlab` command.** Before 0.13.10,
+`doctor --fix` could leave files owned by root inside dsoxlab's own install.
+The next `uv tool upgrade dsoxlab` or `uv tool install --reinstall` then stops
+on `Permission denied` and leaves no `dsoxlab` command. Give the files back to
+your account, then install again:
+
+```bash
+sudo chown -R "$USER": "$(uv tool dir)/dsoxlab"
+uv tool install --reinstall dsoxlab
+```
+
 ---
 
 ## Staying up to date
@@ -476,8 +487,10 @@ also runs without them, from the command line.
 
 Install [Zellij](https://zellij.dev/) on the workstation running dsoxlab, not in
 the VM: `dsoxlab doctor --fix --zellij` installs the version tested with dsoxlab,
-0.45.1, without sudo (Linux only). Zellij 0.46 also works; no older version has
-been tested, and `doctor` checks none. From an interactive terminal outside an
+0.46.1, without sudo (Linux only). dsoxlab refuses a Zellij older than 0.45.1.
+On 0.45.1, the panes the workspace opens (Ansible traces, installation check,
+support report, sign-in, adding a catalogue) never show: run
+`dsoxlab doctor --fix --zellij` again to move to 0.46.1. From an interactive terminal outside an
 existing Zellij session:
 
 ```bash

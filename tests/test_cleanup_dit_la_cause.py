@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from dsoxlab.i18n import set_lang
 from dsoxlab.infra.ansible import PlaybookResult, TacheEnEchec
 
 HOTE = "alma-rhcsa-1.lab"
@@ -77,19 +78,33 @@ def runtime_en_echec(monkeypatch: pytest.MonkeyPatch, trace: Path) -> Any:
     return runtime
 
 
-@pytest.mark.parametrize("langue", ["fr", "en"])
+@pytest.mark.parametrize(("langue", "cause", "etrangere"), [("fr", "injoignable", "unreachable"), ("en", "unreachable", "injoignable")])
 def test_un_cleanup_en_echec_nomme_la_tache_l_hote_et_la_trace(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, trace: Path, runtime_en_echec: Any, langue: str
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    trace: Path,
+    runtime_en_echec: Any,
+    langue: str,
+    cause: str,
+    etrangere: str,
 ) -> None:
+    # La variable seule ne change pas une table déjà chargée : sans `set_lang`,
+    # la variante `en` jouait en fait la langue du test précédent.
     monkeypatch.setenv("DSOXLAB_LANG", langue)
-    with pytest.raises(RuntimeError) as leve:
-        runtime_en_echec.clean(_lab_vm(tmp_path))
+    set_lang(langue)
+    try:
+        with pytest.raises(RuntimeError) as leve:
+            runtime_en_echec.clean(_lab_vm(tmp_path))
+    finally:
+        set_lang("en")
 
     message = str(leve.value)
     assert "cleanup.yaml" in message
     assert TACHE in message, message
     assert HOTE in message, message
-    assert "injoignable" in message, message
+    # La cause se lit dans la langue de la session, jamais dans l'autre (#505).
+    assert cause in message, message
+    assert etrangere not in message, message
     assert str(trace) in message, message
 
 

@@ -19,6 +19,44 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   détail qu'un `setup.yaml` en échec : chaque tâche en échec avec son hôte,
   `injoignable` quand c'est le lien qui manque, et le chemin de la sortie
   complète d'Ansible.
+- **La cause d'une tâche Ansible en échec suit la langue de l'interface**
+  (#505). Sous `DSOXLAB_LANG=en`, le détail d'un `setup.yaml` ou d'un
+  `cleanup.yaml` en échec disait encore `injoignable` ou `échec`. Il dit
+  désormais `unreachable` ou `failed`.
+- **`doctor --fix` installe qemu sur Ubuntu 26.04** (#496). Il demandait à apt
+  le paquet `qemu-kvm`, qu'Ubuntu 26.04 ne fournit plus : l'installation
+  s'arrêtait là. Sur Debian et Ubuntu, il installe désormais `qemu-system-x86`,
+  présent d'Ubuntu 22.04 à 26.04 et sur Debian 12 et 13, et qui amène
+  `qemu-img`. AlmaLinux et les autres systèmes Red Hat gardent `qemu-kvm`.
+- **`doctor --fix --zellij` installe Zellij 0.46.1** (#498). Avec la 0.45.1, un
+  panneau ouvert depuis l'espace pouvait rester invisible
+  (zellij-org/zellij#5650) ; la 0.46.1 corrige ce défaut. `support` indique
+  désormais la version de Zellij.
+- **Dans le `tui`, un lab dont l'environnement a disparu se relance** (#459).
+  Quand les machines du lab actif avaient été détruites ailleurs, `s` refusait
+  parce que le lab restait actif, et `r` refusait parce qu'il n'y avait rien à
+  reprendre : aucune touche ne sortait de cet état. `s` relance désormais le
+  lab, après avoir fermé son ancien onglet.
+- **La vue Labs du `tui` s'ouvre sur le lab actif** (#497), et revient sur le
+  lab que vous aviez choisi après un passage par une autre vue.
+- **`doctor --fix` n'écrit plus en root dans l'installation de dsoxlab**
+  (#508). Le playbook du poste trouvait son Python par un `PATH` qui commence
+  par l'environnement de dsoxlab : ses tâches tournaient en root avec ce Python,
+  qui y laissait des fichiers de cache appartenant à root. Le
+  `uv tool install --reinstall` ou la mise à jour suivante s'arrêtait alors à
+  mi-chemin et supprimait la commande `dsoxlab`. Le playbook tourne désormais
+  avec le Python du système, `/usr/bin/python3`. Si vous avez déjà lancé
+  `doctor --fix`, rendez ces fichiers à votre compte avant de mettre à jour :
+  `sudo chown -R "$USER": "$(uv tool dir)/dsoxlab"`.
+- **`doctor --fix` installe Docker, Terraform et Incus sur une Ubuntu 26.04
+  neuve** (#507). Déclarer leurs dépôts apt demande `python3-debian`, absent
+  d'un système neuf : le playbook l'installe désormais au besoin. Un playbook en
+  échec est aussi imputé à la première étape qui manque encore, et non à une
+  étape déjà faite, et l'échec d'une de ses autres tâches se dit désormais.
+- **Le bandeau LAB ACTIF du `tui` n'affiche plus `r` et `x`** (#499). Ces
+  touches agissent sur le lab sélectionné, pas sur le lab actif : le bandeau
+  promettait la mauvaise cible. Il nomme le lab actif ; les actions restent dans
+  le détail du lab sélectionné.
 
 ## [0.13.9] - 2026-12-17
 

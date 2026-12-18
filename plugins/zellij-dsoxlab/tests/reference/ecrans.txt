@@ -4,17 +4,17 @@
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  Tentés 3/7  ·  Validés 2  ·  À reprendre 1
 ██████████████████████████████████▎                    2/7 · 28 %
-╭ Labs · 7 ───────────────────────────────────────────────── 1/7 ╮╭ Détails ───────────────────────────────────────────╮
-│  / rechercher   f Tous                                         ││ DEMONSTRATION Services systemd                     │
+╭ Labs · 7 ───────────────────────────────────────────────── 2/7 ╮╭ Détails ───────────────────────────────────────────╮
+│  / rechercher   f Tous                                         ││ DEMONSTRATION Permissions et utilisateurs          │
 │      Score  Titre                                    Niv Durée ││ linux / l1 · B1 · lab · 30m                        │
 │ ✓  100/100  DEMONSTRATION Services systemd           l1    30m ││                                                    │
-│ ►   40/100  DEMONSTRATION Permissions et utilisateur l1    30m ││ ✓ Validé · 100/100                                 │
-│ ○        —  DEMONSTRATION Gestion des paquets        l1    30m ││ █████████████████████100/100 █████████████████████ │
-│ ○        —  DEMONSTRATION Réseau et pare-feu         l2    30m ││ Compétences : systemd, journalctl                  │
-│ ○        —  DEMONSTRATION Stockage LVM               l2    30m ││  Guide : exemple.fr/guides/a  (clic : copier)      │
+│ ►   40/100  DEMONSTRATION Permissions et utilisateur l1    30m ││ ✗ À reprendre · 40/100                             │
+│ ○        —  DEMONSTRATION Gestion des paquets        l1    30m ││ ████████████████████  40/100                       │
+│ ○        —  DEMONSTRATION Réseau et pare-feu         l2    30m ││ Compétences : chmod, chown, umask                  │
+│ ○        —  DEMONSTRATION Stockage LVM               l2    30m ││  Guide : exemple.fr/guides/b  (clic : copier)      │
 │ ✓   80/100  DEMONSTRATION Épreuve : réparer un servi l2    30m ││ Exécution : shell                                  │
 │ ○        —  DEMONSTRATION Durcissement SSH           l3    30m ││                                                    │
 │                                                                ││  s  Lancer le lab                                  │
@@ -42,17 +42,17 @@
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  Tentés 3/7  ·  Validés 2  ·  À reprendre 1
 ████████████████████████████▋                2/7 · 28 %
-╭ Labs · 7 ────────────────────────────────────── 1/7 ╮╭ Détails ──────────────────────────────────╮
-│  / rechercher   f Tous                              ││ DEMONSTRATION Services systemd            │
+╭ Labs · 7 ────────────────────────────────────── 2/7 ╮╭ Détails ──────────────────────────────────╮
+│  / rechercher   f Tous                              ││ DEMONSTRATION Permissions et utilisateurs │
 │      Score  Titre                         Niv Durée ││ linux / l1 · B1 · lab · 30m               │
 │ ✓  100/100  DEMONSTRATION Services system l1    30m ││                                           │
-│ ►   40/100  DEMONSTRATION Permissions et  l1    30m ││ ✓ Validé · 100/100                        │
-│ ○        —  DEMONSTRATION Gestion des paq l1    30m ││ █████████████████100/100 ████████████████ │
-│ ○        —  DEMONSTRATION Réseau et pare- l2    30m ││ Compétences : systemd, journalctl         │
-│ ○        —  DEMONSTRATION Stockage LVM    l2    30m ││  Guide : exemp…guides/a  (clic : copier)  │
+│ ►   40/100  DEMONSTRATION Permissions et  l1    30m ││ ✗ À reprendre · 40/100                    │
+│ ○        —  DEMONSTRATION Gestion des paq l1    30m ││ ████████████████▍40/100                   │
+│ ○        —  DEMONSTRATION Réseau et pare- l2    30m ││ Compétences : chmod, chown, umask         │
+│ ○        —  DEMONSTRATION Stockage LVM    l2    30m ││  Guide : exemp…guides/b  (clic : copier)  │
 │ ✓   80/100  DEMONSTRATION Épreuve : répar l2    30m ││ Exécution : shell                         │
 │ ○        —  DEMONSTRATION Durcissement SS l3    30m ││                                           │
 │                                                     ││  s  Lancer le lab                         │
@@ -102,7 +102,7 @@
 █████████████▏
   /    f Tous
  7 labs · Titre / état / score
-✓  100/100  DEMONSTRATION Services systemd
+✗   40/100  DEMONSTRATION Permissions et uti
  linux / l1 · B1 · lab · 30m
  s  Lancer  r  Reprendre  x  Nettoyer
  z  Remettre à zéro  v  Soumettre
@@ -116,7 +116,7 @@
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  Tentés 3/19  ·  Validés 2  ·  À reprendre 1
 ████████████▋                                         2/19 · 10 %
 ╭ Catalogues · 3 ────────────────────────────────────────────────╮╭ Détails ───────────────────────────────────────────╮
@@ -154,7 +154,7 @@
   ⢀⡿⣅⠈⢿⡀   1 Catalogues   2 Labs   3 Recherche   4 Paramètres   5 Journaux   6 Ressources
  ⢀⡾⠁⠿⠧⠬⢷⡀
  ⠘⠛⠛⠛⠛⠛⠛⠃
- ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs  ·  r Reprendre · x Nettoyer
+ ► LAB ACTIF  DEMONSTRATION Permissions et utilisateurs
  Tentés 3/19  ·  Validés 2  ·  À reprendre 1
 ██████████▌                                 2/19 · 10 %
 ╭ Catalogues · 3 ─────────────────────────────────────╮╭ Détails ──────────────────────────────────╮

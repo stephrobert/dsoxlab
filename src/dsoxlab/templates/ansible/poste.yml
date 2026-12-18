@@ -25,7 +25,13 @@
   become: true
   gather_facts: true
   vars:
-    ansible_python_interpreter: auto_silent
+    # Le Python du système, jamais une découverte (#508). dsoxlab met le bin/ de
+    # son venv en tête du PATH ; « auto_silent » y trouvait python3.x, et les
+    # modules tournaient en root avec le Python du venv : Python écrivait son
+    # cache en root dans le venv, et la réinstallation suivante de dsoxlab
+    # échouait en supprimant la commande. C'est aussi ce Python qui voit
+    # python3-apt, python3-dnf et python3-debian.
+    ansible_python_interpreter: /usr/bin/python3
     composants: []
     groupes: [kvm, libvirt]
     pool: default
@@ -72,6 +78,8 @@
 
         - name: Déclarer le dépôt officiel de HashiCorp (deb822)
           ansible.builtin.deb822_repository:
+            # Une Ubuntu 26.04 neuve n'a pas python3-debian, que ce module exige (#507).
+            install_python_debian: true
             name: hashicorp
             types: [deb]
             uris: https://apt.releases.hashicorp.com
@@ -109,7 +117,7 @@
     # ── KVM et libvirt ─────────────────────────────────────────────────────
     - name: Installer KVM et libvirt (Debian, Ubuntu)
       ansible.builtin.apt:
-        name: [libvirt-clients, libvirt-daemon-system, qemu-kvm]
+        name: [libvirt-clients, libvirt-daemon-system, qemu-system-x86]
         state: present
       when: debian and 'kvm' in composants
 
@@ -170,6 +178,8 @@
       block:
         - name: Déclarer le dépôt officiel de Docker
           ansible.builtin.deb822_repository:
+            # Une Ubuntu 26.04 neuve n'a pas python3-debian, que ce module exige (#507).
+            install_python_debian: true
             name: docker
             types: [deb]
             uris: "https://download.docker.com/linux/{{ famille_docker }}"
@@ -284,6 +294,8 @@
       block:
         - name: Déclarer le dépôt officiel de HashiCorp
           ansible.builtin.deb822_repository:
+            # Une Ubuntu 26.04 neuve n'a pas python3-debian, que ce module exige (#507).
+            install_python_debian: true
             name: hashicorp
             types: [deb]
             uris: https://apt.releases.hashicorp.com

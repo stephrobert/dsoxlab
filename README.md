@@ -96,7 +96,7 @@ built on [Zellij](https://zellij.dev/). It is optional: every screen below
 has a command-line equivalent, and the commands above keep working without it.
 
 ```bash
-dsoxlab doctor --fix --clients   # installs Zellij 0.45.1 in ~/.local/bin, no sudo
+dsoxlab doctor --fix --clients   # installs Zellij 0.46.1 in ~/.local/bin, no sudo
 dsoxlab tui                      # catalogs, labs and account
 ```
 
@@ -229,6 +229,49 @@ issued it: a catalog cannot name an account that is not its own.
 Those three need a `learning.sync` block in the catalog's `meta.yml`. **No
 public catalog declares one today**, so they say there is nothing to sign in to
 and name `dsoxlab export` instead, rather than failing obscurely.
+
+---
+
+## Docker and Incus on the same machine
+
+**Symptom.** An Incus VM gets an address but cannot reach the Internet over
+IPv4: `apt` or a download from GitHub times out, while a site that answers over
+IPv6, such as PyPI, still works. `dsoxlab doctor --fix --zellij` then stops on
+`urlopen error timed out`, because GitHub has no IPv6 address.
+
+**Cause.** When Docker is the one that turns IP forwarding on at boot, it sets
+the policy of the iptables `FORWARD` chain to `DROP` (Docker 28 and later). The
+traffic of the Incus bridge is then dropped. It depends on the boot order: a
+machine where something else, such as a libvirt network, turns forwarding on
+before Docker starts keeps `ACCEPT` and is not affected.
+
+**Check.**
+
+```bash
+sudo iptables -S FORWARD | head -1   # -P FORWARD DROP: this machine is affected
+incus network list                   # the name of the bridge, incusbr0 by default
+```
+
+**Fix it now** (lost at the next reboot):
+
+```bash
+sudo iptables -I DOCKER-USER -i incusbr0 -j ACCEPT
+sudo iptables -I DOCKER-USER -o incusbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+```
+
+**Fix it for good:** tell Docker not to change the policy. Add
+`"ip-forward-no-drop": true` to `/etc/docker/daemon.json` (keep the keys already
+there), then restart Docker and put the policy back once:
+
+```bash
+sudo systemctl restart docker
+sudo iptables -P FORWARD ACCEPT
+```
+
+The machine then forwards between its interfaces the way it did before
+Docker 28. If you would rather keep `DROP` for everything else, keep the two
+`DOCKER-USER` rules instead and make them persistent with your distribution's
+firewall tooling.
 
 ---
 

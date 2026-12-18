@@ -61,6 +61,7 @@ _OUTILS = (
     ("incus", ("incus", "--version")),
     ("docker", ("docker", "--version")),
     ("ssh", ("ssh", "-V")),
+    ("zellij", ("zellij", "--version")),
     ("git", ("git", "--version")),
     ("uv", ("uv", "--version")),
 )
