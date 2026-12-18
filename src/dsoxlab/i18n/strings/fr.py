@@ -2441,7 +2441,7 @@ hors ligne, elle se tait.
         "Le lab n'est pas prêt : corrigez le playbook, puis relancez la commande.",
     "err_vm_cleanup_failed":
         "cleanup.yaml a échoué pour {lab_id} sur la target « {target} » "
-        "(rc={rc}, status={status}).",
+        "(rc={rc}, status={status}).{detail}",
     "err_vm_no_target":
         "Le lab {lab_id} (runtime: vm) doit déclarer au moins une target "
         "dans runtime.targets[] de lab.yaml.",

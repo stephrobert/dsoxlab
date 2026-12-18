@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.10] - 2026-12-18
+
+### Fixed
+
+- **A failed `cleanup.yaml` names the task and the host** (#504). Its message
+  stopped at `(rc=4, status=failed).`, so a `clean` or a `reset` that failed on
+  an unreachable host did not say which one. It now gives the same detail as a
+  failed `setup.yaml`: each failed task with its host, whether that host was
+  unreachable, and the path of the full Ansible output.
+
 ## [0.13.9] - 2026-12-17
 
 ### Fixed
