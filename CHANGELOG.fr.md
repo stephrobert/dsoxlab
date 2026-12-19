@@ -32,6 +32,11 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   `429` respecte `Retry-After`, puis attend un peu plus à chaque fois, trois
   tentatives au plus. Ces cas sont listés avec les URL injoignables et ne font
   pas échouer la commande : ils ne disent rien du lab.
+- **Les libellés des barres de progression suivent la langue de l'interface.**
+  `check` affichait `Collecte des tests…` sous `DSOXLAB_LANG=en`, et une
+  session française lisait `Running setup.yaml…`, `Terraform init…` et
+  `Planning…`. Ces libellés passent désormais par les tables de traduction, et
+  le garde-fou i18n les contrôle.
 
 ## [0.13.10] - 2026-12-18
 

@@ -852,6 +852,10 @@ STRINGS: dict[str, str] = {
     "terraform_target":    "Cible Terraform : {hosts} ({count} ressources)",
 
     # ── barres de progression ────────────────────────────────────────────────
+    "progress_collecting":     "Collecte des tests…",
+    "progress_playbook_running": "Exécution de {playbook}…",
+    "progress_tf_init":        "terraform init…",
+    "progress_planning":       "Planification…",
     "progress_tests_running":  "Tests : {lab_id}",
     "progress_tests_done":     "Tests {lab_id} terminés",
     "progress_ansible_task":   "Tâche : {task}",

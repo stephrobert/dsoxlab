@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   honours `Retry-After`, then waits longer each time, three attempts at most.
   These cases are listed with the unreachable URLs and do not fail the command:
   they say nothing about the lab.
+- **Progress bar labels follow the interface language.** `check` showed
+  `Collecte des tests…` under `DSOXLAB_LANG=en`, and a French session read
+  `Running setup.yaml…`, `Terraform init…` and `Planning…`. These labels now go
+  through the translation tables, and the i18n guard checks them.
 
 ## [0.13.10] - 2026-12-18
 

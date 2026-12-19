@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..i18n import _
 from ..reporting import console
 from ..reporting.evenements import (
     AVIS,
@@ -111,7 +112,9 @@ def _run_ansible_with_progress(
     """
     suivi = SuiviAnsible(playbook=playbook_path.name)
     with _barre_comptee() as progress:
-        tache = progress.add_task(f"Running {playbook_path.name}…", total=None)
+        tache = progress.add_task(
+            _("progress_playbook_running", playbook=playbook_path.name), total=None
+        )
         runner(lambda evenement: _appliquer(progress, tache, suivi(evenement)))
         _appliquer(progress, tache, suivi.fin())
 
@@ -142,7 +145,7 @@ def _run_terraform_init_with_spinner(runner: Callable[[EventCallback], Any]) -> 
         transient=True,
         console=console,
     ) as progress:
-        tache = progress.add_task("Terraform init…", total=None)
+        tache = progress.add_task(_("progress_tf_init"), total=None)
         runner(lambda evenement: _appliquer(progress, tache, suivi(evenement)))
         _appliquer(progress, tache, suivi.fin())
 
@@ -153,7 +156,7 @@ def _run_terraform_with_progress(
     """Joue un ``terraform apply``/``destroy`` et rend ce que ``runner`` rend."""
     suivi = SuiviTerraform(operation=operation)
     with _barre_comptee() as progress:
-        tache = progress.add_task("Planning…", total=None)
+        tache = progress.add_task(_("progress_planning"), total=None)
         resultat = runner(lambda evenement: _appliquer(progress, tache, suivi(evenement)))
         _appliquer(progress, tache, suivi.fin())
     return resultat
