@@ -9,6 +9,28 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.14.0] - 2026-12-19
+
+### Retiré
+
+- **Le provider Outscale.** Son modèle Terraform n'était éprouvé par aucun
+  catalogue, et personne ne pouvait provisionner avec de bout en bout. dsoxlab
+  embarque désormais deux providers, `kvm` et `incus`. Partent avec lui : le
+  modèle `templates/terraform/outscale/`, le lecteur d'identifiants Outscale
+  (`~/.osc/config.json`, `DSOXLAB_OUTSCALE_PROFILE`) et toutes ses mentions
+  dans l'aide, le schéma et la documentation.
+- Un catalogue qui déclare encore `outscale` reçoit une réponse claire au lieu
+  d'un échec au milieu de `provision`. `doctor` affiche le contrôle `provider`
+  en rouge, nomme les providers disponibles et la commande pour en choisir un.
+  Une liste de candidats qui contient `outscale` reste lue, mais `outscale`
+  n'est jamais recommandé.
+
+### Changé
+
+- La liste des providers embarqués se lit dans les modèles qui portent un
+  `main.tf` (`templates.providers_packages()`). Un répertoire qui ne contient
+  plus qu'un cache `.terraform/` ne compte plus comme un provider.
+
 ## [0.13.10] - 2026-12-18
 
 ### Corrigé

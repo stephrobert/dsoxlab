@@ -67,7 +67,7 @@ STRINGS: dict[str, str] = {
     "opt_fix":        "Tenter la remédiation automatique des composants manquants.",
     "opt_no_pager":   "Tout afficher d'un bloc au lieu de paginer ce qui dépasse l'écran.",
     "opt_use_provider":
-        "Provider d'infra à activer (ex. kvm, outscale, incus). "
+        "Provider d'infra à activer : kvm ou incus. "
         "Surchargé par DSOXLAB_PROVIDER. Persisté entre commandes.",
     "opt_provision_prune":
         "Détruire les machines que le state Terraform porte et que ce meta.yml "
@@ -1403,7 +1403,7 @@ Chaque lab déclare :
 
   [bold]shell[/bold]    Exercices simples dans le shell courant, aucune VM nécessaire.
   [bold]vm[/bold]       Machine complète, requise pour la persistance, les services, le stockage.
-           Quel backend la sert (KVM/libvirt, Incus, Outscale) est déclaré par le
+           Quel backend la sert (KVM/libvirt ou Incus) est déclaré par le
            catalogue dans [bold]meta.yml: infra.provider[/bold], pas par le lab.
 
 Utilisez [bold]dsoxlab doctor[/bold] pour vérifier ce qui est disponible sur votre machine.""",
@@ -2107,6 +2107,10 @@ hors ligne, elle se tait.
         "sont informatifs.",
     "doctor_note_other_providers":
         "Provider actif : {provider}. Les autres hyperviseurs sont informatifs.",
+    "doctor_provider_non_package":
+        "« {provider} » n'est pas un provider de dsoxlab. Providers "
+        "disponibles : {available}. Choisissez-en un avec "
+        "dsoxlab use --provider <nom>.",
     "doctor_note_remote_provider":
         "Le provider {provider} tourne dans le cloud : aucun hyperviseur "
         "local n'est nécessaire.",
@@ -2321,10 +2325,6 @@ hors ligne, elle se tait.
     "err_credentials_loader_unsupported":
         "Loader credentials non implémenté pour le provider « {provider} ». "
         "Voir src/dsoxlab/infra/credentials.py.",
-    "err_credentials_outscale_file":
-        "Fichier {path} absent. Configure tes credentials Outscale via "
-        "« oapi-cli configure » (ou crée le JSON manuellement).",
-    "err_credentials_outscale_json": "{path} : JSON invalide ({error}).",
     "err_credentials_profile_unknown":
         "Profil « {profile} » introuvable dans {path}. Profils disponibles : "
         "{profiles}. Précise-le via meta.yml: {option}, ou {env}=<name>.",

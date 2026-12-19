@@ -306,8 +306,8 @@ or in French.
   **state of the system** (`pytest-testinfra`) and, when it matters, on
   **persistence after reboot** — the trap that fails RHCSA/LFCS candidates.
 - **Two runtimes.** A lab runs either in a **shell** on your own machine, or in
-  a **vm** provisioned for you. Which backend serves that VM (KVM/libvirt,
-  Incus, Outscale) is the catalog's decision, not the lab's.
+  a **vm** provisioned for you. Which backend serves that VM (KVM/libvirt or
+  Incus) is the catalog's decision, not the lab's.
 - **Progress that sticks, per catalog.** Scores, hint costs and history are
   persisted inside the catalog itself, so two catalogs never mix their
   histories.

@@ -24,8 +24,8 @@ infra:
   providers:
     kvm:
       storage_pool: labs-pool
-    outscale:
-      network: lab-linux-osc
+    incus:
+      network: lab-linux-incus
 
 sections:
   - id: l1

@@ -38,7 +38,7 @@ locals {
 
   # Mapping distro pédagogique → nom du template cloud-init packagé
   # dans dsoxlab/templates/cloud-init/<name>.yaml.tmpl. Aligné avec
-  # le provider outscale (cf. terraform/outscale/main.tf).
+  # le provider incus (cf. terraform/incus/main.tf).
   distro_to_template = {
     alma10   = "almalinux"
     alma9    = "almalinux"

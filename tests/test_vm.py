@@ -112,7 +112,7 @@ def test_lister_rend_les_vm_ecrites_et_saute_un_dossier_abime() -> None:
 
 def test_les_distributions_proposees_sont_celles_des_templates() -> None:
     """Une distro proposée sans template ferait échouer le provision après coup."""
-    for provider in ("kvm", "incus", "outscale"):
+    for provider in ("kvm", "incus"):
         main_tf = (template_root() / "terraform" / provider / "main.tf").read_text(encoding="utf-8")
         bloc = re.search(r"distro_to_template\s*=\s*\{(.*?)\}", main_tf, re.DOTALL)
         assert bloc, provider

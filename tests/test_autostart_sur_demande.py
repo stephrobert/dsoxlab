@@ -78,13 +78,6 @@ def test_incus_recoit_la_variable(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert _tfvars(_meta(tmp_path, monkeypatch, provider="incus", autostart="true"))["autostart"] is True
 
 
-def test_outscale_ne_recoit_pas_la_variable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """outscale ne la déclare pas : la lui passer ferait échouer son plan."""
-    assert "autostart" not in _tfvars(_meta(tmp_path, monkeypatch, provider="outscale"))
-
-
 @pytest.mark.parametrize("provider", ["kvm", "incus"])
 def test_le_template_declare_la_variable_a_false(provider: str) -> None:
     variables = (GABARITS / provider / "variables.tf").read_text(encoding="utf-8")

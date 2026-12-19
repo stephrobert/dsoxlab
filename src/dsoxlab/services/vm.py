@@ -37,8 +37,7 @@ from ..utils.shell import run_command
 #: confronte au ``distro_to_template`` des trois providers.
 DISTROS = ("alma10", "alma9", "ubuntu26", "ubuntu24", "ubuntu22", "debian13", "debian12")
 
-#: Les providers qui créent une VM sur ce poste. outscale est un cloud : une VM
-#: « en une commande » y demanderait un compte et des identifiants, hors sujet ici.
+#: Les providers qui créent une VM sur ce poste : les deux dont dsoxlab embarque le modèle.
 PROVIDERS = ("kvm", "incus")
 
 #: Un nom court et sans surprise : il devient un nom d'hôte (``<nom>.lab``), un

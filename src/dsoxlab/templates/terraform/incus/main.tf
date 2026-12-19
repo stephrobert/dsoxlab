@@ -29,7 +29,7 @@ locals {
 
   # Mapping distro → nom du template cloud-init partagé dans
   # dsoxlab/templates/cloud-init/<name>.yaml.tmpl. Aligné avec
-  # outscale et kvm.
+  # kvm.
   distro_to_template = {
     alma10   = "almalinux"
     alma9    = "almalinux"
@@ -119,7 +119,7 @@ resource "incus_instance" "host" {
   # Incus refuse les '.' dans les noms d'instance. On sanitize en
   # remplaçant '.' par '-' (alma-rhcsa-1.lab → alma-rhcsa-1-lab).
   # La clé du for_each garde le fqdn original pour rester cohérent
-  # avec les autres providers (kvm, outscale) côté outputs et inventory.
+  # avec kvm côté outputs et inventory.
   name    = replace(each.value.name, ".", "-")
   type    = "virtual-machine"
   image   = lookup(var.provider_config, "image_${each.value.distro}", local.default_images[each.value.distro])

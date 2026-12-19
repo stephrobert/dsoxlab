@@ -240,9 +240,13 @@ def test_active_provider_is_required_and_the_others_are_not(
 def test_remote_provider_requires_no_local_hypervisor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_hypervisors: None
 ) -> None:
-    """`outscale` provisions in the cloud: nothing to check on this machine."""
+    """A packaged cloud provider: nothing to check on this machine.
+
+    No cloud template ships today, so `nuage` stands for one.
+    """
+    monkeypatch.setattr(doctor, "providers_packages", lambda: ("incus", "kvm", "nuage"))
     _labs(monkeypatch, [_lab("a", RuntimeType.VM)])
-    report = doctor.collect_checks(tmp_path, _repo(provider="outscale"))
+    report = doctor.collect_checks(tmp_path, _repo(provider="nuage"))
 
     assert _labels(report.optional) == {_("check_kvm"), _("check_incus"),
                                        _("check_docker"), _("check_zellij"), _("check_tf_providers")}

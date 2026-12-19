@@ -2,7 +2,7 @@
 
 dsoxlab respecte les **conventions standards** de chaque fournisseur cloud :
 l'apprenant a déjà configuré ses credentials avec les outils habituels
-(``oapi-cli configure``, ``aws configure``, ``gcloud auth login``, etc.).
+(``aws configure``, ``gcloud auth login``, etc.).
 dsoxlab lit ces fichiers et passe les variables d'environnement attendues
 par Terraform — l'apprenant n'a **rien à exporter manuellement**.
 
@@ -14,7 +14,6 @@ Conventions par provider :
 
 | Provider | Fichier de config              | Format    | Profil par défaut |
 |----------|--------------------------------|-----------|-------------------|
-| outscale | ``~/.osc/config.json``          | JSON      | ``default``       |
 | aws      | ``~/.aws/credentials`` + config | INI       | ``default``       |
 | gcp      | ``~/.config/gcloud/...``        | JSON      | ADC               |
 | azure    | ``~/.azure/azureProfile.json``  | JSON      | active            |
@@ -26,7 +25,6 @@ Conventions par provider :
 from __future__ import annotations
 
 import configparser
-import json
 import logging
 import os
 from pathlib import Path
@@ -46,7 +44,7 @@ def load(provider: str, profile: str | None = None) -> dict[str, str]:
     """Charge les credentials du provider et retourne un dict d'env vars.
 
     Args:
-        provider: ``outscale`` | ``aws`` | ``gcp`` | ``azure`` |
+        provider: ``aws`` | ``gcp`` | ``azure`` |
                   ``proxmox`` | ``kvm`` | ``vagrant``…
         profile: nom du profil dans le fichier de config. Si None, lit
                  ``DSOXLAB_<PROVIDER>_PROFILE`` ou ``default``.
@@ -66,7 +64,6 @@ def load(provider: str, profile: str | None = None) -> dict[str, str]:
     )
 
     loaders = {
-        "outscale": _load_outscale,
         "aws": _load_aws,
         "kvm": _load_none,
         "vagrant": _load_none,
@@ -81,61 +78,6 @@ def load(provider: str, profile: str | None = None) -> dict[str, str]:
             _("err_credentials_loader_unsupported", provider=provider)
         )
     return loader(profile_resolved)
-
-
-# ── Outscale ────────────────────────────────────────────────────────────
-
-def _load_outscale(profile: str) -> dict[str, str]:
-    """Lit ``~/.osc/config.json`` et retourne les env vars Outscale.
-
-    Format attendu (JSON multi-profils) :
-
-        {
-          "default": {
-            "access_key": "...",
-            "secret_key": "...",
-            "region": "eu-west-2",
-            "host": "outscale.com"
-          },
-          "student02": { ... }
-        }
-
-    Variables d'env produites pour le provider Terraform Outscale :
-    ``OSC_ACCESS_KEY``, ``OSC_SECRET_KEY``, ``OSC_REGION``.
-    """
-    cfg_path = Path.home() / ".osc" / "config.json"
-    if not cfg_path.is_file():
-        raise CredentialsNotFound(_("err_credentials_outscale_file", path=cfg_path))
-
-    try:
-        data = json.loads(cfg_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise CredentialsNotFound(
-            _("err_credentials_outscale_json", path=cfg_path, error=exc)
-        ) from exc
-
-    if profile not in data:
-        raise CredentialsNotFound(_(
-            "err_credentials_profile_unknown",
-            profile=profile, path=cfg_path, profiles=sorted(data.keys()),
-            option="providers.outscale.profile", env="DSOXLAB_OUTSCALE_PROFILE",
-        ))
-
-    cfg = data[profile]
-    access_key = cfg.get("access_key")
-    secret_key = cfg.get("secret_key")
-    region = cfg.get("region") or "eu-west-2"
-    if not access_key or not secret_key:
-        raise CredentialsNotFound(_(
-            "err_credentials_fields_required",
-            profile=profile, path=cfg_path, fields="access_key, secret_key",
-        ))
-
-    return {
-        "OSC_ACCESS_KEY": str(access_key),
-        "OSC_SECRET_KEY": str(secret_key),
-        "OSC_REGION": str(region),
-    }
 
 
 # ── AWS ─────────────────────────────────────────────────────────────────

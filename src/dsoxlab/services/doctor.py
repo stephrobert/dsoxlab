@@ -48,6 +48,7 @@ from ..discovery.scanner import compter_fichiers_labs
 from ..i18n import _
 from ..infra import ansible as ansible_infra  # noqa: F401 — voir plus haut
 from ..models import LabDefinition, RepoMetadata
+from ..templates import providers_packages
 from .doctor_controles.catalogue import (
     _VM_RUNTIMES,
     _check_cle_ssh,
@@ -231,8 +232,8 @@ __all__ = [
 ]
 
 #: Providers packagés qui reposent sur un hyperviseur **local**, donc
-#: diagnosticables sur la machine de l'apprenant. ``outscale`` en est
-#: absent volontairement : rien à vérifier localement pour un cloud.
+#: diagnosticables sur la machine de l'apprenant. Un provider cloud en
+#: serait absent : rien à vérifier localement.
 _LOCAL_HYPERVISORS = ("kvm", "incus")
 
 
@@ -329,7 +330,9 @@ def provider_recommande(
        présent, et pour KVM une architecture que ses images servent) : KVM s'il
        en fait partie, c'est le provider que les catalogues éprouvent ; sinon le
        premier du catalogue ;
-    3. sinon le premier candidat distant (outscale…) ;
+    3. sinon le premier candidat distant **dont dsoxlab embarque le modèle
+       Terraform** : recommander un provider que ``provision`` ne saurait pas
+       monter promettrait un échec (Outscale, retiré le 2026-12-19) ;
     4. sinon ``""`` : aucun candidat ne marchera ici. Le poste n'a pas de
        virtualisation matérielle (WSL ou VM sans virtualisation imbriquée,
        typiquement) et le catalogue ne déclare aucun provider distant. Avant,
@@ -347,7 +350,11 @@ def provider_recommande(
         # Rien ne marche encore : KVM s'il est possible, c'est le provider que
         # les catalogues éprouvent ; sinon le premier du catalogue.
         return "kvm" if "kvm" in locaux else locaux[0]
-    return next((nom for nom in candidates if nom not in _LOCAL_HYPERVISORS), "")
+    return next(
+        (nom for nom in candidates
+         if nom not in _LOCAL_HYPERVISORS and nom in providers_packages()),
+        "",
+    )
 
 
 def _hyperviseurs_possibles(candidates: list[str]) -> list[str]:
@@ -406,10 +413,7 @@ def _ranger_hyperviseurs(
         return
 
     if ctx.active:
-        # Provider distant (outscale…) : rien à vérifier localement.
-        report.required.append(_check("provider", True, ctx.active))
-        report.optional.extend(_sort_hypervisors(list(_LOCAL_HYPERVISORS)))
-        report.notes.append(_("doctor_note_remote_provider", provider=ctx.active))
+        _ranger_provider_distant(report, ctx.active)
         return
 
     # Plusieurs candidats déclarés, aucun choisi. On ne devine pas à la place
@@ -462,6 +466,25 @@ def _ranger_hyperviseurs(
     report.optional_title_key = "doctor_choose_title"
     report.optional_hint_key = "doctor_choose_hint"
     report.notes.append(_("doctor_note_provider_unresolved"))
+
+
+def _ranger_provider_distant(report: DoctorReport, provider: str) -> None:
+    """Un provider choisi qui n'est pas un hyperviseur local.
+
+    Rien à vérifier sur le poste, à condition que dsoxlab embarque son modèle
+    Terraform. Sinon `provision` échouerait : le contrôle est rouge et nomme les
+    providers disponibles.
+    """
+    report.optional.extend(_sort_hypervisors(list(_LOCAL_HYPERVISORS)))
+    if provider not in providers_packages():
+        report.required.append(_check(
+            "provider", False,
+            _("doctor_provider_non_package", provider=provider,
+              available=", ".join(providers_packages())),
+        ))
+        return
+    report.required.append(_check("provider", True, provider))
+    report.notes.append(_("doctor_note_remote_provider", provider=provider))
 
 
 def _aucun_provider_possible(ctx: _CeQueLeDepotDemande) -> bool:

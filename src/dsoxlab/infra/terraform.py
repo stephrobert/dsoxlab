@@ -179,9 +179,9 @@ def workdir(repo_meta: RepoMetadata) -> Path:
 
 # Alias rétro-compat — déprécié, à supprimer
 #: Les ressources qui portent UNE machine, indexées par son FQDN (la clé du
-#: ``for_each`` des trois templates). Lire la clé plutôt que l'attribut
+#: ``for_each`` des deux templates). Lire la clé plutôt que l'attribut
 #: ``name`` : incus remplace les points du FQDN par des tirets dans le nom.
-_HOST_RESOURCE_TYPES = frozenset({"libvirt_domain", "incus_instance", "outscale_vm"})
+_HOST_RESOURCE_TYPES = frozenset({"libvirt_domain", "incus_instance"})
 
 
 def hotes_au_state(repo_meta: RepoMetadata) -> set[str] | None:
@@ -337,8 +337,8 @@ def _variables_du_provider(repo_meta: RepoMetadata) -> dict[str, Any]:
     if provider == "kvm":
         variables["efi_loader"] = libvirt.efi_loader() or ""
     # Le démarrage des machines avec l'hôte, sur demande seulement (issue #377).
-    # outscale ne le déclare pas : une machine cloud n'a pas d'hôte qu'on
-    # redémarre.
+    # Un provider cloud ne la déclarerait pas : une machine cloud n'a pas
+    # d'hôte qu'on redémarre.
     if provider in ("kvm", "incus"):
         variables["autostart"] = repo_meta.infra.autostart
     return variables
@@ -356,7 +356,7 @@ def _provider_config_enrichi(repo_meta: RepoMetadata) -> dict[str, Any]:
         )
 
     # Enrichit provider_config avec la région du profil cloud (cas
-    # outscale/aws/gcp/azure). Pour kvm/vagrant, region reste vide.
+    # aws/gcp/azure). Pour kvm/incus, region reste vide.
     profile_name = provider_cfg.get("profile") or None
     try:
         env_creds = creds_mod.load(repo_meta.infra.provider, profile_name)
@@ -382,15 +382,14 @@ def write_tfvars(
 
     Variables exposées à Terraform :
 
-    - ``network_name``   : nom du réseau (libvirt, VPC, Net Outscale...)
+    - ``network_name``   : nom du réseau (libvirt, incus, VPC...)
     - ``network_cidr``   : CIDR
     - ``hosts``          : les VMs que dit :func:`hotes_actifs`, avec leur index.
     - ``provider_config``: dict d'overrides du provider, enrichi
       automatiquement avec :
       - ``ssh_pubkey`` (lue depuis ``<repo>/ssh/id_ed25519.pub``)
       - ``region`` (lue depuis le profil cloud du provider —
-        ``~/.osc/config.json`` pour outscale, ``~/.aws/config`` pour
-        aws, etc.) si non déjà déclarée dans meta.yml
+        ``~/.aws/config`` pour aws, etc.) si non déjà déclarée dans meta.yml
     """
     work = workdir(repo_meta)
     tfvars_path = work / ".dsoxlab.auto.tfvars.json"
@@ -402,8 +401,8 @@ def write_tfvars(
     provider_cfg = _provider_config_enrichi(repo_meta)
 
     # Le CIDR du Net peut etre surcharge par provider — utile quand un
-    # provider exige une plage plus large (Outscale: /22 pour 2 subnets
-    # /24 dans son Net) que celle utilisee par defaut en KVM (/24).
+    # provider exige une plage plus large (un cloud qui découpe son réseau
+    # en deux subnets /24 demande un /22) que celle utilisee par defaut en KVM (/24).
     network_cidr = (
         provider_cfg.get("cidr") or repo_meta.infra.cidr
     )
@@ -448,7 +447,7 @@ def _provider_env(repo_meta: RepoMetadata) -> dict[str, str]:
         creds = creds_mod.load(repo_meta.infra.provider, profile_name)
     except (creds_mod.CredentialsNotFound, NotImplementedError) as exc:
         # Pour kvm/vagrant : pas de creds, c'est normal.
-        # Pour outscale/aws : remonter l'erreur si on tente provision.
+        # Pour un cloud (aws…) : remonter l'erreur si on tente provision.
         if isinstance(exc, NotImplementedError):
             return dict(os.environ)
         # CredentialsNotFound : message explicite mais on laisse remonter
@@ -1107,7 +1106,7 @@ def host_targets(provider: str, fqdn: str) -> list[str]:
     via la résolution de dépendances et restent intactes.
 
     Args:
-        provider: nom du provider (kvm, outscale, ...).
+        provider: nom du provider (kvm ou incus).
         fqdn: nom du host tel que déclaré dans meta.yml.
 
     Raises:
@@ -1119,10 +1118,6 @@ def host_targets(provider: str, fqdn: str) -> list[str]:
             f'libvirt_volume.host["{fqdn}"]',
             f'libvirt_volume.cloudinit["{fqdn}"]',
             f'libvirt_cloudinit_disk.host["{fqdn}"]',
-        ]
-    if provider == "outscale":
-        return [
-            f'outscale_vm.host["{fqdn}"]',
         ]
     if provider == "incus":
         # Instance + son volume extra dédié. À l'apply, -target de

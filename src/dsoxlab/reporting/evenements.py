@@ -320,7 +320,7 @@ class SuiviTerraform:
 
 
 def nom_court(adresse: str) -> str:
-    """``outscale_security_group_rule.bastion_ssh_in`` devient ``bastion_ssh_in``.
+    """``libvirt_cloudinit_disk.host["web.lab"]`` devient ``host["web.lab"]``.
 
     Le type de la ressource est le même pour toutes celles d'un plan : l'écrire
     seize fois dans une barre de progression n'ajoute rien et prend la largeur

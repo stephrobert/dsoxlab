@@ -183,7 +183,7 @@ jobs:
       # on these templates assert that a file contains a string, not that
       # Terraform can read it.
       #
-      # Validation runs IN PLACE, via -chdir. It matters: the outscale template
+      # Validation runs IN PLACE, via -chdir. It matters: each template
       # reaches its cloud-init through `${path.module}/../../cloud-init/`, so
       # copying the .tf files into an isolated directory reports a bogus failure
       # on a template that is perfectly valid.
@@ -195,7 +195,7 @@ jobs:
         run: |
           set -uo pipefail
           broken=""
-          for provider in kvm incus outscale; do
+          for provider in kvm incus; do
             dir="src/dsoxlab/templates/terraform/${provider}"
             echo "::group::${provider}"
             if terraform -chdir="${dir}" init -backend=false -input=false -no-color \

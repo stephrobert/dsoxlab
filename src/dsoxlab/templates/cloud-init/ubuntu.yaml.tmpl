@@ -4,7 +4,7 @@
 
 hostname: ${hostname}
 # Les noms du meta.yml portent déjà leur domaine (alma-rhcsa-1.lab) : kvm et
-# incus les passent tels quels. Seul outscale passe un nom court, qui reçoit
+# incus les passent tels quels. Un nom court, s'il en vient un, reçoit
 # alors .lab. Sans ce test, le fqdn valait alma-rhcsa-1.lab.lab (issue #413).
 %{ if strcontains(hostname, ".") ~}
 fqdn: ${hostname}
@@ -92,8 +92,8 @@ package_update: true
 packages:
   # openssh-server : NON préinstallé sur les images Incus cloud (Incus
   # passe par incus exec via l'agent). On l'installe pour avoir un
-  # flow SSH unifié avec les autres providers (kvm, outscale). Sur
-  # les images cloud Ubuntu pour KVM/Outscale il est déjà présent —
+  # flow SSH unifié avec kvm. Sur
+  # les images cloud Ubuntu pour KVM il est déjà présent —
   # cette ligne est idempotente.
   - openssh-server
   - vim

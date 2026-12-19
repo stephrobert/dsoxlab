@@ -84,8 +84,8 @@ def test_incus_nomme_son_pont_comme_son_reseau() -> None:
 
 
 def test_un_provider_cloud_ne_cree_aucun_pont() -> None:
-    """Outscale provisionne ailleurs : il n'y a pas d'interface sur ce poste."""
-    assert nom_du_pont(_meta("lab-x", provider="outscale"), "outscale") is None
+    """Un provider cloud provisionne ailleurs : il n'y a pas d'interface sur ce poste."""
+    assert nom_du_pont(_meta("lab-x", provider="nuage"), "nuage") is None
 
 
 def test_sans_reseau_declare_il_n_y_a_rien_a_mesurer() -> None:

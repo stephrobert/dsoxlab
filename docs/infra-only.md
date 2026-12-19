@@ -38,7 +38,7 @@ infra:
 ```
 
 No `labs/` directory, no `repo.category`, no Terraform, no cloud-init: the
-templates for the three providers (kvm, incus, outscale) are packaged inside the
+templates for the two providers (kvm, incus) are packaged inside the
 tool. `repo.id` is the only required field; it namespaces the Terraform state and
 the generated inventory.
 

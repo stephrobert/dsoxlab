@@ -282,7 +282,7 @@ class TestLesMetadonneesNatives:
         depot = _depot(tmp_path)
 
         assert prov.tfvars_de_provenance(
-            depot, provider="outscale", ressources=["a.lab"]) == {}
+            depot, provider="nuage", ressources=["a.lab"]) == {}
 
     def test_le_nom_consigne_est_celui_que_le_provider_porte(self) -> None:
         """Incus refuse les points : c'est `a-lab` qu'on lit dans `incus list`.

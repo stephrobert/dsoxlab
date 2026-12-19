@@ -17,7 +17,7 @@ courant déclare (communs et optionnels) et qui existent sur l'hyperviseur. Une
 machine que ce catalogue ne déclare pas n'est jamais touchée, même si elle
 porte un nom voisin.
 
-Seuls ``kvm`` et ``incus`` ont un hyperviseur local à piloter. ``outscale`` est
+Seuls ``kvm`` et ``incus`` ont un hyperviseur local à piloter. Un autre provider est
 refusé par :class:`ProviderSansAlimentation`, plutôt que de laisser croire
 qu'une commande sans effet a réussi.
 """

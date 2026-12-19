@@ -70,7 +70,8 @@ def test_sans_virtualisation_seul_un_provider_distant_est_propose(
     poste_linux: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     poste_linux.unlink()
-    assert doctor.provider_recommande(["kvm", "incus", "outscale"], _sondes(True, True)) == "outscale"
+    monkeypatch.setattr(doctor, "providers_packages", lambda: ("incus", "kvm", "nuage"))
+    assert doctor.provider_recommande(["kvm", "incus", "nuage"], _sondes(True, True)) == "nuage"
     assert doctor.provider_recommande(["kvm", "incus"], _sondes(True, True)) == ""
 
 
@@ -185,13 +186,14 @@ def test_fix_ne_lance_rien_quand_aucun_provider_ne_convient(
 
 
 def test_un_provider_distant_declare_reste_la_voie_proposee(
-    tmp_path: Path, poste_sans_virtualisation: None
+    tmp_path: Path, poste_sans_virtualisation: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus", "outscale"]))
+    monkeypatch.setattr(doctor, "providers_packages", lambda: ("incus", "kvm", "nuage"))
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus", "nuage"]))
     provider = next(c for c in report.required if c.key == "provider")
 
-    assert provider.hint == "dsoxlab use --provider outscale"
-    assert report.provider == "outscale"
+    assert provider.hint == "dsoxlab use --provider nuage"
+    assert report.provider == "nuage"
     assert doctor._("doctor_note_aucun_provider_compatible") not in report.notes
 
 
@@ -215,7 +217,7 @@ def sondes_avec_remedes(monkeypatch: pytest.MonkeyPatch) -> None:
     })
 
 
-@pytest.mark.parametrize("candidats", [["kvm", "incus", "outscale"], ["kvm", "incus"]])
+@pytest.mark.parametrize("candidats", [["kvm", "incus", "nuage"], ["kvm", "incus"]])
 def test_le_fix_n_installe_pas_kvm_sans_dev_kvm(
     tmp_path: Path, poste_sans_virtualisation: None, sondes_avec_remedes: None,
     candidats: list[str],
@@ -247,7 +249,8 @@ def test_avec_dev_kvm_le_socle_kvm_reste_au_plan(
     from dsoxlab.services.remediation import planifier, variables_du_poste
 
     monkeypatch.setattr(doctor, "get_all_labs", lambda root: [_lab_vm()])
-    report = doctor.collect_checks(tmp_path, _catalogue_vm(["outscale"]))
+    monkeypatch.setattr(doctor, "providers_packages", lambda: ("incus", "kvm", "nuage"))
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["nuage"]))
     plan = planifier(report)
 
     assert report.kvm_possible

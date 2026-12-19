@@ -19,7 +19,7 @@ import pytest
 
 from dsoxlab.templates import cloud_init_template, template_root
 
-PROVIDERS = ("kvm", "incus", "outscale")
+PROVIDERS = ("kvm", "incus")
 
 _BLOCK_RE = re.compile(r"distro_to_template\s*=\s*\{(.*?)\}", re.DOTALL)
 _ENTRY_RE = re.compile(r"(\w+)\s*=\s*\"([^\"]+)\"")

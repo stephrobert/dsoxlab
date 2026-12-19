@@ -99,7 +99,7 @@ def terraform_template(provider: str) -> Path:
     """Retourne le chemin du template Terraform pour un provider.
 
     Args:
-        provider: nom du provider (ex. ``kvm``, ``outscale``, ``aws``).
+        provider: nom du provider (``kvm`` ou ``incus``).
 
     Returns:
         Chemin du dossier contenant les fichiers ``.tf``.
@@ -108,15 +108,26 @@ def terraform_template(provider: str) -> Path:
         FileNotFoundError: si aucun template n'existe pour ce provider.
     """
     path = template_root() / "terraform" / provider
-    if not path.is_dir():
+    if provider not in providers_packages():
         raise FileNotFoundError(_(
             "err_template_terraform_missing",
             provider=provider,
-            available=sorted(
-                p.name for p in (template_root() / "terraform").iterdir() if p.is_dir()
-            ),
+            available=list(providers_packages()),
         ))
     return path
+
+
+def providers_packages() -> tuple[str, ...]:
+    """Les providers dont dsoxlab embarque le modèle Terraform, triés.
+
+    Un provider existe par son ``main.tf``, pas par son répertoire : un
+    ``terraform init`` lancé sur place laisse un ``.terraform/`` ignoré par Git,
+    et un répertoire qui ne contient plus que ce cache ne doit pas faire croire
+    que le provider est toujours là. C'est le cas d'Outscale, retiré le
+    2026-12-19, sur un poste où son modèle avait été initialisé.
+    """
+    racine = template_root() / "terraform"
+    return tuple(sorted(p.name for p in racine.iterdir() if (p / "main.tf").is_file()))
 
 
 def cloud_init_template(distro: str) -> Path:

@@ -110,7 +110,7 @@ ne les cherche à nouveau :
 | `DSOXLAB_HOST_READY_TIMEOUT` | Secondes d'attente d'un hôte fraîchement provisionné (défaut 180) |
 | `DSOXLAB_NO_UPDATE_CHECK` | À `1`, coupe l'avis quotidien de nouvelle version |
 | `DSOXLAB_PORTAL_LOCAL` | À `1`, accepte une `learning.portal_url` en `http` **vers localhost seulement**, pour qui écrit un portail. Désactivé par défaut, et jamais une décision du catalogue |
-| `DSOXLAB_OUTSCALE_PROFILE`, `DSOXLAB_AWS_PROFILE` | Profil d'identifiants de ces providers |
+| `DSOXLAB_AWS_PROFILE` | Profil d'identifiants de ce provider |
 
 Trois autres sont **posées par dsoxlab** et ne se règlent pas à la main :
 `DSOXLAB_TARGET_HOST` (l'hôte que les tests doivent inspecter, ce qui permet à un

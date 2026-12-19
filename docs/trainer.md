@@ -21,7 +21,7 @@ Everything below applies to catalogs that declare `runtime.type: vm`.
 
 ## The infrastructure is packaged in the tool
 
-Terraform modules (`kvm`, `incus`, `outscale`) and cloud-init templates
+Terraform modules (`kvm`, `incus`) and cloud-init templates
 (AlmaLinux, Ubuntu, Debian) live **inside dsoxlab**. A catalog ships **no**
 Terraform and **no** cloud-init: it declares `infra:` in its `meta.yml`, and
 that is all it ships.

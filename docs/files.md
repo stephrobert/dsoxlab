@@ -106,7 +106,7 @@ looks for them again:
 | `DSOXLAB_HOST_READY_TIMEOUT` | Seconds to wait for a provisioned host to answer (default 180) |
 | `DSOXLAB_NO_UPDATE_CHECK` | Set to `1` to silence the daily PyPI version check |
 | `DSOXLAB_PORTAL_LOCAL` | Set to `1` to accept an `http` `learning.portal_url` **towards localhost only**, for whoever is writing a portal. Off by default, and never a catalogue's decision |
-| `DSOXLAB_OUTSCALE_PROFILE`, `DSOXLAB_AWS_PROFILE` | Credentials profile for those providers |
+| `DSOXLAB_AWS_PROFILE` | Credentials profile for that provider |
 
 Three more are **set by dsoxlab** and are not meant to be set by hand:
 `DSOXLAB_TARGET_HOST` (the host the tests must inspect, which is how a
