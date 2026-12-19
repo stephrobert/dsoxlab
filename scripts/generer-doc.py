@@ -157,7 +157,7 @@ from dsoxlab.services import (
     vm,
 )
 from dsoxlab.sessions import store
-from dsoxlab.templates import template_root
+from dsoxlab.templates import providers_packages
 
 SENTINELLE = "__SENTINELLE__"
 
@@ -165,9 +165,7 @@ maison = Path(os.environ["HOME"])
 rendus = set()
 noms = set()
 
-providers = sorted(
-    p.name for p in (template_root() / "terraform").iterdir() if p.is_dir()
-)
+providers = providers_packages()
 
 with tempfile.TemporaryDirectory() as tmp:
     racine = Path(tmp)

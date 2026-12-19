@@ -39,7 +39,7 @@ infra:
 ```
 
 Aucun répertoire `labs/`, aucun `repo.category`, aucun Terraform, aucun
-cloud-init : les modèles des trois providers (kvm, incus, outscale) sont
+cloud-init : les modèles des deux providers (kvm, incus) sont
 empaquetés dans l'outil. `repo.id` est le seul champ requis ; il sert d'espace de
 noms au state Terraform et à l'inventaire généré.
 

@@ -179,9 +179,9 @@ def test_machines_restreint_aux_hotes_demandes(tmp_path: Path) -> None:
     assert alimentation.machines(repo, "kvm", ["db.lab"], pilote=p) == {"db.lab": "db.lab"}
 
 
-def test_outscale_n_a_rien_a_piloter(tmp_path: Path) -> None:
+def test_un_provider_distant_n_a_rien_a_piloter(tmp_path: Path) -> None:
     with pytest.raises(alimentation.ProviderSansAlimentation):
-        alimentation.machines(_repo(tmp_path, "web.lab"), "outscale")
+        alimentation.machines(_repo(tmp_path, "web.lab"), "nuage")
 
 
 def test_une_instance_incus_porte_le_fqdn_avec_des_tirets() -> None:
@@ -311,10 +311,10 @@ def test_cli_hote_non_declare_refuse_sans_rien_toucher(
     assert p.appels == []
 
 
-def test_cli_outscale_sort_en_impossible(
+def test_cli_provider_distant_sort_en_impossible(
     catalogue: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (catalogue / "meta.yml").write_text(META.format(provider="outscale"), encoding="utf-8")
+    (catalogue / "meta.yml").write_text(META.format(provider="nuage"), encoding="utf-8")
     r = runner.invoke(app, ["infra", "start", "--all", "--lab-home", str(catalogue)])
     assert r.exit_code == 2
 

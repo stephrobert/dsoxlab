@@ -368,7 +368,8 @@ def test_sans_provider_choisi_le_tableau_ne_dit_plus_non_requis(
     """
     monkeypatch.setattr(doctor, "_KVM_DEVICE", tmp_path / "absent")
     _labs(monkeypatch, [_lab("a", RuntimeType.VM)])
-    report = doctor.collect_checks(tmp_path, _repo(candidates=["outscale", "none"]))
+    monkeypatch.setattr(doctor, "providers_packages", lambda: ("incus", "kvm", "nuage"))
+    report = doctor.collect_checks(tmp_path, _repo(candidates=["nuage", "none"]))
 
     assert report.optional_title_key == "doctor_choose_title"
     assert report.optional_hint_key == "doctor_choose_hint"

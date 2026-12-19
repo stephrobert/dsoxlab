@@ -74,7 +74,7 @@ def test_les_providers_packages_sont_tous_valides() -> None:
     assert manquants == [], (
         f"providers packagés mais absents du job CI : {manquants}"
     )
-    assert len(packages) >= 3, f"lecture du disque trop maigre : {packages}"
+    assert len(packages) >= 2, f"lecture du disque trop maigre : {packages}"
 
 
 def test_le_job_joue_init_puis_validate() -> None:
@@ -90,7 +90,7 @@ def test_le_job_joue_init_puis_validate() -> None:
 def test_le_job_valide_en_place() -> None:
     """`-chdir` plutôt qu'une copie, et ce n'est pas un détail de style.
 
-    Le template outscale atteint son cloud-init par
+    Chaque template atteint son cloud-init par
     `${path.module}/../../cloud-init/`. Copier les seuls `.tf` dans un
     répertoire isolé casse ce chemin et fait échouer un template parfaitement
     valide — un faux rouge, rencontré en écrivant ce job.

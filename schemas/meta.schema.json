@@ -115,7 +115,7 @@
       "description": "Infrastructure topology. Optional, and needed only by labs declaring runtime: vm. A repository whose labs are all shell has no infra block at all.",
       "properties": {
         "provider": {
-          "description": "Infrastructure provider, or the list of candidates the learner may choose from. Providers packaged with dsoxlab: kvm, incus, outscale. Resolution order: DSOXLAB_PROVIDER, then the session context set by dsoxlab use --provider, then a bare string or a single-item list. Left unresolved is not an error: only infrastructure commands require one.",
+          "description": "Infrastructure provider, or the list of candidates the learner may choose from. Providers packaged with dsoxlab: kvm, incus. Resolution order: DSOXLAB_PROVIDER, then the session context set by dsoxlab use --provider, then a bare string or a single-item list. Left unresolved is not an error: only infrastructure commands require one.",
           "default": "kvm",
           "oneOf": [
             {

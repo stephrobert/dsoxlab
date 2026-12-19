@@ -222,10 +222,10 @@ def test_les_tfvars_portent_l_index_et_ecartent_les_optionnels_absents(
     ]
 
 
-def test_les_trois_templates_derivent_l_adresse_de_l_index() -> None:
+def test_les_templates_derivent_l_adresse_de_l_index() -> None:
     """Le rang dans var.hosts ne doit plus servir : il bouge avec les absents."""
     racine = Path(terraform.__file__).resolve().parent.parent / "templates" / "terraform"
-    for provider in ("kvm", "incus", "outscale"):
+    for provider in ("kvm", "incus"):
         main = (racine / provider / "main.tf").read_text(encoding="utf-8")
         variables = (racine / provider / "variables.tf").read_text(encoding="utf-8")
         assert "for idx, h in var.hosts" not in main, provider

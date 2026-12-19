@@ -665,7 +665,7 @@ def test_the_provider_is_chosen_among_the_declared_ones(tmp_path: Path, monkeypa
     assert workspace.command_for("provider", "demo", "", "incus") == [
         "use", "--provider", "incus", "--lab-home", str(root)]
     with pytest.raises(ValueError):
-        workspace.command_for("provider", "demo", "", "outscale")
+        workspace.command_for("provider", "demo", "", "nuage")
     with pytest.raises(ValueError):
         workspace.command_for("provider", "demo", "", "")
     answer = workspace.pane_command("provider", "demo", "", "kvm")

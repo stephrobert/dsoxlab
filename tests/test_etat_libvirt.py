@@ -344,11 +344,11 @@ def test_le_retrait_retente_sans_nvram_si_l_option_est_refusee(
 
 
 def test_seul_kvm_est_declare_interrogeable() -> None:
-    """incus crée des ``incus_instance``, que ``virsh`` ne voit pas ; outscale
-    est un cloud distant. Prétendre les interroger produirait « rien n'existe »."""
+    """incus crée des ``incus_instance``, que ``virsh`` ne voit pas ; un provider
+    cloud est distant. Prétendre les interroger produirait « rien n'existe »."""
     assert libvirt.supports_domain_state("kvm")
     assert not libvirt.supports_domain_state("incus")
-    assert not libvirt.supports_domain_state("outscale")
+    assert not libvirt.supports_domain_state("nuage")
 
 
 # ── services/host_diagnosis : une cause, pas deux hypothèses ─────────────────

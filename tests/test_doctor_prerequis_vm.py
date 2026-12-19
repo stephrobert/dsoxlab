@@ -539,7 +539,7 @@ def test_absents_quand_le_provider_est_distant(
     monkeypatch.setattr(doctor, "get_all_labs", lambda root: [_lab("a", RuntimeType.VM)])
     monkeypatch.setattr(doctor, "_KVM_DEVICE", tmp_path / "absent")
 
-    report = doctor.collect_checks(tmp_path, _repo("outscale"))
+    report = doctor.collect_checks(tmp_path, _repo("nuage"))
 
     assert not _NOUVELLES_CLES & _cles(report.required)
 

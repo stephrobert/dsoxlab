@@ -62,8 +62,8 @@ output "bastion" {
 ```
 
 Le bastion est **null** pour les providers à accès direct
-(KVM homelab, Vagrant). Pour les providers cloud (AWS, GCP, Azure,
-Outscale…), un bastion est **non négociable** :
+(KVM homelab, Vagrant). Pour les providers cloud (AWS, GCP,
+Azure…), un bastion est **non négociable** :
 
 - VMs lab dans subnet **privé** (pas d'IP publique)
 - Bastion dans subnet **public** avec IP publique
@@ -112,7 +112,6 @@ Compte utilisateur créé : `student` avec sudo NOPASSWD.
 | Provider | Fichier | État | Bastion | Snapshot |
 | --- | --- | --- | --- | --- |
 | `kvm`      | `kvm/`      | ✅ MVP | non (réseau direct libvirt) | ✅ via `virsh` |
-| `outscale` | `outscale/` | 🟡 en cours | ✅ obligatoire | ⏳ à implémenter |
 | `aws`      | `aws/`      | ⏳ planifié | ✅ obligatoire | ⏳ |
 | `gcp`      | `gcp/`      | ⏳ planifié | ✅ obligatoire | ⏳ |
 | `azure`    | `azure/`    | ⏳ planifié | ✅ obligatoire | ⏳ |

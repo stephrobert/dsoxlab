@@ -65,7 +65,7 @@ STRINGS: dict[str, str] = {
     "opt_fix":      "Attempt automatic remediation of missing components.",
     "opt_no_pager": "Print everything at once instead of paging output longer than the screen.",
     "opt_use_provider":
-        "Infra provider to activate (e.g. kvm, outscale, incus). "
+        "Infra provider to activate: kvm or incus. "
         "Overridden by DSOXLAB_PROVIDER. Persisted across commands.",
     "opt_provision_prune":
         "Destroy the machines the Terraform state holds but this meta.yml does "
@@ -1382,7 +1382,7 @@ Each lab declares:
 
   [bold]shell[/bold]   Simple exercises in the current shell, no VM required.
   [bold]vm[/bold]      Full machine, required for persistence, services, storage.
-          Which backend serves it (KVM/libvirt, Incus, Outscale) is declared by
+          Which backend serves it (KVM/libvirt or Incus) is declared by
           the catalog in [bold]meta.yml: infra.provider[/bold], not by the lab.
 
 Use [bold]dsoxlab doctor[/bold] to check what is available on your machine.""",
@@ -2060,6 +2060,9 @@ silent.
         "No lab in this repo uses a VM: the hypervisors above are informational.",
     "doctor_note_other_providers":
         "Active provider: {provider}. The other hypervisors are informational.",
+    "doctor_provider_non_package":
+        "'{provider}' is not a dsoxlab provider. Available providers: "
+        "{available}. Pick one with dsoxlab use --provider <name>.",
     "doctor_note_remote_provider":
         "Provider {provider} runs in the cloud: no local hypervisor needed.",
     "doctor_note_aucun_provider_compatible":
@@ -2272,10 +2275,6 @@ silent.
     "err_credentials_loader_unsupported":
         "No credentials loader for provider '{provider}'. "
         "See src/dsoxlab/infra/credentials.py.",
-    "err_credentials_outscale_file":
-        "File {path} is missing. Configure your Outscale credentials with "
-        "'oapi-cli configure' (or write the JSON by hand).",
-    "err_credentials_outscale_json": "{path}: invalid JSON ({error}).",
     "err_credentials_profile_unknown":
         "Profile '{profile}' not found in {path}. Available profiles: "
         "{profiles}. Set it through meta.yml: {option}, or {env}=<name>.",

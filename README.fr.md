@@ -314,7 +314,7 @@ en anglais comme en français.
   candidats RHCSA/LFCS.
 - **Deux runtimes.** Un lab se joue soit dans un **shell** sur votre machine,
   soit dans une **vm** provisionnée pour vous. Quel backend sert cette VM
-  (KVM/libvirt, Incus, Outscale) est la décision du catalogue, pas celle du lab.
+  (KVM/libvirt ou Incus) est la décision du catalogue, pas celle du lab.
 - **Une progression qui persiste, par catalogue.** Scores, coûts des indices et
   historique sont conservés dans le catalogue lui-même : deux catalogues ne
   mélangent jamais leurs historiques.

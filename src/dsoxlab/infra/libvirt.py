@@ -57,8 +57,7 @@ _TIMEOUT = 30
 #: ``incus`` est délibérément absent : son template Terraform crée des
 #: ``incus_instance``, que le démon incus gère et que ``virsh`` ne voit pas.
 #: Les interroger demanderait un second backend (``incus list``), qu'aucune
-#: machine de test ne permet aujourd'hui de vérifier. ``outscale`` est un cloud
-#: distant, sans hyperviseur local à interroger. Pour ces deux-là, l'outil dit
+#: machine de test ne permet aujourd'hui de vérifier. Pour lui, l'outil dit
 #: qu'il ne sait pas plutôt que d'affirmer que rien n'existe.
 INSPECTABLE_PROVIDERS = frozenset({"kvm"})
 

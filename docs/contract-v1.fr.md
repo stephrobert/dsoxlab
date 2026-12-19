@@ -140,7 +140,7 @@ pas d'ordres au moteur.
 
 | Champ | Obligatoire | Type | Défaut | Remarques |
 | --- | --- | --- | --- | --- |
-| `provider` | non | chaîne **ou** liste de chaînes | `kvm` | Providers empaquetés dans l'outil : `kvm`, `incus`, `outscale`. Une liste signifie que l'apprenant choisit. |
+| `provider` | non | chaîne **ou** liste de chaînes | `kvm` | Providers empaquetés dans l'outil : `kvm`, `incus`. Une liste signifie que l'apprenant choisit. |
 | `bootstrap` | non | chaîne | | Playbook du **socle du catalogue**, joué une fois à la fin de `provision`, avant tout lab. Voir plus bas. |
 | `autostart` | non | booléen | `false` | Démarre les machines (domaines kvm, instances incus) avec l'hôte. Seul le booléen YAML `true` l'active. Coupé par défaut depuis 0.9.5 : avant, toutes les VM de tous les catalogues remontaient à chaque redémarrage de l'hôte. Le réseau libvirt, lui, démarre toujours avec l'hôte. |
 | `network` | non | chaîne | | Réseau que rejoignent les VM, dédié à ce dépôt. **Sa longueur est bornée**, voir plus bas. |
@@ -164,7 +164,6 @@ telle interface, et chacun dérive son nom autrement :
 | --- | --- | --- |
 | `kvm` | `virbr-` + `network` dont chaque `lab-` est retiré | **9 caractères** après un préfixe `lab-`, 9 au total sans lui |
 | `incus` | `network`, tel quel | 15 caractères |
-| `outscale` | aucune interface sur ce poste | non bornée ici |
 
 Un `bridge_name` sous `infra.providers.<provider>` remplace la dérivation, et la
 limite porte alors sur ce nom.

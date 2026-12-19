@@ -414,9 +414,10 @@ def test_un_provider_a_choisir_n_arrete_plus_le_diagnostic(
     # Sans /dev/kvm, aucun hyperviseur local ne marchera : on ne propose plus
     # KVM pour que `--fix` l'installe en vain (#411).
     (["kvm", "incus"], False, ""),
-    (["kvm", "incus", "outscale"], False, "outscale"),
+    # Un provider sans modèle Terraform embarqué n'est jamais recommandé.
+    (["kvm", "incus", "outscale"], False, ""),
     (["outscale", "incus"], True, "incus"),
-    (["outscale"], True, "outscale"),
+    (["outscale"], True, ""),
 ])
 def test_le_provider_recommande(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

@@ -21,7 +21,7 @@ Tout ce qui suit concerne les catalogues qui déclarent `runtime.type: vm`.
 
 ## L'infrastructure est empaquetée dans l'outil
 
-Les modules Terraform (`kvm`, `incus`, `outscale`) et les templates cloud-init
+Les modules Terraform (`kvm`, `incus`) et les templates cloud-init
 (AlmaLinux, Ubuntu, Debian) vivent **dans dsoxlab**. Un catalogue ne livre
 **aucun** Terraform ni cloud-init : il déclare `infra:` dans son `meta.yml`, et
 c'est tout ce qu'il livre.

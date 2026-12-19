@@ -4,7 +4,7 @@ Les noms du ``meta.yml`` portent déjà leur domaine (``alma-rhcsa-1.lab``), et
 les templates kvm et incus les passent tels quels à cloud-init. Les trois
 templates ajoutaient ``.lab`` pour construire le ``fqdn`` : la machine se
 présentait en ``alma-rhcsa-1.lab.lab`` dans ``hostname -f`` et ``/etc/hosts``.
-Outscale, lui, passe le nom court et doit continuer de recevoir ``.lab``.
+Un nom court, sans domaine, doit continuer de recevoir ``.lab``.
 
 Le rendu passe par le ``templatefile`` de Terraform lui-même, celui que
 ``provision`` exécute : lire le fichier et y chercher une chaîne ne dirait pas

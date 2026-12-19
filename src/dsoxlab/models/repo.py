@@ -327,7 +327,7 @@ class HostDefinition:
     0 = pas de disque additionnel (cas courant). Utile pour les labs
     RHCSA/LFCS qui exigent un vrai bloc device pour partitionner +
     LVM (ex. capstone RHCSA tâches 1-3). Le disque apparaît dans la
-    VM comme ``/dev/vdb`` sur kvm/incus, ``/dev/xvdb`` sur outscale."""
+    VM comme ``/dev/vdb`` sur kvm et incus."""
     optional: bool = False
     """Vrai pour un hôte de ``meta.yml: infra.optional_hosts`` (0.9.0, issue
     #365). Un tel hôte n'est provisionné que pour les labs qui le citent (par
@@ -349,8 +349,8 @@ class InfraDefinition:
     """
 
     provider: str = "kvm"
-    """Provider d'infrastructure courant — ``kvm`` | ``outscale`` | ``aws``
-    | ``gcp`` | ``azure`` | ``vagrant`` | ``incus``.
+    """Provider d'infrastructure courant : ``kvm`` ou ``incus``, les deux
+    dont dsoxlab embarque le modèle Terraform.
 
     Vaut ``""`` quand le ``meta.yml`` déclare plusieurs candidats et
     qu'aucun choix n'est actif : le provider est alors **non résolu**.
@@ -360,7 +360,7 @@ class InfraDefinition:
     providers_available: list[str] = field(default_factory=list)
     """Liste des providers candidats déclarés dans ``meta.yml``. Vide si
     le repo ne déclare qu'un seul provider (rétro-compat) ; non-vide
-    quand l'apprenant peut choisir entre plusieurs (ex. ``[kvm, outscale]``).
+    quand l'apprenant peut choisir entre plusieurs (ex. ``[kvm, incus]``).
     Utile à la CLI pour proposer des choix valides à ``dsoxlab use``."""
 
     network: str = ""

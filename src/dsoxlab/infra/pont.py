@@ -28,9 +28,6 @@ Python ne pouvait les lire.
     Incus crée un pont Linux portant **exactement** le nom du réseau. La limite
     s'applique donc directement à ``infra.network``, sans transformation.
 
-``outscale``
-    Un réseau cloud, aucun pont sur ce poste : la question ne se pose pas.
-
 ``tests/test_nom_de_pont.py`` compare cette dérivation à l'expression réellement
 écrite dans le template : deux définitions de « comment s'appelle le pont »
 finiraient par diverger, et la divergence serait invisible jusqu'au prochain
