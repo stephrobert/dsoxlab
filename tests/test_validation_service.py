@@ -228,6 +228,39 @@ class TestLaFormeDuDocumentNeBougePas:
         )
         assert rapport.ok, "les guides muets ne font pas échouer la validation"
 
+    @pytest.mark.parametrize("cle", [
+        "content_doc_url_unreachable",
+        "content_doc_url_blocked",
+        "content_doc_url_rate_limited",
+        "content_doc_url_head_refused",
+        "content_doc_url_not_checked",
+    ])
+    def test_un_guide_non_verifie_est_liste_a_part(
+        self, cle: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Bloqué par la protection du site, limité, plafonné : rien n'a été lu.
+
+        Ce n'est pas une faute du lab. Le cas se dit, sous son propre titre,
+        et ne fait pas échouer la validation.
+        """
+        from dsoxlab.models.lab import LabDefinition, ValidationConfig
+        from dsoxlab.models.runtime import RuntimeConfig, RuntimeType
+        from dsoxlab.services import validation_service
+        from dsoxlab.validators import content
+
+        lab = LabDefinition(
+            id="l", title="t", level="l1", path=tmp_path, doc_url="https://x",
+            runtime=RuntimeConfig(type=RuntimeType.SHELL, workdir="w"),
+            skills=["s"], distros=["d"], validation=ValidationConfig(),
+        )
+        souci = content.ContentIssue(path=tmp_path / "lab.yaml", key=cle)
+        monkeypatch.setattr(
+            content, "check_doc_urls", lambda labs, **_k: [("l", "https://x", souci)]
+        )
+        mauvais, muets = validation_service._anomalies_des_guides([lab])
+        assert mauvais == []
+        assert [a.cle for a in muets] == [cle]
+
     def test_les_urls_ne_sont_pas_verifiees_par_defaut(
         self, catalogue_casse: Path
     ) -> None:

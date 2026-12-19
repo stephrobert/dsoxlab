@@ -237,6 +237,18 @@ une URL à laquelle le réseau n'a pas répondu, après trois essais, est rappor
 part (`doc_urls_unreachable` en `--json`) et ne la fait **pas** échouer, puisqu'un
 contrôle qui n'a pas pu regarder ne conclut rien.
 
+Le contrôle suit les règles de consultation du site. Il n'envoie que des `HEAD`,
+avec le user-agent `dsoxlab-doc-url-check/<version>
+(+https://www.stephane-robert.info/docs/dsoxlab/)` et un identifiant
+`X-Dsoxlab-Run` par exécution. Il envoie 5 requêtes par seconde au plus, une à la
+fois, et vérifie 150 URL distinctes au plus par exécution. Un `405` déclenche un
+seul `GET`, qui est signalé. Un `403`, ou un `202` qui porte
+`x-amzn-waf-action: challenge`, veut dire que la protection du site a bloqué la
+requête : c'est dit tel quel, jamais comme un lien cassé, et jamais réessayé. Un
+`429` respecte `Retry-After`, puis attend un peu plus à chaque fois, trois
+tentatives au plus. Ces cas sont listés avec les URL injoignables et ne font pas
+échouer la commande.
+
 ### Chaque clé, et ce qu'elle veut dire
 
 Le validateur nomme chaque anomalie par une clé stable. Un test tient cette table

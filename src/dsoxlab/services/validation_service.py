@@ -386,7 +386,8 @@ def _anomalies_des_guides(
     il ne fait pas échouer la validation. Peindre en rouge pour une coupure de
     réseau apprend surtout à relancer la CI sans lire le message.
     """
-    from ..validators.content import check_doc_urls
+    from ..validators import content
+    from ..validators.content import CLES_NON_VERIFIEES
     from ..validators.metadata import variantes_traduites
 
     mauvais: list[Anomalie] = []
@@ -401,7 +402,7 @@ def _anomalies_des_guides(
     ]
     # Une requête par URL distincte, pas par lab : plusieurs labs jumellent la
     # même leçon, et les interroger tous n'apprend rien de plus.
-    for lab_id, url, souci in check_doc_urls(a_controler):
+    for lab_id, url, souci in content.check_doc_urls(a_controler):
         anomalie = Anomalie(
             "doc_url",
             souci.key,
@@ -412,7 +413,7 @@ def _anomalies_des_guides(
             chemin=souci.path,
             rubrique="doc_url_issues_header",
         )
-        if souci.key == "content_doc_url_unreachable":
+        if souci.key in CLES_NON_VERIFIEES:
             muets.append(anomalie)
         else:
             mauvais.append(anomalie)

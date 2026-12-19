@@ -76,11 +76,6 @@
       "profondeur": 3,
       "lignes": 78
     },
-    "src/dsoxlab/validators/content.py::check_doc_url": {
-      "cognitive": 21,
-      "profondeur": 6,
-      "lignes": 82
-    },
     "src/dsoxlab/validators/contract.py::_unknown_paths": {
       "cognitive": 24,
       "profondeur": 4,
