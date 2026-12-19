@@ -12,7 +12,11 @@ premier mot reformulé.
 
 from __future__ import annotations
 
+import email.message
+import itertools
 import urllib.error
+import urllib.request
+import uuid
 from pathlib import Path
 from typing import Self
 
@@ -180,7 +184,10 @@ class TestDocUrl:
             return _Reponse(200)
 
         monkeypatch.setattr(content.urllib.request, "urlopen", _selon_appel)
-        assert content.check_doc_url(_lab(tmp_path)) is None
+        souci = content.check_doc_url(_lab(tmp_path))
+        # La page répond, mais le repli en GET se signale : le site bloque ce
+        # user-agent dans toute méthode autre que HEAD.
+        assert souci is not None and souci.key == "content_doc_url_head_refused"
         assert len(appels) == 2
 
     def test_hors_ligne(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -284,9 +291,172 @@ class TestDocUrlsDedupliquees:
         assert content.check_doc_url(_lab(tmp_path, doc_url="")) is None
 
 
+class _Horloge:
+    """Une horloge factice : `sleep` avance le temps au lieu de l'attendre."""
+
+    def __init__(self) -> None:
+        self.maintenant = 0.0
+        self.sommeils: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.maintenant
+
+    def sleep(self, duree: float) -> None:
+        self.sommeils.append(duree)
+        self.maintenant += max(0.0, duree)
+
+
+@pytest.fixture
+def horloge(monkeypatch: pytest.MonkeyPatch) -> _Horloge:
+    h = _Horloge()
+    monkeypatch.setattr(content.time, "monotonic", h.monotonic)
+    monkeypatch.setattr(content.time, "sleep", h.sleep)
+    return h
+
+
+def _erreur(code: int, entetes: dict[str, str] | None = None) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        "u", code, "x", email.message.Message() if entetes is None else _message(entetes), None
+    )
+
+
+def _message(entetes: dict[str, str]) -> email.message.Message:
+    m = email.message.Message()
+    for nom, valeur in entetes.items():
+        m[nom] = valeur
+    return m
+
+
+class TestContratDuSite:
+    """Les règles de consultation que le site applique aux outils dsoxlab.
+
+    Le pare-feu du site laisse passer sans condition un user-agent qui contient
+    `doc-url-check` **en HEAD**, bloque ce même user-agent dans toute autre
+    méthode, et signale une rafale. Ces tests tiennent chaque règle.
+    """
+
+    def _capturer(
+        self, monkeypatch: pytest.MonkeyPatch, statuts: list[object]
+    ) -> list[urllib.request.Request]:
+        requetes: list[urllib.request.Request] = []
+
+        def _ouvrir(requete: urllib.request.Request, **_k: object) -> _Reponse:
+            requetes.append(requete)
+            suivant = statuts.pop(0) if len(statuts) > 1 else statuts[0]
+            if isinstance(suivant, Exception):
+                raise suivant
+            assert isinstance(suivant, _Reponse)
+            return suivant
+
+        monkeypatch.setattr(content.urllib.request, "urlopen", _ouvrir)
+        return requetes
+
+    def test_user_agent_identifie_l_outil_sa_version_et_sa_page(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dsoxlab import __version__
+
+        requetes = self._capturer(monkeypatch, [_Reponse(200)])
+        assert content.check_doc_url(_lab(tmp_path)) is None
+        ua = requetes[0].get_header("User-agent")
+        assert ua == (
+            f"dsoxlab-doc-url-check/{__version__} "
+            "(+https://www.stephane-robert.info/docs/dsoxlab/)"
+        )
+        assert "Mozilla" not in ua
+        assert requetes[0].get_method() == "HEAD"
+
+    def test_un_identifiant_d_execution_par_lot(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_Reponse(200)])
+        labs = [_lab(tmp_path / f"l{i}", doc_url=f"https://example.test/g{i}") for i in range(3)]
+        assert content.check_doc_urls(labs, attente=0) == []
+        ids = {r.get_header("X-dsoxlab-run") for r in requetes}
+        assert len(ids) == 1
+        (run,) = ids
+        assert run is not None and uuid.UUID(run).version == 4
+
+    def test_un_403_est_un_blocage_sans_get_ni_reessai(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_erreur(403)])
+        souci = content.check_doc_url(_lab(tmp_path), attente=0)
+        assert souci is not None and souci.key == "content_doc_url_blocked"
+        assert [r.get_method() for r in requetes] == ["HEAD"]
+
+    def test_un_202_challenge_est_un_blocage(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        defi = _Reponse(202, {"x-amzn-waf-action": "challenge"})
+        requetes = self._capturer(monkeypatch, [defi])
+        souci = content.check_doc_url(_lab(tmp_path), attente=0)
+        assert souci is not None and souci.key == "content_doc_url_blocked"
+        assert len(requetes) == 1
+
+    def test_un_405_passe_en_get_et_se_signale(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_erreur(405), _Reponse(200)])
+        souci = content.check_doc_url(_lab(tmp_path), attente=0)
+        assert souci is not None and souci.key == "content_doc_url_head_refused"
+        assert [r.get_method() for r in requetes] == ["HEAD", "GET"]
+
+    def test_un_429_respecte_retry_after_puis_s_arrete_a_trois(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_erreur(429, {"Retry-After": "7"})])
+        souci = content.check_doc_url(_lab(tmp_path), attente=0.5)
+        assert souci is not None and souci.key == "content_doc_url_rate_limited"
+        assert len(requetes) == 3, "trois tentatives au plus"
+        assert 7 in horloge.sommeils, "Retry-After respecté"
+
+    def test_un_429_sans_retry_after_attend_de_plus_en_plus(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        self._capturer(monkeypatch, [_erreur(429), _erreur(429), _Reponse(200)])
+        assert content.check_doc_url(_lab(tmp_path), attente=1.0) is None
+        assert horloge.sommeils == [1.0, 2.0]
+
+    def test_plafond_de_150_url_par_execution(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_Reponse(200)])
+        labs = [
+            _lab(tmp_path / f"l{i}", doc_url=f"https://example.test/g{i}") for i in range(152)
+        ]
+        resultats = content.check_doc_urls(labs, attente=0)
+        assert len(requetes) == 150
+        assert [s.key for _l, _u, s in resultats] == ["content_doc_url_not_checked"] * 2
+
+    def test_cinq_requetes_par_seconde_au_plus(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        instants: list[float] = []
+
+        def _ouvrir(*_a: object, **_k: object) -> _Reponse:
+            instants.append(horloge.maintenant)
+            return _Reponse(200)
+
+        monkeypatch.setattr(content.urllib.request, "urlopen", _ouvrir)
+        labs = [_lab(tmp_path / f"l{i}", doc_url=f"https://example.test/g{i}") for i in range(11)]
+        content.check_doc_urls(labs, attente=0)
+        ecarts = [b - a for a, b in itertools.pairwise(instants)]
+        assert min(ecarts) >= 0.2 - 1e-9
+
+    def test_aucune_requete_hors_du_catalogue(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: _Horloge
+    ) -> None:
+        requetes = self._capturer(monkeypatch, [_Reponse(200)])
+        labs = [_lab(tmp_path / f"l{i}", doc_url=f"https://example.test/g{i}") for i in range(5)]
+        content.check_doc_urls(labs, attente=0)
+        assert {r.full_url for r in requetes} <= {lab.doc_url for lab in labs}
+
+
 class _Reponse:
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, entetes: dict[str, str] | None = None) -> None:
         self.status = status
+        self.headers = _message(entetes or {})
 
     def __enter__(self) -> Self:
         return self

@@ -24,16 +24,20 @@ paramètres, que ``validate-structure`` rend dans la langue de l'auteur.
 
 from __future__ import annotations
 
+import email.message
+import email.utils
 import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+import uuid
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from .. import __version__
 from ..models.lab import LabDefinition
 
 #: `[libellé](cible)` où la cible est relative. Les URL absolues relèvent du
@@ -57,10 +61,78 @@ _EXTENSIONS_FAITES_POUR_ETRE_LUES = {".md", ".rst", ".adoc"}
 
 _TIMEOUT_HTTP = 10.0
 
-#: Beaucoup de sites refusent une requête sans User-Agent identifiable et
-#: rendent 403. Sans cet en-tête, le contrôle déclarait morts des guides qui
-#: répondent parfaitement dans un navigateur.
-_ENTETES = {"User-Agent": "dsoxlab-doc-url-check/1.0"}
+#: Les règles de consultation que le site applique aux outils dsoxlab. Son
+#: pare-feu laisse passer sans condition un user-agent qui contient
+#: `doc-url-check` en HEAD, et le bloque dans toute autre méthode. Le
+#: user-agent nomme l'outil, sa version et la page qui le décrit, jamais un
+#: navigateur : l'exploitant du site doit savoir à qui il a affaire.
+USER_AGENT = (
+    f"dsoxlab-doc-url-check/{__version__} "
+    "(+https://www.stephane-robert.info/docs/dsoxlab/)"
+)
+_ENTETES = {"User-Agent": USER_AGENT}
+
+#: Au plus 150 URL par exécution : au-delà, le site signale l'outil. Une URL
+#: de plus n'est pas interrogée, elle est listée comme non vérifiée.
+PLAFOND_URLS = 150
+
+#: Au plus 5 requêtes par seconde, une à la fois.
+DEBIT_MAX = 5.0
+
+#: Attente maximale qu'on accepte d'un `Retry-After`. Au-delà, on s'arrête :
+#: un contrôle de lien n'a pas à bloquer une CI pendant une heure.
+_RETRY_AFTER_MAX = 60.0
+
+#: Les issues qui ne disent rien du lab : le contrôle n'a pas pu lire la page
+#: normalement. Elles sont listées à part et ne font pas échouer la validation.
+CLES_NON_VERIFIEES = frozenset({
+    "content_doc_url_unreachable",
+    "content_doc_url_blocked",
+    "content_doc_url_rate_limited",
+    "content_doc_url_head_refused",
+    "content_doc_url_not_checked",
+})
+
+
+class _Cadence:
+    """Espace les requêtes d'au moins ``1 / debit`` seconde."""
+
+    def __init__(self, debit: float) -> None:
+        self._intervalle = 1.0 / debit if debit > 0 else 0.0
+        self._derniere: float | None = None
+
+    def attendre(self) -> None:
+        if self._derniere is not None:
+            reste = self._intervalle - (time.monotonic() - self._derniere)
+            if reste > 0:
+                time.sleep(reste)
+        self._derniere = time.monotonic()
+
+
+def _retry_after(
+    entetes: email.message.Message | Mapping[str, str] | None,
+) -> float | None:
+    """La durée demandée par `Retry-After`, en secondes, ou None."""
+    if entetes is None:
+        return None
+    valeur = entetes.get("Retry-After")
+    if not valeur:
+        return None
+    valeur = valeur.strip()
+    if valeur.isdigit():
+        return float(valeur)
+    try:
+        date = email.utils.parsedate_to_datetime(valeur)
+    except (TypeError, ValueError):
+        return None
+    return max(0.0, date.timestamp() - time.time())
+
+
+def _defi_du_pare_feu(code: int, entetes: Mapping[str, str] | None) -> bool:
+    """Un 202 porteur de `x-amzn-waf-action: challenge` n'est pas la page."""
+    if code != 202 or entetes is None:
+        return False
+    return (entetes.get("x-amzn-waf-action") or "").lower() == "challenge"
 
 
 @dataclass
@@ -237,6 +309,8 @@ def check_doc_url(
     timeout: float = _TIMEOUT_HTTP,
     essais: int = 3,
     attente: float = 0.5,
+    execution: str | None = None,
+    cadence: _Cadence | None = None,
 ) -> ContentIssue | None:
     """Vérifie que le `doc_url` du lab répond. Rend l'anomalie, ou None.
 
@@ -244,19 +318,21 @@ def check_doc_url(
     faire dans une validation par défaut, qui doit rester rapide et jouable
     hors ligne.
 
-    Rend une :class:`ContentIssue` plutôt qu'un motif rédigé : le motif était
-    la dernière phrase française que ce module composait lui-même, et elle
-    s'affichait telle quelle sous ``DSOXLAB_LANG=en``.
+    Les règles de consultation du site (0.13.11) :
 
-    **On réessaie avant de conclure à l'injoignable**, et seulement dans ce
-    cas : un `Connection reset by peer` sur une URL qui répondait la minute
-    d'avant est un incident de réseau, pas une page morte. Mesuré sur la CI de
-    `kubernetes-dsoxlab-training` le 2026-09-16, où quatre guides ont été
-    déclarés injoignables, où les quatre rendaient 200 depuis un poste, et où
-    un simple `gh run rerun --failed` sur le même commit est passé au vert.
+    - **HEAD seulement.** Un GET ne part que sur un 405, et ce repli se
+      signale (`content_doc_url_head_refused`) : le site bloque ce
+      user-agent dans toute méthode autre que HEAD ;
+    - **un 403, ou un 202 de défi du pare-feu**, veut dire « bloqué par la
+      protection du site », pas « lien cassé ». Aucune nouvelle tentative ;
+    - **un 429** respecte `Retry-After`, sinon attend de plus en plus
+      longtemps, trois tentatives au plus ;
+    - **une erreur de réseau** se réessaie de même. Mesuré sur la CI de
+      `kubernetes-dsoxlab-training` le 2026-09-16 : quatre guides déclarés
+      injoignables rendaient 200 depuis un poste.
 
-    Un statut HTTP, lui, n'est jamais réessayé : un 404 ne devient pas un 200
-    parce qu'on insiste, et le lab a bien un défaut.
+    Tout autre statut est une réponse du site et n'est jamais réessayé : un
+    404 ne devient pas un 200 parce qu'on insiste.
     """
     url = lab.doc_url
     if not url:
@@ -271,48 +347,95 @@ def check_doc_url(
         return ContentIssue(
             path=chemin, key="content_doc_url_scheme", params={"scheme": schema}
         )
-    requete = urllib.request.Request(  # noqa: S310 - schéma vérifié
-        url, method="HEAD", headers=_ENTETES
-    )
+    entetes = {**_ENTETES, "X-Dsoxlab-Run": execution or str(uuid.uuid4())}
+    rythme = cadence or _Cadence(DEBIT_MAX)
+
+    def _ouvrir(methode: str) -> tuple[int, Mapping[str, str] | None]:
+        requete = urllib.request.Request(  # noqa: S310 - schéma vérifié
+            url, method=methode, headers=entetes
+        )
+        rythme.attendre()
+        with urllib.request.urlopen(requete, timeout=timeout) as reponse:  # noqa: S310
+            return reponse.status, getattr(reponse, "headers", None)
+
     derniere: Exception | None = None
+    limite = False
+    pause = 0.0
     for tentative in range(max(1, essais)):
         if tentative:
-            # Court, et croissant : la coupure qu'on rattrape dure une seconde,
-            # pas une minute. Au-delà, insister ne sert qu'à charger un site
-            # tiers qui a déjà dit non.
-            time.sleep(attente * tentative)
-        try:
-            with urllib.request.urlopen(requete, timeout=timeout) as reponse:  # noqa: S310
-                code = reponse.status
-        except urllib.error.HTTPError as exc:
-            # Certains sites refusent HEAD mais servent GET : on retente avant
-            # de déclarer une page morte.
-            if exc.code in (403, 405):
-                try:
-                    repli = urllib.request.Request(url, headers=_ENTETES)  # noqa: S310
-                    with urllib.request.urlopen(repli, timeout=timeout) as reponse:  # noqa: S310
-                        code = reponse.status
-                except (urllib.error.URLError, OSError) as exc2:
-                    derniere = exc2
-                    continue
-            else:
-                # Un statut est une réponse du site : elle ne changera pas.
-                return ContentIssue(
-                    path=chemin,
-                    key="content_doc_url_status",
-                    params={"code": exc.code},
-                )
-        except (urllib.error.URLError, OSError) as exc:
-            derniere = exc
-            continue
-        if 200 <= code < 400:
-            return None
+            time.sleep(pause)
+        issue = _tenter(_ouvrir, chemin)
+        if not isinstance(issue, _Reessai):
+            return issue
+        # Attente exponentielle par défaut ; un `Retry-After` la remplace.
+        pause = attente * (2 ** tentative)
+        limite = limite or issue.limite
+        derniere = issue.erreur or derniere
+        if issue.pause is not None:
+            if issue.pause > _RETRY_AFTER_MAX:
+                break
+            pause = issue.pause
+    if limite and derniere is None:
         return ContentIssue(
-            path=chemin, key="content_doc_url_status", params={"code": code}
+            path=chemin, key="content_doc_url_rate_limited", params={"code": 429}
         )
     return ContentIssue(
         path=chemin, key="content_doc_url_unreachable", params={"error": derniere}
     )
+
+
+@dataclass
+class _Reessai:
+    """Une tentative sans réponse définitive : on peut recommencer."""
+
+    erreur: Exception | None = None
+    limite: bool = False
+    pause: float | None = None
+
+
+def _issue_de_statut(chemin: Path, code: int) -> ContentIssue:
+    """Un statut d'erreur : un 403 est un blocage, le reste un défaut de la page."""
+    if code == 403:
+        return ContentIssue(path=chemin, key="content_doc_url_blocked", params={"code": code})
+    return ContentIssue(path=chemin, key="content_doc_url_status", params={"code": code})
+
+
+def _verdict(
+    chemin: Path, code: int, entetes: Mapping[str, str] | None, repli: bool
+) -> ContentIssue | None:
+    """Ce que dit une réponse reçue, une fois passé le défi éventuel du pare-feu."""
+    if _defi_du_pare_feu(code, entetes):
+        return ContentIssue(path=chemin, key="content_doc_url_blocked", params={"code": code})
+    if not 200 <= code < 400:
+        return ContentIssue(path=chemin, key="content_doc_url_status", params={"code": code})
+    if repli:
+        return ContentIssue(path=chemin, key="content_doc_url_head_refused")
+    return None
+
+
+def _tenter(
+    ouvrir: Callable[[str], tuple[int, Mapping[str, str] | None]], chemin: Path
+) -> ContentIssue | _Reessai | None:
+    """Une tentative : HEAD, et un seul GET si le site répond 405."""
+    repli = False
+    try:
+        code, entetes = ouvrir("HEAD")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            return _Reessai(limite=True, pause=_retry_after(exc.headers))
+        if exc.code != 405:
+            # Un statut est une réponse du site : elle ne changera pas.
+            return _issue_de_statut(chemin, exc.code)
+        repli = True
+        try:
+            code, entetes = ouvrir("GET")
+        except urllib.error.HTTPError as exc2:
+            return _issue_de_statut(chemin, exc2.code)
+        except (urllib.error.URLError, OSError) as exc2:
+            return _Reessai(erreur=exc2)
+    except (urllib.error.URLError, OSError) as exc:
+        return _Reessai(erreur=exc)
+    return _verdict(chemin, code, entetes, repli)
 
 
 def check_doc_urls(
@@ -326,20 +449,28 @@ def check_doc_urls(
     `kubernetes-dsoxlab-training` : **58 requêtes pour 35 URL distinctes**, et
     une page demandée quatre fois dans la même seconde.
 
-    Ce n'est pas seulement du gaspillage. Le catalogue était passé de 53 à 58
-    labs le jour où le contrôle a commencé à échouer, et la rafale est le
-    suspect le plus probable : un site tiers qui coupe la connexion a
-    parfaitement le droit de le faire.
+    Une exécution porte un seul identifiant (`X-Dsoxlab-Run`), espace ses
+    requêtes (5 par seconde au plus, une à la fois) et s'arrête à 150 URL
+    distinctes : les suivantes sont listées comme non vérifiées.
 
     Le résultat est rattaché à chaque lab concerné, donc la sortie ne change
     pas : c'est le nombre de requêtes qui change.
     """
+    kwargs.setdefault("execution", str(uuid.uuid4()))
+    kwargs.setdefault("cadence", _Cadence(DEBIT_MAX))
     par_url: dict[str, ContentIssue | None] = {}
     resultats: list[tuple[str, str, ContentIssue]] = []
     for lab in labs:
         url = lab.doc_url
         if url not in par_url:
-            par_url[url] = check_doc_url(lab, **kwargs)
+            if url and len(par_url) >= PLAFOND_URLS:
+                par_url[url] = ContentIssue(
+                    path=lab.path / "lab.yaml",
+                    key="content_doc_url_not_checked",
+                    params={"max": PLAFOND_URLS},
+                )
+            else:
+                par_url[url] = check_doc_url(lab, **kwargs)
         souci = par_url[url]
         if souci is not None:
             # Le chemin doit désigner CE lab, pas celui qui a payé la requête.

@@ -231,6 +231,17 @@ network never answered for, after three tries, is reported apart
 (`doc_urls_unreachable` in `--json`) and does **not** fail it, since a check that
 could not look concludes nothing.
 
+The check follows the site's consultation rules. It sends `HEAD` only, with the
+user-agent `dsoxlab-doc-url-check/<version>
+(+https://www.stephane-robert.info/docs/dsoxlab/)` and one `X-Dsoxlab-Run`
+identifier per run. It sends at most 5 requests per second, one at a time, and
+checks at most 150 distinct URLs per run. A `405` triggers a single `GET`, which
+is reported. A `403`, or a `202` carrying `x-amzn-waf-action: challenge`, means
+the site's protection blocked the request: it is reported as such, never as a
+broken link, and never retried. A `429` honours `Retry-After`, then waits longer
+each time, three attempts at most. These cases are listed with the unreachable
+URLs and do not fail the command.
+
 ### Every key, and what it means
 
 The validator names each anomaly by a stable key. A test keeps this table in

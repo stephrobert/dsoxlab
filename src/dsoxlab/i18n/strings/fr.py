@@ -852,6 +852,10 @@ STRINGS: dict[str, str] = {
     "terraform_target":    "Cible Terraform : {hosts} ({count} ressources)",
 
     # ── barres de progression ────────────────────────────────────────────────
+    "progress_collecting":     "Collecte des tests…",
+    "progress_playbook_running": "Exécution de {playbook}…",
+    "progress_tf_init":        "terraform init…",
+    "progress_planning":       "Planification…",
     "progress_tests_running":  "Tests : {lab_id}",
     "progress_tests_done":     "Tests {lab_id} terminés",
     "progress_ansible_task":   "Tâche : {task}",
@@ -1575,11 +1579,13 @@ hors ligne, elle se tait.
         "\n[bold red]Guides qui répondent en erreur :[/bold red]",
     "doc_url_unreachable_ligne": "{lab} : {url} ({raison})",
     "doc_url_unreachable_header":
-        "\n[bold yellow]Guides qu'on n'a pas pu joindre :[/bold yellow]",
+        "\n[bold yellow]Guides qu'on n'a pas pu vérifier normalement :[/bold yellow]",
     "doc_url_unreachable_note":
-        "Non compté comme un échec : après trois tentatives, cela dit que le "
-        "réseau n'a pas répondu, pas que le lab est fautif. Une page qui rend "
-        "404 est listée au-dessus, elle, et fait bien échouer le contrôle.",
+        "Non compté comme un échec : le réseau n'a pas répondu, la protection "
+        "ou la limite de débit du site a arrêté la requête, ou la limite de "
+        "l'exécution est atteinte. Rien de cela ne dit que le lab est fautif. "
+        "Une page qui rend 404 est listée au-dessus, elle, et fait bien échouer "
+        "le contrôle.",
     "checking_doc_urls":
         "Vérification des doc_url de {count} lab(s)…",
     "metadata_issues_header": "\n[bold red]Problèmes de métadonnées :[/bold red]",
@@ -1770,6 +1776,10 @@ hors ligne, elle se tait.
     "content_doc_url_scheme": "schéma inattendu : {scheme}",
     "content_doc_url_unreachable": "injoignable : {error}",
     "content_doc_url_status": "HTTP {code}",
+    "content_doc_url_blocked": "bloqué par la protection du site (HTTP {code}), ce n'est pas un lien cassé",
+    "content_doc_url_rate_limited": "limité par le site (HTTP {code}) après trois tentatives",
+    "content_doc_url_head_refused": "le site refuse HEAD (HTTP 405) ; la page a répondu en GET",
+    "content_doc_url_not_checked": "non vérifiée : la limite de {max} URL par exécution est atteinte",
 
     # ── champs du contrat que le moteur ne sait pas lire (models/) ───────────
     # Levées par la lecture d'un meta.yml, qui s'affiche. La CLI encadre ces

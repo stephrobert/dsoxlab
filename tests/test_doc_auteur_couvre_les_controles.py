@@ -40,6 +40,14 @@ _HORS_PAGE_AUTEUR = {
         "seul `--check-urls` la produit",
     "content_doc_url_status":
         "même raison : c'est la réponse HTTP du site, pas une faute d'auteur",
+    "content_doc_url_blocked":
+        "le pare-feu du site a refusé la requête : rien à corriger dans le lab",
+    "content_doc_url_rate_limited":
+        "le site limite le débit : rien à corriger dans le lab",
+    "content_doc_url_head_refused":
+        "le site refuse HEAD : rien à corriger dans le lab",
+    "content_doc_url_not_checked":
+        "plafond de l'outil par exécution, pas une règle du contrat",
     "content_solution_unreadable":
         "un corrigé illisible sur le disque est un incident de fichier, pas "
         "une règle du contrat",

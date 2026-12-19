@@ -9,6 +9,35 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.11] - 2026-12-19
+
+### Modifié
+
+- **`validate-structure --check-urls` suit des règles de consultation
+  uniformes pour les leçons qu'il vérifie.** Le user-agent nomme désormais
+  l'outil, sa version et sa page : `dsoxlab-doc-url-check/0.13.11
+  (+https://www.stephane-robert.info/docs/dsoxlab/)`, et toutes les requêtes
+  d'une exécution portent le même identifiant `X-Dsoxlab-Run`. Le contrôle
+  n'envoie que des `HEAD`, 5 requêtes par seconde au plus, une à la fois, et 150
+  URL distinctes au plus par exécution ; les suivantes sont listées comme non
+  vérifiées.
+- **Un `GET` ne part plus qu'après un `405`**, et ce repli est signalé. Un `403`
+  ne déclenche plus de `GET`.
+
+### Corrigé
+
+- **Une requête bloquée par la protection du site n'est plus annoncée comme un
+  lien cassé.** Un `403`, ou un `202` qui porte `x-amzn-waf-action: challenge`,
+  dit désormais « bloqué par la protection du site » et n'est pas réessayé. Un
+  `429` respecte `Retry-After`, puis attend un peu plus à chaque fois, trois
+  tentatives au plus. Ces cas sont listés avec les URL injoignables et ne font
+  pas échouer la commande : ils ne disent rien du lab.
+- **Les libellés des barres de progression suivent la langue de l'interface.**
+  `check` affichait `Collecte des tests…` sous `DSOXLAB_LANG=en`, et une
+  session française lisait `Running setup.yaml…`, `Terraform init…` et
+  `Planning…`. Ces libellés passent désormais par les tables de traduction, et
+  le garde-fou i18n les contrôle.
+
 ## [0.13.10] - 2026-12-18
 
 ### Corrigé

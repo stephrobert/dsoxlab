@@ -841,6 +841,10 @@ STRINGS: dict[str, str] = {
     "terraform_target":    "Terraform target: {hosts} ({count} resources)",
 
     # ── progress bars ────────────────────────────────────────────────────────
+    "progress_collecting":     "Collecting tests…",
+    "progress_playbook_running": "Running {playbook}…",
+    "progress_tf_init":        "Terraform init…",
+    "progress_planning":       "Planning…",
     "progress_tests_running":  "Tests: {lab_id}",
     "progress_tests_done":     "Tests {lab_id} finished",
     "progress_ansible_task":   "Task: {task}",
@@ -1552,11 +1556,12 @@ silent.
         "\n[bold red]Guides answering with an error:[/bold red]",
     "doc_url_unreachable_ligne": "{lab}: {url} ({raison})",
     "doc_url_unreachable_header":
-        "\n[bold yellow]Guides that could not be reached:[/bold yellow]",
+        "\n[bold yellow]Guides that could not be checked normally:[/bold yellow]",
     "doc_url_unreachable_note":
-        "Not counted as a failure: after three attempts, this says the network "
-        "did not answer, not that the lab is wrong. A page that answers 404 is "
-        "listed above instead, and does fail the check.",
+        "Not counted as a failure: the network did not answer, the site's "
+        "protection or rate limit stopped the request, or the run limit was "
+        "reached. None of this says the lab is wrong. A page that answers 404 "
+        "is listed above instead, and does fail the check.",
     "checking_doc_urls":
         "Checking doc_url for {count} lab(s)…",
     "metadata_issues_header": "\n[bold red]Metadata issues:[/bold red]",
@@ -1739,6 +1744,10 @@ silent.
     "content_doc_url_scheme": "unexpected scheme: {scheme}",
     "content_doc_url_unreachable": "unreachable: {error}",
     "content_doc_url_status": "HTTP {code}",
+    "content_doc_url_blocked": "blocked by the site's protection (HTTP {code}), not a broken link",
+    "content_doc_url_rate_limited": "rate-limited by the site (HTTP {code}) after three attempts",
+    "content_doc_url_head_refused": "the site refuses HEAD (HTTP 405); the page answered in GET",
+    "content_doc_url_not_checked": "not checked: the limit of {max} URLs per run was reached",
 
     # ── contract fields the engine cannot read (models/) ─────────────────────
     # Levées par la lecture d'un meta.yml, qui s'affiche. La CLI encadre ces

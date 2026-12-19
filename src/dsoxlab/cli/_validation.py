@@ -109,7 +109,7 @@ def _run_check_with_progress(
         transient=False,
         console=console,
     ) as progress:
-        task = progress.add_task("Collecte des tests…", total=None)
+        task = progress.add_task(_("progress_collecting"), total=None)
         state["task_id"] = task
 
         def on_event(event: dict[str, Any]) -> None:

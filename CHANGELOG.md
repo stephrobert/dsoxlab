@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.11] - 2026-12-19
+
+### Changed
+
+- **`validate-structure --check-urls` follows uniform consultation rules for
+  the lessons it checks.** The user-agent now names the tool, its version and
+  its page: `dsoxlab-doc-url-check/0.13.11
+  (+https://www.stephane-robert.info/docs/dsoxlab/)`, and every request of a
+  run carries the same `X-Dsoxlab-Run` identifier. The check sends `HEAD` only,
+  at most 5 requests per second, one at a time, and at most 150 distinct URLs
+  per run; the URLs beyond that are listed as not checked.
+- **A `GET` is sent only after a `405`**, and that fallback is reported. A
+  `403` no longer triggers a `GET`.
+
+### Fixed
+
+- **A request blocked by the site's protection is no longer reported as a
+  broken link.** A `403`, or a `202` carrying `x-amzn-waf-action: challenge`,
+  now says "blocked by the site's protection" and is not retried. A `429`
+  honours `Retry-After`, then waits longer each time, three attempts at most.
+  These cases are listed with the unreachable URLs and do not fail the command:
+  they say nothing about the lab.
+- **Progress bar labels follow the interface language.** `check` showed
+  `Collecte des tests…` under `DSOXLAB_LANG=en`, and a French session read
+  `Running setup.yaml…`, `Terraform init…` and `Planning…`. These labels now go
+  through the translation tables, and the i18n guard checks them.
+
 ## [0.13.10] - 2026-12-18
 
 ### Fixed

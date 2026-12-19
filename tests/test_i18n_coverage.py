@@ -129,7 +129,10 @@ MESSAGE_FUNCS = {"error", "info", "warn", "success"}
 
 #: Les verbes de sortie de Rich, Typer et Click, appelés sur un objet
 #: (`console.print`, `typer.echo`, `progress.console.print`…).
-SORTIE_FUNCS = {"print", "echo", "secho"}
+#: `add_task` compris : le libellé d'une barre de progression s'affiche tel
+#: quel. « Collecte des tests… » est ainsi sorti en français sous
+#: `DSOXLAB_LANG=en`, dans la capture d'un `check` de la 0.13.10.
+SORTIE_FUNCS = {"print", "echo", "secho", "add_task"}
 
 #: `typer.Exit` et `SystemExit` portent un code de sortie, jamais un message :
 #: les inclure ferait crier le garde-fou sur chaque sortie propre de la CLI.
@@ -364,6 +367,12 @@ def test_il_mord_sur_un_verbe_de_sortie() -> None:
     assert _analyse('console.print("Aucun lab trouvé")')
     assert _analyse('progress.console.print(f"  Tâche échouée : {t}")')
     assert not _analyse('console.print(_("no_labs_found"))')
+
+
+def test_il_mord_sur_un_libelle_de_barre() -> None:
+    assert _analyse('progress.add_task("Collecte des tests…", total=None)')
+    assert _analyse('progress.add_task(f"Exécution du playbook {nom}…", total=None)')
+    assert not _analyse('progress.add_task(_("progress_collecting"), total=None)')
 
 
 def test_il_laisse_passer_la_mise_en_forme() -> None:
