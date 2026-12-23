@@ -306,6 +306,10 @@ def test_apply_refuse_de_partir_sans_firmware(
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "etat"))
     monkeypatch.setattr(terraform.libvirt, "efi_loader", lambda: None)
+    # Le sujet est le firmware, pas Terraform. Ce test passait sans binaire
+    # terraform tant que `is_available()` rendait toujours vrai (issue #522) :
+    # la présence de Terraform se simule donc ici, comme celle du firmware.
+    monkeypatch.setattr(terraform, "is_available", lambda: True)
 
     with pytest.raises(terraform.EfiLoaderUnavailable):
         terraform.apply(_meta_kvm(tmp_path))
