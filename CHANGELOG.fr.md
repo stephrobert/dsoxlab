@@ -9,6 +9,25 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.12] - 2026-12-23
+
+### Corrigé
+
+- **La commande Terraform de `doctor` fonctionne sur une Debian minimale**
+  (#521). Elle appelait `wget`, `gpg` et `lsb_release`, absents d'une Debian 13
+  neuve. La ligne du dépôt s'écrivait alors sans nom de version, et tout
+  `apt update` suivant échouait sur `Malformed entry 1 in list file
+  /etc/apt/sources.list.d/hashicorp.list`. La commande installe maintenant
+  `curl` et `gpg` d'abord, et lit le nom de version dans `/etc/os-release`.
+  Jouée pour de vrai dans un conteneur `debian:13`, elle installe Terraform.
+  `docs/learner.fr.md` reprend les mêmes lignes.
+- **Un Terraform absent est de nouveau détecté** (#522). `instructor bootstrap`
+  affichait `terraform : OK` sans Terraform, et `provision` s'arrêtait sur une
+  erreur brute, `[Errno 2] No such file or directory: 'terraform'`. Depuis la
+  0.1.77, `run_command(check=False)` ne lève plus quand le binaire manque, et
+  la détection attendait toujours une exception. `provision` dit maintenant
+  que Terraform manque et où l'installer.
+
 ## [0.13.11] - 2026-12-19
 
 ### Modifié

@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.12] - 2026-12-23
+
+### Fixed
+
+- **`doctor`'s Terraform command works on a minimal Debian** (#521). It called
+  `wget`, `gpg` and `lsb_release`, none of which a fresh Debian 13 has. The
+  repository line was then written without a release name, and every later
+  `apt update` failed on `Malformed entry 1 in list file
+  /etc/apt/sources.list.d/hashicorp.list`. The command now installs `curl` and
+  `gpg` first and reads the release name from `/etc/os-release`. Played for
+  real in a `debian:13` container, it installs Terraform. `docs/learner.md`
+  shows the same lines.
+- **A missing Terraform is detected again** (#522). `instructor bootstrap`
+  printed `terraform: OK` without Terraform, and `provision` stopped on a raw
+  `[Errno 2] No such file or directory: 'terraform'`. Since 0.1.77,
+  `run_command(check=False)` no longer raises when the binary is missing, and
+  the detection still waited for an exception. `provision` now says that
+  Terraform is missing and where to install it.
+
 ## [0.13.11] - 2026-12-19
 
 ### Changed
