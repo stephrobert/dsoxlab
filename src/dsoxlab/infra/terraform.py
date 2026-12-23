@@ -104,10 +104,15 @@ class ProvisionResult:
 
 
 def is_available() -> bool:
-    """Retourne True si la CLI ``terraform`` est dans le PATH."""
+    """Retourne True si la CLI ``terraform`` est dans le PATH et répond.
+
+    ``run_command(check=False)`` ne lève plus quand le binaire manque (0.1.77) :
+    il rend un résultat en échec. Attendre une exception rendait donc toujours
+    vrai, et ``instructor bootstrap`` affichait « terraform : OK » sans
+    Terraform (issue #522).
+    """
     try:
-        run_command(["terraform", "version"], check=False)
-        return True
+        return run_command(["terraform", "version"], check=False).ok
     except (CommandError, FileNotFoundError):
         return False
 
