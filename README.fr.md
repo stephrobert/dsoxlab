@@ -180,7 +180,7 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 | Catalogue | Labs | Ce qu'il enseigne |
 |---|---:|---|
 | [`kubernetes-dsoxlab-training`](https://github.com/stephrobert/kubernetes-dsoxlab-training) | 171 | Kubernetes sur cluster kubeadm, pour CKA, CKAD et CKS |
-| [`ansible-training`](https://github.com/stephrobert/ansible-training) | 113 | Ansible, du premier playbook aux collections |
+| [`ansible-training`](https://github.com/stephrobert/ansible-training) | 114 | Ansible, du premier playbook aux collections |
 | [`terraform-dsoxlab-training`](https://github.com/stephrobert/terraform-dsoxlab-training) | 105 | Terraform et l'infrastructure as code |
 | [`containers-dsoxlab-training`](https://github.com/stephrobert/containers-dsoxlab-training) | 102 | Les conteneurs, Docker, Compose et Swarm |
 | [`linux-dsoxlab-training`](https://github.com/stephrobert/linux-dsoxlab-training) | 89 | Administration Linux, RHCSA et LFCS |
@@ -200,7 +200,7 @@ leurs sujets : chacun déclare tout dans son propre `meta.yml` et ses
 | [`cicd-dsoxlab-training`](https://github.com/stephrobert/cicd-dsoxlab-training) | 5 | Les pipelines CI/CD, sur une forge locale et sans compte en ligne |
 | [`github-actions-training`](https://github.com/stephrobert/github-actions-training) | 1 | GitHub Actions, des workflows rejoués en local |
 
-_818 labs dans 20 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
+_819 labs dans 20 catalogues, comptés sur les dépôts publiés (`labs/**/lab.yaml` de leur branche par défaut). Cette table est générée par `scripts/gen-catalogues.py` depuis `src/dsoxlab/templates/catalogues.yml`, le manifeste que lit `dsoxlab catalog list` ; aucun chiffre n'y est écrit à la main._
 
 <!-- CATALOGUES:END -->
 
