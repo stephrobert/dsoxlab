@@ -63,6 +63,9 @@ def cause_d_echec(sortie: str) -> str:
     qu'a coûté la première préparation d'épreuve (issue #298). Rend une chaîne
     vide si la sortie ne nomme aucun échec, jamais une supposition.
     """
+    # Sur un terminal en couleur, Ansible colore la ligne « fatal: » : sans ce
+    # retrait, l'ancre ^fatal ne la trouvait plus et la cause disparaissait.
+    sortie = re.sub(r"\x1b\[[0-9;]*m", "", sortie)
     fatal = None
     for m in re.finditer(r"^fatal: \[[^\]]+\]: [A-Z]+! => (.*)$", sortie, re.MULTILINE):
         fatal = m

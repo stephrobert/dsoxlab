@@ -9,6 +9,25 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.13] - 2026-12-26
+
+### Corrigé
+
+- **Plus de `Warning: Permanently added` à chaque connexion à une machine de
+  lab** (#532). Les machines de lab sont recréées à chaque cycle : dsoxlab ne
+  garde donc pas leur clé (`UserKnownHostsFile /dev/null`), et OpenSSH
+  affichait l'avertissement à chaque `ssh`, pas seulement au premier. Le
+  `ssh_config` généré (et le fragment de `~/.ssh/config.d` qui le recopie),
+  `dsoxlab ssh` et la session ouverte sur un hôte de rôle posent maintenant
+  `LogLevel ERROR`. Les vraies erreurs restent affichées : mesuré sur une
+  machine de lab, une clé refusée affiche toujours
+  `Permission denied (publickey,…)` et un port injoignable `No route to host`.
+- **Un `setup.yaml` en échec d'un lab shell nomme de nouveau sa tâche sur un
+  terminal en couleur.** Ansible colore la ligne `fatal:` quand `TERM` le
+  permet, et l'extraction ancrée sur `^fatal:` ne la trouvait plus :
+  l'apprenant ne lisait que `setup.yaml a échoué (rc=2)`. Les codes de couleur
+  sont maintenant retirés d'abord.
+
 ## [0.13.12] - 2026-12-23
 
 ### Corrigé
