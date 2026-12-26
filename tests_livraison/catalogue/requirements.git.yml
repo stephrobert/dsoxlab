@@ -1,0 +1,7 @@
+# Repli de requirements.yml quand Galaxy ne répond pas (dsoxlab#538) :
+# `doctor --fix` ne le joue que si l'installation depuis Galaxy échoue.
+# Chaque collection et ses dépendances, par leur dépôt Git, sur le même tag.
+collections:
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: "2.1.0"

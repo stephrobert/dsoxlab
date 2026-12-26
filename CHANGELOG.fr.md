@@ -13,6 +13,17 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ### Corrigé
 
+- **`doctor --fix` installe les collections Ansible d'un catalogue même quand
+  Galaxy est en panne** (#538). Le 2026-12-26, galaxy.ansible.com répondait 503,
+  et `ansible-galaxy collection install -r requirements.yml` échouait : un poste
+  neuf ne pouvait jouer aucun lab `vm`. Un catalogue peut désormais fournir un
+  `requirements.git.yml` à côté de son `requirements.yml`, au même format,
+  chaque collection et ses dépendances prises sur leur dépôt Git, sur un tag.
+  `doctor --fix` ne le joue que si l'installation depuis Galaxy échoue, et il le
+  dit. Mesuré pendant la panne : `ansible.posix` s'installe depuis Git, et le
+  contrôle passe de l'échec au vert. Une dépendance laissée au nom seul est
+  encore cherchée sur Galaxy : elle doit donc figurer aussi. Le catalogue du
+  test de livraison déclare ce repli.
 - **Les noms des machines du lab se résolvent pour tous les outils du poste,
   plus seulement pour `ssh`** (#535). Sur un poste équipé par dsoxlab seul,
   `ssh web1.lab` marchait grâce au fragment `~/.ssh/config.d`, mais

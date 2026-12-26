@@ -48,6 +48,12 @@ _MODULE = re.compile(r"^\s+([a-z0-9_]+)\.([a-z0-9_]+)\.[a-z0-9_]+:\s*$", re.MULT
 #: La convention Ansible, à la racine du catalogue.
 _REQUIREMENTS = "requirements.yml"
 
+#: Le repli du catalogue quand Galaxy ne répond pas (issue #538) : le même
+#: format, chaque collection ET ses dépendances déclarées par leur dépôt Git.
+#: Mesuré pendant la panne du 2026-12-26 : une dépendance laissée au nom seul
+#: est cherchée sur Galaxy, et l'installation échoue quand même.
+_REQUIREMENTS_GIT = "requirements.git.yml"
+
 #: Au-delà, on cesse de lire : un catalogue aux centaines de playbooks ne doit
 #: pas rallonger `doctor` de plusieurs secondes. La limite est haute devant les
 #: 176 playbooks du plus gros catalogue mesuré.
@@ -67,6 +73,9 @@ class BesoinsEnCollections:
     #: Le `requirements.yml` du catalogue, s'il en a un. Sa présence change le
     #: geste de réparation : lui seul porte les bornes de version.
     declaration: Path | None = None
+    #: Le `requirements.git.yml` du catalogue, joué si Galaxy échoue. Il ne
+    #: compte qu'à côté d'une déclaration : seul, il n'a rien à remplacer.
+    repli: Path | None = None
 
     @property
     def manquantes(self) -> list[str]:
@@ -184,11 +193,22 @@ def geste_d_installation(besoins: BesoinsEnCollections) -> list[str]:
     return [commande_ansible_galaxy(), "collection", "install", *besoins.manquantes]
 
 
+def geste_de_repli(besoins: BesoinsEnCollections) -> list[str] | None:
+    """La commande qui installe depuis les dépôts Git, si le catalogue en déclare."""
+    if besoins.declaration is None or besoins.repli is None:
+        return None
+    return [
+        commande_ansible_galaxy(), "collection", "install", "-r", str(besoins.repli),
+    ]
+
+
 def mesurer(racine: Path) -> BesoinsEnCollections:
     """Confronte ce que le catalogue exige à ce qui est installé."""
     declarees = collections_declarees(racine)
     exigees = {**collections_appelees(racine), **declarees}
     declaration = racine / _REQUIREMENTS if declarees else None
+    fichier_repli = racine / _REQUIREMENTS_GIT
+    repli = fichier_repli if declaration and fichier_repli.is_file() else None
     if not exigees:
         # Rien à vérifier : on n'interroge pas ansible-galaxy pour rien, et le
         # contrôle restera vert sans avoir eu besoin de lui.
@@ -196,8 +216,9 @@ def mesurer(racine: Path) -> BesoinsEnCollections:
     installees = collections_installees()
     if installees is None:
         return BesoinsEnCollections(
-            exigees=exigees, mesurable=False, declaration=declaration
+            exigees=exigees, mesurable=False, declaration=declaration, repli=repli
         )
     return BesoinsEnCollections(
-        exigees=exigees, installees=installees, declaration=declaration
+        exigees=exigees, installees=installees, declaration=declaration,
+        repli=repli,
     )

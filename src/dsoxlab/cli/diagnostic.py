@@ -639,6 +639,20 @@ def _bloc_root(etapes: list[Etape]) -> None:
 
 
 def _executer_correctif(correctif: Fix) -> int:
+    """Joue le correctif, puis son repli s'il échoue et que le catalogue en déclare un.
+
+    Le repli sert l'installation des collections quand Galaxy est en panne
+    (#538). Il se dit avant de partir : l'échec qui précède est déjà à l'écran,
+    et sans cette ligne l'utilisateur croirait que tout s'est arrêté là.
+    """
+    code = _jouer_les_commandes(correctif.commands)
+    if code == 0 or not correctif.repli:
+        return code
+    warn(_("fix_repli", code=code))
+    return _jouer_les_commandes(correctif.repli)
+
+
+def _jouer_les_commandes(commandes: tuple[tuple[str, ...], ...]) -> int:
     """Joue les commandes d'un correctif, dans l'ordre, sans shell.
 
     Chaque argv part tel quel à ``run_command`` : aucun token n'est redécoupé
@@ -648,7 +662,7 @@ def _executer_correctif(correctif: Fix) -> int:
     La sortie capturée est rejouée sur les flux d'origine : l'utilisateur
     voit ce qu'apt ou systemctl ont dit, en particulier quand ça a raté.
     """
-    for commande in correctif.commands:
+    for commande in commandes:
         try:
             resultat = run_command(list(commande), check=False, timeout=900)
         except CommandError as exc:
