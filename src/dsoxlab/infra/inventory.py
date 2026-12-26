@@ -309,6 +309,9 @@ def write_ssh_config(
             lines.append("  IdentitiesOnly yes")
         lines.append("  StrictHostKeyChecking no")
         lines.append("  UserKnownHostsFile /dev/null")
+        # La clé n'étant jamais retenue, ssh annoncerait « Permanently added »
+        # à chaque connexion. ERROR garde les vraies erreurs (issue #532).
+        lines.append("  LogLevel ERROR")
         # Extrait le ProxyCommand des ansible_ssh_common_args.
         m = re.search(r"-o ProxyCommand=(?:'([^']*)'|\"([^\"]*)\")", extra)
         if m:

@@ -9,6 +9,20 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.13] - 2026-12-26
+
+### Corrigé
+
+- **Plus de `Warning: Permanently added` à chaque connexion à une machine de
+  lab** (#532). Les machines de lab sont recréées à chaque cycle : dsoxlab ne
+  garde donc pas leur clé (`UserKnownHostsFile /dev/null`), et OpenSSH
+  affichait l'avertissement à chaque `ssh`, pas seulement au premier. Le
+  `ssh_config` généré (et le fragment de `~/.ssh/config.d` qui le recopie),
+  `dsoxlab ssh` et la session ouverte sur un hôte de rôle posent maintenant
+  `LogLevel ERROR`. Les vraies erreurs restent affichées : mesuré sur une
+  machine de lab, une clé refusée affiche toujours
+  `Permission denied (publickey,…)` et un port injoignable `No route to host`.
+
 ## [0.13.12] - 2026-12-23
 
 ### Corrigé

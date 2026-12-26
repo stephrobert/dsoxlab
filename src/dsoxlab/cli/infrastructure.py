@@ -645,6 +645,7 @@ def ssh_cmd(
         "-F", "/dev/null",
         "-o", "StrictHostKeyChecking=no",
         "-o", "UserKnownHostsFile=/dev/null",
+        "-o", "LogLevel=ERROR",  # issue #532
         "-i", str(ssh_key),
     ]
     if bastion:
@@ -658,7 +659,7 @@ def ssh_cmd(
                 f"ProxyCommand=ssh -F /dev/null -W %h:%p "
                 f"-i {ssh_key} "
                 f"-o StrictHostKeyChecking=no "
-                f"-o UserKnownHostsFile=/dev/null "
+                f"-o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "
                 f"{bastion['user']}@{proxy_target}"
             ),
         ]
