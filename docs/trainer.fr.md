@@ -175,6 +175,28 @@ le socle, si bien que le `provision` suivant le repose.
 
 Champ par champ : [le contrat v1](./contract-v1.fr.md#infrabootstrap--le-socle-du-catalogue).
 
+## Les collections Ansible, et un repli si Galaxy est en panne
+
+Les collections qu'appellent les playbooks du catalogue se déclarent dans un
+`requirements.yml` à sa racine, au format d'`ansible-galaxy`. `doctor` le lit, et
+`doctor --fix` l'installe avec `ansible-galaxy collection install -r`.
+
+Quand galaxy.ansible.com ne répond pas, cette installation échoue, et un poste
+neuf ne peut jouer aucun lab `vm`. Le catalogue peut déclarer un repli : un
+`requirements.git.yml` au même format, où chaque collection **et chacune de ses
+dépendances** est prise sur son dépôt Git, sur un tag :
+
+```yaml
+collections:
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: "2.2.2"
+```
+
+`doctor --fix` ne le joue que si l'installation depuis Galaxy échoue, et il le
+dit. Une dépendance laissée au nom seul est cherchée sur Galaxy, et le repli
+échoue avec elle : c'est pourquoi elle doit figurer dans le fichier.
+
 ## Choisir un provider
 
 Première règle qui s'applique : `DSOXLAB_PROVIDER` dans l'environnement, puis

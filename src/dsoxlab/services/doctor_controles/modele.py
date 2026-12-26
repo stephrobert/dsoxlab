@@ -84,11 +84,14 @@ class Fix:
 
     commands: tuple[tuple[str, ...], ...]
     kind: FixKind = FixKind.AUTOMATIC
+    #: Joué seulement si ``commands`` échoue, dans le même ordre et sans shell.
+    #: Sert l'installation des collections quand Galaxy est en panne (#538).
+    repli: tuple[tuple[str, ...], ...] = ()
 
     @property
     def requires_sudo(self) -> bool:
         """Au moins une des commandes s'exécute par ``sudo``."""
-        return any(cmd and cmd[0] == "sudo" for cmd in self.commands)
+        return any(cmd and cmd[0] == "sudo" for cmd in (*self.commands, *self.repli))
 
     @property
     def display(self) -> str:
@@ -101,9 +104,17 @@ class Fix:
         return " && ".join(shlex.join(cmd) for cmd in self.commands)
 
 
-def _fix(*commands: Sequence[str], kind: FixKind = FixKind.AUTOMATIC) -> Fix:
+def _fix(
+    *commands: Sequence[str],
+    kind: FixKind = FixKind.AUTOMATIC,
+    repli: Sequence[Sequence[str]] = (),
+) -> Fix:
     """Un correctif, écrit en listes de tokens sans cérémonie de tuples."""
-    return Fix(commands=tuple(tuple(cmd) for cmd in commands), kind=kind)
+    return Fix(
+        commands=tuple(tuple(cmd) for cmd in commands),
+        kind=kind,
+        repli=tuple(tuple(cmd) for cmd in repli),
+    )
 
 
 def _installer(apt: Sequence[str], dnf: Sequence[str]) -> list[str]:

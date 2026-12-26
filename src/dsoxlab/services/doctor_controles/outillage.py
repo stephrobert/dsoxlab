@@ -130,9 +130,12 @@ def _check_collections(root: Path) -> Check:
     diagnostic doit dire à sa place, et il le dit en lisant le catalogue : pas
     de liste écrite ici, donc rien de spécifique à un domaine.
     """
-    from ..collections_ansible import geste_d_installation, mesurer
+    from ..collections_ansible import geste_d_installation, geste_de_repli, mesurer
 
     besoins = mesurer(root)
+    # Le repli Git du catalogue, joué par `--fix` si Galaxy échoue (#538).
+    geste_repli = geste_de_repli(besoins)
+    repli = [geste_repli] if geste_repli else []
     if not besoins.exigees:
         return _check("collections", True, _("detail_collections_aucune"))
     if not besoins.mesurable:
@@ -152,7 +155,7 @@ def _check_collections(root: Path) -> Check:
                 # alors tout ce que le catalogue exige, ou son requirements.yml.
                 fix=_fix(geste_d_installation(besoins) if besoins.declaration else
                          [ansible_infra.commande_ansible_galaxy(), "collection", "install",
-                          *sorted(besoins.exigees)]),
+                          *sorted(besoins.exigees)], repli=repli),
             )
         return _check(
             "collections", False, _("detail_collections_non_mesure"),
@@ -175,7 +178,7 @@ def _check_collections(root: Path) -> Check:
     return _check(
         "collections", False,
         _(cle, names=", ".join(manquantes), file=besoins.exigees[manquantes[0]]),
-        fix=_fix(geste_d_installation(besoins)),
+        fix=_fix(geste_d_installation(besoins), repli=repli),
     )
 
 

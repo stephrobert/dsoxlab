@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`doctor --fix` installs a catalog's Ansible collections even when Galaxy
+  is down** (#538). On 2026-12-26 galaxy.ansible.com answered 503, and
+  `ansible-galaxy collection install -r requirements.yml` failed: a fresh
+  workstation could not play any `vm` lab. A catalog can now ship a
+  `requirements.git.yml` next to its `requirements.yml`, in the same format,
+  each collection and its dependencies taken from their Git repository on a
+  tag. `doctor --fix` plays it only when the Galaxy install fails, and says so.
+  Measured during the outage: `ansible.posix` installed from Git, and the
+  check went from failed to ok. A dependency left as a bare name is still
+  looked up on Galaxy, so it must be listed too. The delivery-test catalog
+  declares this fallback.
 - **Lab machine names now resolve for every tool on the workstation, not only
   `ssh`** (#535). On a workstation set up by dsoxlab alone, `ssh web1.lab`
   worked through the `~/.ssh/config.d` fragment, but `curl -I http://web1.lab`

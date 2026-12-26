@@ -170,6 +170,28 @@ the next `provision` lays it down again.
 
 Field by field: [the v1 contract](./contract-v1.md#infrabootstrap--the-catalogues-foundation).
 
+## Ansible collections, and a fallback when Galaxy is down
+
+The collections called by the catalog's playbooks are declared in a
+`requirements.yml` at its root, in the `ansible-galaxy` format. `doctor` reads
+it, and `doctor --fix` installs it with `ansible-galaxy collection install -r`.
+
+When galaxy.ansible.com does not answer, that install fails, and a fresh
+workstation cannot play any `vm` lab. The catalog can declare a fallback: a
+`requirements.git.yml` in the same format, where each collection **and each of
+its dependencies** comes from its Git repository, on a tag:
+
+```yaml
+collections:
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: "2.2.2"
+```
+
+`doctor --fix` plays it only when the install from Galaxy fails, and says so. A
+dependency left as a bare name is looked up on Galaxy, and the fallback fails
+with it: that is why it must be listed in the file.
+
 ## Choosing a provider
 
 First rule that matches wins: `DSOXLAB_PROVIDER` in the environment, then

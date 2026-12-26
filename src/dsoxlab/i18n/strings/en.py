@@ -2118,6 +2118,7 @@ silent.
     "fix_etape_ok": '{step}. {label}: done, checked again.',
     "fix_playbook_ko_etapes_ok": 'The workstation playbook failed (code {code}), although every step above checks out: one of its other tasks broke. Its output is above.',
     "fix_etape_ko": '{step}. {label}: failed (code {code}).',
+    "fix_repli": "The command failed (code {code}): trying the fallback declared by the catalog.",
     "fix_etape_non_verifiee": '{step}. {label}: the command succeeded, but the check is still not green.',
     "fix_arret": 'Stopped. Remaining steps: {steps}. Fix the cause, then run again: dsoxlab doctor --fix',
     "fix_bloc_root": 'Paste these sudo steps in a terminal, in this order:',

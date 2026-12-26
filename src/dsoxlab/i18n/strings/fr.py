@@ -2167,6 +2167,7 @@ hors ligne, elle se tait.
     "fix_etape_ok": '{step}. {label} : fait, revérifié.',
     "fix_playbook_ko_etapes_ok": 'Le playbook du poste a échoué (code {code}), alors que chaque étape ci-dessus est en place : une autre de ses tâches a cassé. Sa sortie est au-dessus.',
     "fix_etape_ko": '{step}. {label} : échec (code {code}).',
+    "fix_repli": "La commande a échoué (code {code}) : dsoxlab essaie le repli déclaré par le catalogue.",
     "fix_etape_non_verifiee": "{step}. {label} : la commande a réussi, mais le contrôle n'est toujours pas vert.",
     "fix_arret": 'Arrêt. Restent les étapes : {steps}. Corrigez la cause, puis relancez : dsoxlab doctor --fix',
     "fix_bloc_root": 'Collez ces étapes avec sudo dans un terminal, dans cet ordre :',
