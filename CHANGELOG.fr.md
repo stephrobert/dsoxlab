@@ -22,6 +22,11 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
   `LogLevel ERROR`. Les vraies erreurs restent affichées : mesuré sur une
   machine de lab, une clé refusée affiche toujours
   `Permission denied (publickey,…)` et un port injoignable `No route to host`.
+- **Un `setup.yaml` en échec d'un lab shell nomme de nouveau sa tâche sur un
+  terminal en couleur.** Ansible colore la ligne `fatal:` quand `TERM` le
+  permet, et l'extraction ancrée sur `^fatal:` ne la trouvait plus :
+  l'apprenant ne lisait que `setup.yaml a échoué (rc=2)`. Les codes de couleur
+  sont maintenant retirés d'abord.
 
 ## [0.13.12] - 2026-12-23
 

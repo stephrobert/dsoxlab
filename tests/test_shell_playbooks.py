@@ -179,6 +179,22 @@ def test_the_failure_names_the_failing_task_and_its_message() -> None:
     assert shell_module.cause_d_echec("PLAY RECAP\nok=3") == ""
 
 
+def test_the_failure_is_found_in_a_coloured_output() -> None:
+    """Sur un terminal en couleur, Ansible colore la ligne ``fatal:`` (mesuré
+    avec ansible-core 2.19.15 et TERM=xterm-256color). La cause doit rester
+    lisible, sans les codes de couleur."""
+    sortie = (
+        "TASK [Refuse on purpose] ****\n"
+        "\x1b[0;31m[ERROR]: Task failed: Action failed: the store is unreachable\x1b[0m\n"
+        '\x1b[0;31mfatal: [localhost]: FAILED! => {"changed": false, "msg": "the store is unreachable"}\x1b[0m\n'
+        "PLAY RECAP ****\n"
+    )
+    cause = shell_module.cause_d_echec(sortie)
+    assert "Refuse on purpose" in cause
+    assert "the store is unreachable" in cause
+    assert "\x1b" not in cause
+
+
 @pytest.mark.skipif(not ansible_infra.is_available(), reason="ansible-runner or ansible-playbook absent")
 def test_a_real_failing_setup_reports_its_task(tmp_path) -> None:
     lab_dir = _catalogue(tmp_path)

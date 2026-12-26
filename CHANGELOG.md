@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LogLevel ERROR`. Real errors stay visible: measured on a lab machine, a
   refused key still prints `Permission denied (publickey,…)` and an
   unreachable port `No route to host`.
+- **A failed `setup.yaml` of a shell lab names its task again on a colour
+  terminal.** Ansible colours the `fatal:` line when `TERM` allows it, and the
+  extraction anchored on `^fatal:` no longer found it: the learner read only
+  `setup.yaml failed (rc=2)`. Colour codes are now stripped first.
 
 ## [0.13.12] - 2026-12-23
 
