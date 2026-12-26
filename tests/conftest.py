@@ -188,3 +188,19 @@ def catalogue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for variable in ("XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
         monkeypatch.setenv(variable, str(tmp_path / variable.lower()))
     return racine
+
+
+@pytest.fixture(autouse=True)
+def _etc_hosts_jetable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Aucun test n'écrit dans le vrai ``/etc/hosts`` (issue #535).
+
+    ``provision`` et ``destroy`` tiennent un bloc dans ce fichier, et passent par
+    ``sudo -n`` quand il est protégé. Or un runner CI a un ``sudo`` sans mot de
+    passe : un test qui provisionne pour de faux réécrirait le fichier du runner.
+    Le fichier est donc redirigé vers un fichier jetable, pour toute la suite.
+    """
+    from dsoxlab.infra import noms_hotes
+
+    faux = tmp_path / "etc-hosts"
+    faux.write_text("127.0.0.1 localhost\n", encoding="utf-8")
+    monkeypatch.setattr(noms_hotes, "FICHIER_HOSTS", faux)

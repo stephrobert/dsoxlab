@@ -149,13 +149,7 @@ def destroy(
     if not _handle_orphans_after_destroy(repo_meta, assume_yes=yes):
         raise typer.Exit(ExitCode.ORPHELINS_NON_RETIRES)
 
-    # Le fragment SSH pointe désormais des machines mortes : le laisser
-    # enverrait l'apprenant vers des adresses recyclées, ce qui est pire que
-    # pas de configuration du tout.
-    from ..infra.inventory import remove_user_ssh_config
-
-    if remove_user_ssh_config(repo_meta):
-        info(_("ssh_fragment_removed", repo=repo_meta.id))
+    _retirer_les_noms_des_machines(repo_meta)
 
     # Le socle du catalogue vivait sur ces machines : le marqueur qui dit
     # « déjà posé » n'a plus de sujet. Le laisser ferait sauter le socle au
@@ -271,6 +265,26 @@ def _retirer_les_hotes_optionnels(
     _oublier_la_provenance(repo_meta, provider, noms)
     success(_("destroy_optional_done", hosts=", ".join(noms)))
 
+
+
+def _retirer_les_noms_des_machines(repo_meta: RepoMetadata) -> None:
+    """Retire ce qui nomme les machines détruites : fragment SSH et bloc ``/etc/hosts``."""
+    # Le fragment SSH pointe désormais des machines mortes : le laisser
+    # enverrait l'apprenant vers des adresses recyclées, ce qui est pire que
+    # pas de configuration du tout.
+    from ..infra.inventory import remove_user_ssh_config
+
+    if remove_user_ssh_config(repo_meta):
+        info(_("ssh_fragment_removed", repo=repo_meta.id))
+
+    # Même raison pour les noms posés dans /etc/hosts (issue #535).
+    from ..infra.noms_hotes import FICHIER_HOSTS, retirer_noms
+
+    retrait = retirer_noms(repo_meta)
+    if retrait.erreur is not None:
+        warn(_("hosts_file_remove_failed", path=FICHIER_HOSTS, error=retrait.erreur))
+    elif retrait.modifie:
+        info(_("hosts_file_removed", repo=repo_meta.id, path=FICHIER_HOSTS))
 
 def _oublier_la_provenance(
     repo_meta: RepoMetadata, provider: str, host: list[str] | None

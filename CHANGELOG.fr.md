@@ -9,6 +9,24 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.14] - 2026-12-26
+
+### Corrigé
+
+- **Les noms des machines du lab se résolvent pour tous les outils du poste,
+  plus seulement pour `ssh`** (#535). Sur un poste équipé par dsoxlab seul,
+  `ssh web1.lab` marchait grâce au fragment `~/.ssh/config.d`, mais
+  `curl -I http://web1.lab` répondait `Could not resolve host`. `provision`
+  écrit désormais un bloc `# BEGIN dsoxlab <id-du-catalogue>` dans
+  `/etc/hosts`, réécrit à chaque `provision` et retiré par `destroy`, comme le
+  fragment SSH. Le fichier est écrit directement s'il est inscriptible, sinon
+  par `sudo tee` (`sudo -n` hors terminal, pour ne jamais rester bloqué sur une
+  demande de mot de passe). Un échec ne fait pas échouer le `provision` : il est
+  signalé, avec ce qu'il empêche. Une ligne hors du bloc qui donne une autre
+  adresse à l'un de ces noms est signalée aussi, la première ligne l'emportant.
+  Mesuré dans un conteneur Debian 13 avec un compte non root :
+  `getent hosts web1.lab` répond après `provision`, et plus après `destroy`.
+
 ## [0.13.13] - 2026-12-26
 
 ### Corrigé

@@ -302,6 +302,8 @@ def _ecrire_le_fragment_ssh(repo_meta: RepoMetadata) -> None:
     except (OSError, RuntimeError) as exc:
         # Un fragment manquant ne doit pas faire échouer un provision réussi.
         warn(_("ssh_fragment_failed", error=str(exc)))
+    else:
+        _ecrire_les_noms_dans_etc_hosts(inv, repo_meta)
 
     if not fragment.is_file():
         return
@@ -309,6 +311,24 @@ def _ecrire_le_fragment_ssh(repo_meta: RepoMetadata) -> None:
         info(_("ssh_fragment_written", path=fragment))
     else:
         warn(_("ssh_fragment_no_include", path=fragment))
+
+
+def _ecrire_les_noms_dans_etc_hosts(inv: dict[str, Any], repo_meta: RepoMetadata) -> None:
+    """Rend les noms des machines résolvables par tous les outils du poste (#535).
+
+    Le fragment SSH ne sert que `ssh` : sans ce bloc, `curl http://web1.lab`
+    répond « Could not resolve host ». Un échec ne fait pas échouer le
+    provision, qui a réussi : il se dit, avec ce qu'il empêche.
+    """
+    from ..infra.noms_hotes import FICHIER_HOSTS, ecrire_noms
+
+    resultat = ecrire_noms(inv, repo_meta)
+    if resultat.erreur is not None:
+        warn(_("hosts_file_failed", path=FICHIER_HOSTS, error=resultat.erreur))
+    elif resultat.modifie:
+        info(_("hosts_file_written", path=FICHIER_HOSTS))
+    for nom in resultat.conflits:
+        warn(_("hosts_file_conflict", name=nom, path=FICHIER_HOSTS))
 
 
 def _hotes_a_attendre(result: ProvisionResult, host: list[str] | None) -> list[str]:
