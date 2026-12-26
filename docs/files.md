@@ -49,6 +49,7 @@ must never be, and the public one is useless without it.
 | `~/.local/state/dsoxlab/catalogue-actif` | id of the active catalog, the one used without sitting in its directory | `XDG_STATE_HOME` |
 | `~/.local/state/dsoxlab/sessions/<portal>-<digest>.json` | portal session opened by `dsoxlab login`: the tokens that let `push` write to your account. Mode `0600`, one file per portal, removed by `dsoxlab logout` | `XDG_STATE_HOME` |
 | `~/.ssh/config.d/<catalog-id>.conf` | SSH fragment for the lab hosts, so `ssh`, `scp` and your IDE reach them by name | none |
+| `/etc/hosts`, block `# BEGIN dsoxlab <catalog-id>` | names and addresses of the lab hosts, so `curl`, `ping` and your browser resolve them too. Written by `provision` (through `sudo` when needed), removed by `destroy` | none |
 
 `<catalog-id>` is `repo.id` from the catalog's `meta.yml`. The lock falls back
 to the directory name plus a fingerprint of its absolute path when no `meta.yml`

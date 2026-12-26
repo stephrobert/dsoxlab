@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.14] - 2026-12-26
+
+### Fixed
+
+- **Lab machine names now resolve for every tool on the workstation, not only
+  `ssh`** (#535). On a workstation set up by dsoxlab alone, `ssh web1.lab`
+  worked through the `~/.ssh/config.d` fragment, but `curl -I http://web1.lab`
+  answered `Could not resolve host`. `provision` now writes a
+  `# BEGIN dsoxlab <catalog-id>` block into `/etc/hosts`, rewritten on each
+  `provision` and removed by `destroy`, like the SSH fragment. The file is
+  written directly when it is writable, otherwise through `sudo tee`
+  (`sudo -n` outside a terminal, so it never hangs on a password prompt). A
+  failure does not fail the `provision`: it is reported with what it prevents.
+  A line outside the block that gives one of these names another address is
+  reported too, since the first line wins. Measured in a Debian 13 container
+  as a non-root user: `getent hosts web1.lab` answers after `provision` and no
+  longer after `destroy`.
+
 ## [0.13.13] - 2026-12-26
 
 ### Fixed
