@@ -438,7 +438,9 @@ def test_les_collections_attendent_ansible_avec_leur_commande(
 ) -> None:
     """Le « ? ansible-galaxy n'a pas répondu » cachait la vraie cause."""
     (tmp_path / "requirements.yml").write_text(
-        "collections:\n  - name: community.general\n", encoding="utf-8",
+        "collections:\n  - name: https://github.com/ansible-collections/community.general.git\n"
+        "    type: git\n    version: cc761228a823927e5e9e85a6d8b0683aa0269ddd\n",
+        encoding="utf-8",
     )
     monkeypatch.setattr(doctor.ansible_infra, "has_ansible_playbook", lambda: False)
     monkeypatch.setattr("dsoxlab.services.collections_ansible.collections_installees", lambda: None)
@@ -448,7 +450,8 @@ def test_les_collections_attendent_ansible_avec_leur_commande(
     assert check.apres == "ansible"
     assert check.fix is not None
     assert check.fix.commands == (
-        ("ansible-galaxy", "collection", "install", "-r", str(tmp_path / "requirements.yml")),
+        ("ansible-galaxy", "collection", "install", "-r", str(tmp_path / "requirements.yml"),
+         "--no-deps"),
     )
 
 

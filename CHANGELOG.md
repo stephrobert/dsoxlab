@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.15] - 2026-12-28
+
+### Security
+
+- **dsoxlab no longer installs any Ansible collection from Galaxy.**
+  galaxy.ansible.com was compromised (attack dated 2026-12-07), and a
+  collection runs on the control node with the account's rights. `doctor --fix`
+  and `catalog add` used to propose `ansible-galaxy collection install
+  <names>`, or `-r requirements.yml` with Galaxy names: both fetched from
+  Galaxy. They now only play a `requirements.yml` whose every entry is a Git
+  source (`type: git`, exact commit), with `--no-deps`, so that dependencies
+  are not resolved on Galaxy either: the catalog lists them in the same file.
+  A file with a single Galaxy-style entry is never played; the check stays red,
+  names what is missing and says why. The former `requirements.git.yml`
+  fallback is still read until a catalog converts its `requirements.yml`. The
+  delivery-test catalog now declares `ansible.posix` 2.1.0 by its commit.
+
 ## [0.13.14] - 2026-12-26
 
 ### Fixed

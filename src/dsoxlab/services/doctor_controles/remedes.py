@@ -313,7 +313,7 @@ TABLE: dict[str, _Fabrique] = {
     "ansible": lambda s, v: Remede("ansible", ("uv tool install ansible-core",), root=False),
     "collections": lambda s, v: Remede(
         "collections",
-        (f"{commande_ansible_galaxy()} collection install -r {v.get('fichier', 'requirements.yml')}",),
+        (f"{commande_ansible_galaxy()} collection install -r {v.get('fichier', 'requirements.yml')} --no-deps",),
         root=False),
     "cle_ssh": _cle_ssh,
     "ssh_include": lambda s, v: Remede("ssh_include", (_INCLUDE_SSH,), root=False),

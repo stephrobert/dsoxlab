@@ -130,12 +130,12 @@ def _check_collections(root: Path) -> Check:
     diagnostic doit dire à sa place, et il le dit en lisant le catalogue : pas
     de liste écrite ici, donc rien de spécifique à un domaine.
     """
-    from ..collections_ansible import geste_d_installation, geste_de_repli, mesurer
+    from ..collections_ansible import geste_d_installation, mesurer
 
     besoins = mesurer(root)
-    # Le repli Git du catalogue, joué par `--fix` si Galaxy échoue (#538).
-    geste_repli = geste_de_repli(besoins)
-    repli = [geste_repli] if geste_repli else []
+    # Jamais depuis Galaxy (2026-12-28) : seul le fichier Git du catalogue se
+    # joue. Sans lui, le rouge reste, sans geste à proposer.
+    geste = geste_d_installation(besoins)
     if not besoins.exigees:
         return _check("collections", True, _("detail_collections_aucune"))
     if not besoins.mesurable:
@@ -151,11 +151,7 @@ def _check_collections(root: Path) -> Check:
                 "collections", False,
                 _("detail_collections_apres_ansible", count=len(besoins.exigees)),
                 forced_state=STATE_UNKNOWN, apres="ansible",
-                # `manquantes` est vide quand rien n'est mesuré : on installe
-                # alors tout ce que le catalogue exige, ou son requirements.yml.
-                fix=_fix(geste_d_installation(besoins) if besoins.declaration else
-                         [ansible_infra.commande_ansible_galaxy(), "collection", "install",
-                          *sorted(besoins.exigees)], repli=repli),
+                fix=_fix(geste) if geste else None,
             )
         return _check(
             "collections", False, _("detail_collections_non_mesure"),
@@ -175,11 +171,13 @@ def _check_collections(root: Path) -> Check:
         "detail_collections_manquantes" if len(manquantes) == 1
         else "detail_collections_manquantes_n"
     )
-    return _check(
-        "collections", False,
-        _(cle, names=", ".join(manquantes), file=besoins.exigees[manquantes[0]]),
-        fix=_fix(geste_d_installation(besoins), repli=repli),
-    )
+    detail = _(cle, names=", ".join(manquantes), file=besoins.exigees[manquantes[0]])
+    if geste is None:
+        return _check(
+            "collections", False,
+            f"{detail}. {_('detail_collections_sans_git')}",
+        )
+    return _check("collections", False, detail, fix=_fix(geste))
 
 
 def _check_ansible() -> Check:

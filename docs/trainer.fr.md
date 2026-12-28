@@ -175,27 +175,33 @@ le socle, si bien que le `provision` suivant le repose.
 
 Champ par champ : [le contrat v1](./contract-v1.fr.md#infrabootstrap--le-socle-du-catalogue).
 
-## Les collections Ansible, et un repli si Galaxy est en panne
+## Les collections Ansible : des sources Git seulement
 
 Les collections qu'appellent les playbooks du catalogue se déclarent dans un
-`requirements.yml` à sa racine, au format d'`ansible-galaxy`. `doctor` le lit, et
-`doctor --fix` l'installe avec `ansible-galaxy collection install -r`.
-
-Quand galaxy.ansible.com ne répond pas, cette installation échoue, et un poste
-neuf ne peut jouer aucun lab `vm`. Le catalogue peut déclarer un repli : un
-`requirements.git.yml` au même format, où chaque collection **et chacune de ses
-dépendances** est prise sur son dépôt Git, sur un tag :
+`requirements.yml` à sa racine, au format d'`ansible-galaxy`. Chaque entrée est
+une source Git, épinglée sur un commit exact, et les dépendances de la
+collection sont écrites dans le même fichier :
 
 ```yaml
 collections:
+  # ansible.posix 2.2.2, sans dépendance
   - name: https://github.com/ansible-collections/ansible.posix.git
     type: git
-    version: "2.2.2"
+    version: e98d9a0756458be1ac710988498000973889075c
 ```
 
-`doctor --fix` ne le joue que si l'installation depuis Galaxy échoue, et il le
-dit. Une dépendance laissée au nom seul est cherchée sur Galaxy, et le repli
-échoue avec elle : c'est pourquoi elle doit figurer dans le fichier.
+`doctor --fix` l'installe avec
+`ansible-galaxy collection install -r requirements.yml --no-deps`. dsoxlab
+n'installe jamais de collection depuis galaxy.ansible.com, compromis en décembre
+2026 : une collection s'exécute sur le control node avec les droits de votre
+compte. Sans `--no-deps`, `ansible-galaxy` résoudrait sur Galaxy les dépendances
+d'une collection Git, d'où les dépendances écrites à la main : elles figurent
+dans le champ `dependencies` du `galaxy.yml` de la collection.
+
+Un `requirements.yml` qui nomme une seule collection à la manière de Galaxy
+(`- name: community.general`) n'est jamais joué : `doctor` nomme ce qui manque
+et ne propose rien. L'ancien repli `requirements.git.yml` est encore lu tant que
+le `requirements.yml` n'a pas été converti.
 
 ## Choisir un provider
 

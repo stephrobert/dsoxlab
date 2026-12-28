@@ -170,27 +170,33 @@ the next `provision` lays it down again.
 
 Field by field: [the v1 contract](./contract-v1.md#infrabootstrap--the-catalogues-foundation).
 
-## Ansible collections, and a fallback when Galaxy is down
+## Ansible collections: Git sources only
 
 The collections called by the catalog's playbooks are declared in a
-`requirements.yml` at its root, in the `ansible-galaxy` format. `doctor` reads
-it, and `doctor --fix` installs it with `ansible-galaxy collection install -r`.
-
-When galaxy.ansible.com does not answer, that install fails, and a fresh
-workstation cannot play any `vm` lab. The catalog can declare a fallback: a
-`requirements.git.yml` in the same format, where each collection **and each of
-its dependencies** comes from its Git repository, on a tag:
+`requirements.yml` at its root, in the `ansible-galaxy` format. Every entry is a
+Git source, pinned to an exact commit, and the collection's dependencies are
+listed in the same file:
 
 ```yaml
 collections:
+  # ansible.posix 2.2.2, no dependency
   - name: https://github.com/ansible-collections/ansible.posix.git
     type: git
-    version: "2.2.2"
+    version: e98d9a0756458be1ac710988498000973889075c
 ```
 
-`doctor --fix` plays it only when the install from Galaxy fails, and says so. A
-dependency left as a bare name is looked up on Galaxy, and the fallback fails
-with it: that is why it must be listed in the file.
+`doctor --fix` installs it with
+`ansible-galaxy collection install -r requirements.yml --no-deps`. dsoxlab never
+installs a collection from galaxy.ansible.com, which was compromised in December
+2026: a collection runs on the control node with your account's rights. Without
+`--no-deps`, `ansible-galaxy` would resolve the dependencies of a Git collection
+on Galaxy, hence the dependencies listed by hand: they are in the
+`dependencies` field of the collection's `galaxy.yml`.
+
+A `requirements.yml` that names a single collection the Galaxy way
+(`- name: community.general`) is never played: `doctor` reports what is missing
+and proposes nothing. The former `requirements.git.yml` fallback is still read
+when the `requirements.yml` has not been converted yet.
 
 ## Choosing a provider
 

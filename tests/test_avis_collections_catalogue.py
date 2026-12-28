@@ -52,26 +52,31 @@ def test_le_geste_joue_la_declaration_du_catalogue(
     On interroge le geste, pas la sortie : lire un rendu Rich mesurerait le
     repli des colonnes, qui dépend de la largeur du terminal.
     """
-    _catalogue(tmp_path, declare="collections:\n  - name: community.general\n")
+    _catalogue(
+        tmp_path,
+        declare=(
+            "collections:\n  - name: https://github.com/ansible-collections/community.general.git\n"
+        "    type: git\n    version: cc761228a823927e5e9e85a6d8b0683aa0269ddd\n"
+        ),
+    )
 
     besoins = collections_ansible.mesurer(tmp_path)
 
     assert collections_ansible.geste_d_installation(besoins) == [
         "ansible-galaxy", "collection", "install",
-        "-r", str(tmp_path / "requirements.yml"),
+        "-r", str(tmp_path / "requirements.yml"), "--no-deps",
     ]
 
 
-def test_sans_declaration_le_geste_nomme_les_collections(
+def test_sans_declaration_aucun_geste_n_est_propose(
     tmp_path: Path, galaxy_vide: None
 ) -> None:
     _catalogue(tmp_path, declare=None)
 
     besoins = collections_ansible.mesurer(tmp_path)
 
-    assert collections_ansible.geste_d_installation(besoins) == [
-        "ansible-galaxy", "collection", "install", "community.general",
-    ]
+    # Installer par nom partirait sur Galaxy, compromis en décembre 2026.
+    assert collections_ansible.geste_d_installation(besoins) is None
 
 
 def test_l_avis_est_pose_quand_une_collection_manque(

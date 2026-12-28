@@ -188,20 +188,17 @@ def test_le_plafond_borne_la_lecture(tmp_path: Path) -> None:
         monkeypatche.undo()
 
 
-def test_le_check_doctor_propose_la_commande_qui_repare(
+def test_le_check_doctor_nomme_le_manque_sans_passer_par_galaxy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Le rouge doit porter le geste, sinon il laisse l'utilisateur en plan."""
+    """Sans fichier Git, le rouge nomme le manque et ne propose rien de Galaxy."""
     _catalogue_kubernetes(tmp_path)
     _galaxy(monkeypatch, installees=[])
 
     check = doctor._check_collections(tmp_path)
 
     assert check.ok is False
-    assert check.fix is not None
-    assert check.fix.commands == (
-        ("ansible-galaxy", "collection", "install", "community.general"),
-    )
+    assert check.fix is None
     assert "community.general" in check.detail
     assert "shared/noeud-kubernetes.yml" in check.detail
 
@@ -220,9 +217,8 @@ def test_le_requirements_du_catalogue_fait_autorite(
     _catalogue_kubernetes(tmp_path)
     _ecrire(
         tmp_path / "requirements.yml",
-        "collections:\n"
-        "  - name: community.general\n"
-        '    version: ">=11.4.7,<12.0.0"\n',
+        "collections:\n  - name: https://github.com/ansible-collections/community.general.git\n"
+        "    type: git\n    version: cc761228a823927e5e9e85a6d8b0683aa0269ddd\n",
     )
     _galaxy(monkeypatch, installees=[])
 
@@ -236,6 +232,7 @@ def test_le_requirements_du_catalogue_fait_autorite(
             "install",
             "-r",
             str(tmp_path / "requirements.yml"),
+            "--no-deps",
         ),
     )
 
