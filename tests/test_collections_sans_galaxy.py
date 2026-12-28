@@ -9,100 +9,21 @@ Mesuré pendant la panne : une collection déclarée par son dépôt Git
 (`type: git`, sur un tag) s'installe sans Galaxy, pourvu que ses dépendances
 soient déclarées de la même façon. Le catalogue fournit donc un
 `requirements.git.yml` à côté de son `requirements.yml`, au format
-d'ansible-galaxy. `doctor --fix` essaie d'abord Galaxy, et ne joue ce repli que
-si l'installation échoue.
+d'ansible-galaxy. `doctor --fix` essayait d'abord Galaxy, et ne jouait ce
+repli que si l'installation échouait.
+
+Depuis le 2026-12-28, Galaxy n'est plus essayé du tout (voir
+`test_collections_git_seulement.py`). Restent ici les tests du mécanisme
+générique : un correctif qui déclare un repli le joue quand il échoue.
 """
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
 from dsoxlab.cli import diagnostic
-from dsoxlab.services import collections_ansible, doctor
 from dsoxlab.services.doctor_controles.modele import Fix, _fix
 from dsoxlab.utils.shell import CommandResult
-
-
-def _ecrire(chemin: Path, contenu: str) -> None:
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    chemin.write_text(contenu, encoding="utf-8")
-
-
-def _rien_d_installe(monkeypatch: pytest.MonkeyPatch) -> None:
-    def faux_run(cmd: list[str], **kwargs: object) -> CommandResult:
-        return CommandResult(returncode=0, stdout=json.dumps({}), stderr="")
-
-    monkeypatch.setattr(collections_ansible, "run_command", faux_run)
-
-
-def _catalogue(racine: Path, *, repli: bool) -> None:
-    _ecrire(
-        racine / "requirements.yml",
-        "collections:\n  - name: ansible.posix\n    version: \"2.2.2\"\n",
-    )
-    if repli:
-        _ecrire(
-            racine / "requirements.git.yml",
-            "collections:\n"
-            "  - name: https://github.com/ansible-collections/ansible.posix.git\n"
-            "    type: git\n"
-            "    version: \"2.2.2\"\n",
-        )
-
-
-# ── Ce que doctor propose ──────────────────────────────────────────────────
-
-
-def test_le_repli_git_du_catalogue_accompagne_l_installation_depuis_galaxy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _catalogue(tmp_path, repli=True)
-    _rien_d_installe(monkeypatch)
-
-    check = doctor._check_collections(tmp_path)
-
-    assert check.fix is not None
-    assert check.fix.commands == (
-        ("ansible-galaxy", "collection", "install", "-r", str(tmp_path / "requirements.yml")),
-    )
-    assert check.fix.repli == (
-        ("ansible-galaxy", "collection", "install", "-r",
-         str(tmp_path / "requirements.git.yml")),
-    )
-
-
-def test_sans_fichier_de_repli_rien_ne_change(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _catalogue(tmp_path, repli=False)
-    _rien_d_installe(monkeypatch)
-
-    check = doctor._check_collections(tmp_path)
-
-    assert check.fix is not None
-    assert check.fix.repli == ()
-
-
-def test_le_repli_seul_ne_tient_pas_lieu_de_declaration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Sans `requirements.yml`, Galaxy n'a rien à installer : pas de repli non plus."""
-    _ecrire(
-        tmp_path / "labs/l1/setup.yaml",
-        "- hosts: lab_target\n  tasks:\n    - name: x\n      ansible.posix.sysctl:\n"
-        "        name: a\n        value: '1'\n",
-    )
-    _ecrire(tmp_path / "requirements.git.yml", "collections: []\n")
-    _rien_d_installe(monkeypatch)
-
-    check = doctor._check_collections(tmp_path)
-
-    assert check.fix is not None
-    assert check.fix.repli == ()
-
 
 # ── Ce que doctor --fix joue ───────────────────────────────────────────────
 
@@ -148,16 +69,3 @@ def test_un_correctif_sans_repli_s_arrete_au_premier_echec(
     jouees = _commandes_jouees(monkeypatch, {"principal": 3, "repli": 0})
     assert diagnostic._executer_correctif(_fix(["galaxy", "principal"])) == 3
     assert jouees == ["principal"]
-
-
-# ── Le catalogue du test de livraison déclare son repli ────────────────────
-
-
-def test_le_catalogue_de_livraison_declare_un_repli_git() -> None:
-    """Le test de livraison exerce le repli, et passe même Galaxy en panne."""
-    racine = Path(__file__).resolve().parents[1] / "tests_livraison" / "catalogue"
-    principal = (racine / "requirements.yml").read_text(encoding="utf-8")
-    repli = (racine / "requirements.git.yml").read_text(encoding="utf-8")
-    assert "ansible.posix" in principal
-    assert "type: git" in repli
-    assert "ansible.posix.git" in repli

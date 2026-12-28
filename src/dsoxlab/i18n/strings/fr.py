@@ -2028,6 +2028,10 @@ hors ligne, elle se tait.
         "{names} manque. Le catalogue l'exige ({file})\u00a0; ansible-core ne "
         "fournit que ansible.builtin, et une collection n'est pas un paquet "
         "Python",
+    "detail_collections_sans_git":
+        "dsoxlab n'installe pas de collection depuis Galaxy\u00a0: le catalogue "
+        "doit les déclarer dans requirements.yml en sources Git (type: git, "
+        "commit exact), dépendances comprises",
     "detail_collections_manquantes_n":
         "{names} manquent. Le catalogue les exige ({file})\u00a0; ansible-core "
         "ne fournit que ansible.builtin, et une collection n'est pas un paquet "

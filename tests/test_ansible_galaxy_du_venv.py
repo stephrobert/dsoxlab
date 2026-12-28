@@ -63,9 +63,11 @@ def test_le_geste_et_le_remede_nomment_le_binaire_du_venv(
     besoins = collections_ansible.BesoinsEnCollections(
         exigees={"community.general": "labs/x/setup.yaml"},
         installees=frozenset(),
-        declaration=None,
+        declaration=tmp_path / "requirements.yml",
     )
-    assert collections_ansible.geste_d_installation(besoins)[0] == str(binaire)
+    geste = collections_ansible.geste_d_installation(besoins)
+    assert geste is not None
+    assert geste[0] == str(binaire)
 
     sys_ = remedes.Systeme(remedes.Famille.DEBIAN, "ubuntu", "Ubuntu 24.04")
     remede = remedes.remede("collections", sys_, fichier="requirements.yml")

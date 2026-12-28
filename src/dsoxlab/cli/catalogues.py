@@ -120,10 +120,12 @@ def _dire_les_collections_a_installer(racine: Path) -> None:
     if not besoins.manquantes:
         return
     info(_("catalog_collections_manquantes", names=", ".join(besoins.manquantes)))
-    info(_(
-        "catalog_collections_geste",
-        command=" ".join(geste_d_installation(besoins)),
-    ))
+    geste = geste_d_installation(besoins)
+    if geste is None:
+        # Jamais depuis Galaxy (2026-12-28) : sans fichier Git, rien à proposer.
+        info(_("detail_collections_sans_git"))
+        return
+    info(_("catalog_collections_geste", command=" ".join(geste)))
 
 
 @catalog_app.command("update", help=_("cmd_catalog_update_help"))

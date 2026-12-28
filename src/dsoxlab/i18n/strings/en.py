@@ -1990,6 +1990,10 @@ silent.
     "detail_collections_manquantes":
         "{names} is missing. The catalog requires it ({file}); ansible-core "
         "only ships ansible.builtin, and a collection is not a Python package",
+    "detail_collections_sans_git":
+        "dsoxlab does not install collections from Galaxy: the catalog must "
+        "declare them in requirements.yml as Git sources (type: git, exact "
+        "commit), dependencies included",
     "detail_collections_manquantes_n":
         "{names} are missing. The catalog requires them ({file}); ansible-core "
         "only ships ansible.builtin, and a collection is not a Python package",

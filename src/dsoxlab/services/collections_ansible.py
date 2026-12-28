@@ -18,12 +18,12 @@ Ce module mesure donc les deux moitiés du problème :
   que dsoxlab joue lui-même (`setup.yaml`, `cleanup.yaml`, `shared/`) ;
 - ce qui est **installé**, demandé à `ansible-galaxy`.
 
-La distinction des deux sources n'est pas cosmétique : elle décide du geste de
-réparation. Un `requirements.yml` borne les versions, et le catalogue
-kubernetes explique noir sur blanc pourquoi (ses 37 labs ont été validés en
-`community.general` 11.4.7, deux majeures avant la dernière publiée). Réparer
-en installant le nom seul y installerait ce que personne n'a joué : quand la
-déclaration existe, c'est elle qu'on joue, avec son `-r`.
+Le geste de réparation ne passe jamais par Galaxy (décision du 2026-12-28 :
+galaxy.ansible.com a été compromis, et une collection s'exécute sur le
+contrôleur avec les droits du compte). Seul se joue un `requirements.yml` dont
+chaque entrée est une source Git épinglée par le catalogue, avec `--no-deps` :
+le catalogue déclare lui-même les dépendances. Sans un tel fichier, le
+diagnostic nomme le manque et ne propose rien.
 
 Ce que la `solution/` d'un lab appelle ne compte pas : c'est le travail de
 l'apprenant, et souvent le sujet même du lab.
@@ -48,11 +48,13 @@ _MODULE = re.compile(r"^\s+([a-z0-9_]+)\.([a-z0-9_]+)\.[a-z0-9_]+:\s*$", re.MULT
 #: La convention Ansible, à la racine du catalogue.
 _REQUIREMENTS = "requirements.yml"
 
-#: Le repli du catalogue quand Galaxy ne répond pas (issue #538) : le même
-#: format, chaque collection ET ses dépendances déclarées par leur dépôt Git.
-#: Mesuré pendant la panne du 2026-12-26 : une dépendance laissée au nom seul
-#: est cherchée sur Galaxy, et l'installation échoue quand même.
+#: L'ancien fichier de repli (issue #538), lu tant qu'un catalogue n'a pas
+#: converti son `requirements.yml` : chaque collection ET ses dépendances
+#: déclarées par leur dépôt Git.
 _REQUIREMENTS_GIT = "requirements.git.yml"
+
+#: Le nom `espace.collection` au bout d'une URL Git, `.git` et `,version` ôtés.
+_NOM_DANS_URL = re.compile(r"/([a-z0-9_]+\.[a-z0-9_]+?)(?:\.git)?/?(?:,.*)?$")
 
 #: Au-delà, on cesse de lire : un catalogue aux centaines de playbooks ne doit
 #: pas rallonger `doctor` de plusieurs secondes. La limite est haute devant les
@@ -70,12 +72,10 @@ class BesoinsEnCollections:
     #: ``False`` quand `ansible-galaxy` n'a pas répondu : on ne conclut alors
     #: NI que tout va bien, NI que tout manque.
     mesurable: bool = True
-    #: Le `requirements.yml` du catalogue, s'il en a un. Sa présence change le
-    #: geste de réparation : lui seul porte les bornes de version.
+    #: Le fichier de dépendances du catalogue écrit en sources Git, le seul
+    #: qu'on accepte de jouer. ``None`` quand le catalogue n'en a pas, ou que
+    #: son fichier nomme au moins une collection par son nom Galaxy.
     declaration: Path | None = None
-    #: Le `requirements.git.yml` du catalogue, joué si Galaxy échoue. Il ne
-    #: compte qu'à côté d'une déclaration : seul, il n'a rien à remplacer.
-    repli: Path | None = None
 
     @property
     def manquantes(self) -> list[str]:
@@ -100,30 +100,73 @@ def playbooks_joues(racine: Path) -> list[Path]:
     return [f for f in fichiers[:_PLAFOND_DE_FICHIERS] if f.is_file()]
 
 
-def collections_declarees(racine: Path) -> dict[str, str]:
-    """Ce que le `requirements.yml` racine déclare, s'il existe.
-
-    Le format Galaxy admet une chaîne (`- community.general`) comme un mapping
-    (`- name: community.general`) ; les deux se rencontrent dans les catalogues.
-    """
-    fichier = racine / _REQUIREMENTS
+def _entrees(fichier: Path) -> list[object] | None:
+    """Les entrées `collections:` d'un fichier de dépendances, ou ``None``."""
     if not fichier.is_file():
-        return {}
+        return None
     try:
         document = yaml.safe_load(fichier.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
-        return {}
+        return None
     if not isinstance(document, dict):
-        return {}
+        return None
     entrees = document.get("collections") or []
-    if not isinstance(entrees, list):
-        return {}
+    return entrees if isinstance(entrees, list) else None
+
+
+def _source(entree: object) -> str | None:
+    nom = entree.get("name") if isinstance(entree, dict) else entree
+    return nom if isinstance(nom, str) else None
+
+
+def _est_git(entree: object) -> bool:
+    """Une entrée qui ne passe pas par Galaxy : un dépôt Git nommé par son URL."""
+    source = _source(entree)
+    if source is None:
+        return False
+    if isinstance(entree, dict) and entree.get("type") == "git":
+        return True
+    return source.startswith("git+") or source.endswith(".git")
+
+
+def _nom_de_collection(entree: object) -> str | None:
+    source = _source(entree)
+    if source is None:
+        return None
+    if _est_git(entree):
+        trouve = _NOM_DANS_URL.search(source)
+        return trouve.group(1) if trouve else None
+    return source if source.count(".") == 1 else None
+
+
+def collections_declarees(racine: Path) -> dict[str, str]:
+    """Ce que le `requirements.yml` racine déclare, s'il existe.
+
+    Le format admet une chaîne (`- community.general`) comme un mapping
+    (`- name: ...`). Une source Git se nomme par son URL : le nom de la
+    collection s'y lit quand le dépôt le porte (`.../ansible.posix.git`), et
+    sinon l'entrée ne compte pas ici. Les modules appelés la retrouvent.
+    """
     declarees: dict[str, str] = {}
-    for entree in entrees:
-        nom = entree.get("name") if isinstance(entree, dict) else entree
-        if isinstance(nom, str) and nom.count(".") == 1:
+    for entree in _entrees(racine / _REQUIREMENTS) or []:
+        nom = _nom_de_collection(entree)
+        if nom:
             declarees.setdefault(nom, _REQUIREMENTS)
     return declarees
+
+
+def fichier_git(racine: Path) -> Path | None:
+    """Le fichier de dépendances qu'on accepte de jouer, s'il y en a un.
+
+    Toutes ses entrées doivent être des sources Git : une seule entrée
+    nommée à la Galaxy, et le fichier entier partirait sur Galaxy. Le
+    `requirements.yml` d'abord, puis l'ancien `requirements.git.yml`.
+    """
+    for nom in (_REQUIREMENTS, _REQUIREMENTS_GIT):
+        entrees = _entrees(racine / nom)
+        if entrees and all(_est_git(entree) for entree in entrees):
+            return racine / nom
+    return None
 
 
 def collections_appelees(racine: Path) -> dict[str, str]:
@@ -173,32 +216,23 @@ def collections_installees() -> frozenset[str] | None:
     return frozenset(noms)
 
 
-def geste_d_installation(besoins: BesoinsEnCollections) -> list[str]:
-    """La commande qui installe ce qui manque, et respecte ce qui est déclaré.
+def geste_d_installation(besoins: BesoinsEnCollections) -> list[str] | None:
+    """La commande qui installe ce qui manque, ou ``None`` s'il n'y en a pas de sûre.
 
-    Quand le catalogue porte un `requirements.yml`, c'est LUI qu'on joue : il
-    borne les versions, là où le nom seul prendrait la dernière publiée. Le
-    catalogue kubernetes écrit pourquoi dans ce fichier même : ses 37 labs ont
-    été validés deux majeures avant elle, et faire installer une version que
-    personne n'a jouée est précisément ce qu'un diagnostic ne doit pas faire.
+    Jamais depuis Galaxy (décision du 2026-12-28, Galaxy compromis) : on ne
+    joue que le fichier du catalogue écrit en sources Git, épinglées par le
+    catalogue, et avec `--no-deps`. Sans lui, ansible-galaxy irait chercher
+    sur Galaxy les dépendances d'une collection Git. Le catalogue les déclare
+    donc lui-même, dans le même fichier.
 
     Un seul endroit la construit, parce que deux appelants la proposent
     (`doctor --fix` et `catalog add`) et qu'ils doivent dire la même chose.
     """
-    if besoins.declaration:
-        return [
-            commande_ansible_galaxy(), "collection", "install",
-            "-r", str(besoins.declaration),
-        ]
-    return [commande_ansible_galaxy(), "collection", "install", *besoins.manquantes]
-
-
-def geste_de_repli(besoins: BesoinsEnCollections) -> list[str] | None:
-    """La commande qui installe depuis les dépôts Git, si le catalogue en déclare."""
-    if besoins.declaration is None or besoins.repli is None:
+    if besoins.declaration is None:
         return None
     return [
-        commande_ansible_galaxy(), "collection", "install", "-r", str(besoins.repli),
+        commande_ansible_galaxy(), "collection", "install",
+        "-r", str(besoins.declaration), "--no-deps",
     ]
 
 
@@ -206,9 +240,7 @@ def mesurer(racine: Path) -> BesoinsEnCollections:
     """Confronte ce que le catalogue exige à ce qui est installé."""
     declarees = collections_declarees(racine)
     exigees = {**collections_appelees(racine), **declarees}
-    declaration = racine / _REQUIREMENTS if declarees else None
-    fichier_repli = racine / _REQUIREMENTS_GIT
-    repli = fichier_repli if declaration and fichier_repli.is_file() else None
+    declaration = fichier_git(racine)
     if not exigees:
         # Rien à vérifier : on n'interroge pas ansible-galaxy pour rien, et le
         # contrôle restera vert sans avoir eu besoin de lui.
@@ -216,9 +248,8 @@ def mesurer(racine: Path) -> BesoinsEnCollections:
     installees = collections_installees()
     if installees is None:
         return BesoinsEnCollections(
-            exigees=exigees, mesurable=False, declaration=declaration, repli=repli
+            exigees=exigees, mesurable=False, declaration=declaration
         )
     return BesoinsEnCollections(
         exigees=exigees, installees=installees, declaration=declaration,
-        repli=repli,
     )

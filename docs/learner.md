@@ -150,7 +150,7 @@ session. Then, on every distribution, from inside the catalog:
 ```bash
 uv tool install ansible-core
 dsoxlab use --provider kvm
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 dsoxlab instructor bootstrap
 mkdir -p ~/.ssh && t=$(mktemp) && { echo 'Include ~/.ssh/config.d/*.conf'; cat ~/.ssh/config 2>/dev/null || true; } > "$t" && mv "$t" ~/.ssh/config && chmod 600 ~/.ssh/config
 ```

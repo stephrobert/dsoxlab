@@ -1,5 +1,10 @@
 # Collection employée par vm-machine/setup.yaml. Sa présence fait passer
 # `doctor --fix` par ansible-galaxy, le chemin que la 0.11.5 a corrigé.
+#
+# Sources Git seulement, jamais Galaxy (compromis en décembre 2026) : chaque
+# collection ET ses dépendances, au commit exact, installées avec --no-deps.
 collections:
-  - name: ansible.posix
-    version: "2.1.0"
+  # ansible.posix 2.1.0, sans dépendance
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e54b8bf68f583f2324861a8cb113d4f1bb20f3de
