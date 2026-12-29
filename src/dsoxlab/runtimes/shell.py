@@ -185,7 +185,20 @@ class ShellRuntime(BaseRuntime):
         *,
         on_event: EventCallback | None = None,
     ) -> None:
-        self.clean(lab, target_name, on_event=on_event)
+        # Le dossier de travail se VIDE, il ne se supprime pas (#542). Le shell
+        # de l'apprenant, ouvert par `run`, l'a pour répertoire courant : le
+        # supprimer puis le recréer le laissait dans un dossier qui n'existe
+        # plus, où `ls` ne montre rien et où `check` échoue. `clean`, lui,
+        # retire le lab et garde sa suppression.
+        self._jouer(lab, "cleanup.yaml", on_event)
+        workdir = self._workdir_path(lab)
+        if workdir.is_dir():
+            for enfant in workdir.iterdir():
+                if enfant.is_dir() and not enfant.is_symlink():
+                    shutil.rmtree(enfant)
+                else:
+                    enfant.unlink()
+            logger.info("workdir emptied: %s", workdir)
         self.start(lab, target_name, on_event=on_event)
 
     def clean(

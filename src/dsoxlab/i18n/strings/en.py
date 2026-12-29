@@ -2552,6 +2552,11 @@ silent.
         '"{nom}" is not installed, or not on your PATH. dsoxlab needs it for this command; install it, then try again.',
     "err_fichier_introuvable":
         'File not found: "{nom}".',
+    # ── #542 : le shell est resté dans un dossier supprimé (par un reset, par exemple) ──
+    "err_dossier_courant_disparu":
+        "The folder you are in no longer exists: it was deleted, then maybe "
+        "created again (a reset does that). Go back into it with "
+        '"cd {dossier}", then run the command again.',
 
     # ── #132 : un « 0 lab » muet oblige à chercher ailleurs ──
     "detail_labs_ecart":

@@ -2609,6 +2609,11 @@ hors ligne, elle se tait.
         "« {nom} » n'est pas installé, ou n'est pas dans ton PATH. dsoxlab en a besoin pour cette commande : installe-le, puis relance.",
     "err_fichier_introuvable":
         'Fichier introuvable : « {nom} ».',
+    # ── #542 : le shell est resté dans un dossier supprimé (par un reset, par exemple) ──
+    "err_dossier_courant_disparu":
+        "Le dossier où tu es n'existe plus : il a été supprimé, puis "
+        "peut-être recréé (un reset le fait). Reviens-y avec "
+        "« cd {dossier} », puis relance la commande.",
 
     # ── #132 : un « 0 lab » muet oblige à chercher ailleurs ──
     "detail_labs_ecart":
