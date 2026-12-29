@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.16] - 2026-12-29
+
+### Fixed
+
+- **`reset` on a shell lab no longer leaves the learner's terminal in a deleted
+  folder** (#542). The working folder was deleted then created again, so the
+  shell that `run` opened in it kept a folder that no longer existed: `ls`
+  showed nothing and `check` failed, right after the gesture the statements
+  advise. `reset` now empties the folder and copies the starting files back
+  into it; `clean` still removes it.
+- **A deleted current folder is no longer reported as a missing program.**
+  `check` used to say `"[Errno 2] No such file or directory" is not installed`
+  with exit code 127. It now says the folder no longer exists and gives the
+  `cd` that brings you back, with exit code 2.
+
 ## [0.13.15] - 2026-12-28
 
 ### Security

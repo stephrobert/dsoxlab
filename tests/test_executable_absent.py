@@ -12,6 +12,9 @@ c'est le seul point qui couvre toutes les commandes sans en instrumenter aucune.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import typer
 from typer.testing import CliRunner
 
@@ -81,3 +84,35 @@ def test_la_traduction_se_compose_sans_jamais_lever() -> None:
         rendu = cli_i18n["err_executable_introuvable"].format(nom="terraform")
         assert "terraform" in rendu
         assert "{" not in rendu
+
+
+def test_un_dossier_courant_supprime_n_accuse_pas_un_binaire(tmp_path: Path) -> None:
+    """#542 : le shell de l'apprenant peut se trouver dans un dossier supprimé.
+
+    `FileNotFoundError` arrive alors sans nom de fichier, et le filet le prenait
+    pour un exécutable absent : « "[Errno 2] No such file or directory" is not
+    installed », code 127. Le message doit dire que le dossier courant n'existe
+    plus, et donner le geste qui répare : un `cd`.
+    """
+    avant = Path.cwd()
+    disparu = tmp_path / "disparu"
+    disparu.mkdir()
+    os.chdir(disparu)
+    disparu.rmdir()
+    try:
+        resultat = runner.invoke(
+            _app_qui_leve(FileNotFoundError(2, "No such file or directory")), ["sonde"]
+        )
+    finally:
+        os.chdir(avant)
+
+    assert resultat.exit_code == 2, resultat.output
+    assert "is not installed" not in resultat.output
+    assert "n'est pas installé" not in resultat.output
+    assert "cd" in resultat.output
+    assert "Traceback" not in resultat.output
+
+
+def test_le_message_du_dossier_disparu_existe_dans_les_deux_langues() -> None:
+    for langue in ("en", "fr"):
+        assert "err_dossier_courant_disparu" in _load(langue), langue

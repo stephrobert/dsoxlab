@@ -9,6 +9,21 @@ et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.13.16] - 2026-12-29
+
+### Corrigé
+
+- **`reset` sur un lab shell ne laisse plus le terminal de l'apprenant dans un
+  dossier supprimé** (#542). Le dossier de travail était supprimé puis recréé :
+  le shell ouvert par `run` gardait un dossier qui n'existait plus, `ls` n'y
+  montrait rien et `check` échouait, juste après le geste que les énoncés
+  conseillent. `reset` vide désormais le dossier et y recopie les fichiers de
+  départ ; `clean` le supprime toujours.
+- **Un dossier courant supprimé n'est plus pris pour un programme absent.**
+  `check` affichait `"[Errno 2] No such file or directory" is not installed`,
+  avec le code 127. Il dit maintenant que le dossier n'existe plus et donne le
+  `cd` qui y ramène, avec le code 2.
+
 ## [0.13.15] - 2026-12-28
 
 ### Sécurité

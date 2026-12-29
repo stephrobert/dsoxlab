@@ -22,6 +22,8 @@ au-dessus d'un message déjà écrit pour lui. Partout ailleurs, on chaîne.
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -79,6 +81,15 @@ class _I18nGroup(TyperGroup):
         except KeyboardInterrupt:
             raise Interrupted(Stage.UNKNOWN) from None
         except FileNotFoundError as exc:
+            # Un répertoire courant supprimé (#542) lève la même exception, sans
+            # nom de fichier : on le prenait pour un binaire absent, et le
+            # message citait « [Errno 2] … » comme nom de programme. On le
+            # vérifie d'abord, parce qu'il appelle un tout autre geste : un `cd`.
+            try:
+                Path.cwd()
+            except FileNotFoundError:
+                error(_("err_dossier_courant_disparu", dossier=os.environ.get("PWD", "")))
+                raise typer.Exit(ExitCode.IMPOSSIBLE) from None
             # Un binaire absent remontait jusqu'à l'interpréteur, et une trace
             # Python dit « l'outil est cassé » alors qu'il manque le plus
             # souvent un paquet que l'apprenant peut poser lui-même. Toutes les
